@@ -35,8 +35,24 @@ describe('formatDuration', () => {
   it('handles NaN', () => { expect(window.formatDuration(NaN)).toBe('0s'); });
 });
 
+describe('renderSessionsHighlights', () => {
+  it('renders four headline highlight cards', () => {
+    window._sessionsData = {
+      total: 3, sessions: [], total_gifts: 42, total_gift_events: 30, total_gift_units: 42,
+      total_gift_diamonds: 84, total_gift_value_usd: 9.99, total_unique_gifters: 6,
+      total_unique_viewers: 25, total_likes: 500, total_likes_raw: 700, total_likes_counted: 500,
+      total_follows: 10, total_comments: 25, total_shares: 5, total_joins: 20,
+    };
+    window.renderSessionsHighlights();
+    const el = document.getElementById('sessions-highlights');
+    expect(el.querySelectorAll('.sessions-highlight').length).toBe(4);
+    expect(el.textContent).toContain('3');
+    expect(el.textContent).toContain('25');
+  });
+});
+
 describe('renderSessionsSummary', () => {
-  it('renders analytics status cards', () => {
+  it('renders compact engagement metrics', () => {
     window._sessionsData = {
       total: 3, sessions: [], total_gifts: 42, total_gift_events: 30, total_gift_units: 42,
       total_gift_diamonds: 84, total_gift_value_usd: 9.99, total_unique_gifters: 6,
@@ -45,11 +61,19 @@ describe('renderSessionsSummary', () => {
     };
     window.renderSessionsSummary();
     const el = document.getElementById('sessions-summary');
-    expect(el.querySelectorAll('.status-card').length).toBe(13);
-    expect(el.textContent).toContain('42');
+    expect(el.querySelectorAll('.sessions-metric').length).toBe(9);
+    expect(el.textContent).toContain('30');
     expect(el.textContent).toContain('500');
     expect(el.textContent).toContain('700');
     expect(el.textContent).toContain('84');
+  });
+});
+
+describe('renderSessionsCount', () => {
+  it('renders the session count badge', () => {
+    window._sessionsData = { total: 7, sessions: [] };
+    window.renderSessionsCount();
+    expect(document.getElementById('sessions-count-badge').textContent).toContain('7');
   });
 });
 
@@ -89,7 +113,9 @@ describe('renderSessionsTable', () => {
 });
 
 describe('renderSessionsLeaderboard', () => {
-  it('renders all populated leaderboard groups', () => {
+  beforeEach(() => { window.setSessionLeaderboardTab('gifters'); });
+
+  it('renders the active tab as ranked lists', () => {
     window._sessionsLeaderboard = {
       top_gifters_value: [{ username: 'alice', display_name: 'Alice', value: 1.5, units: 2, diamonds: 4 }],
       top_gifters_units: [{ username: 'alice', display_name: 'Alice', value: 2, units: 2, diamonds: 4 }],
@@ -100,15 +126,29 @@ describe('renderSessionsLeaderboard', () => {
     };
     window.renderSessionsLeaderboard();
     const el = document.getElementById('sessions-leaderboard');
-    expect(el.querySelectorAll('table').length).toBe(6);
+    expect(el.querySelectorAll('.sessions-top-block').length).toBe(2);
+    expect(el.querySelectorAll('.sessions-rank').length).toBe(2);
+    expect(el.querySelectorAll('.sessions-rank-row').length).toBe(2);
     expect(el.textContent).toContain('Alice');
+    expect(el.textContent).not.toContain('Rose');
+  });
+
+  it('switches tabs and marks the active button', () => {
+    window._sessionsLeaderboard = {
+      top_gifts_units: [{ entry_key: '1', name: 'Rose', value: 5, units: 5, diamonds: 5 }],
+      top_gifts_value: [{ entry_key: '1', name: 'Rose', value: 0.02, units: 5, diamonds: 5 }],
+    };
+    window.setSessionLeaderboardTab('gifts');
+    const el = document.getElementById('sessions-leaderboard');
     expect(el.textContent).toContain('Rose');
+    const active = document.querySelector('[data-sessions-tab].is-active');
+    expect(active.dataset.sessionsTab).toBe('gifts');
   });
 
   it('shows a message without leaderboard data', () => {
     window._sessionsLeaderboard = {};
     window.renderSessionsLeaderboard();
-    expect(document.getElementById('sessions-leaderboard').textContent).toContain('No data');
+    expect(document.getElementById('sessions-leaderboard').textContent).toContain('No leaderboard');
   });
 });
 
@@ -137,7 +177,9 @@ describe('showSessionDetail', () => {
     expect(document.getElementById('sessions-detail-section').hidden).toBe(false);
     expect(el.textContent).toContain('Alice');
     expect(el.textContent).toContain('Rose');
-    expect(el.querySelectorAll('.status-card').length).toBe(13);
+    expect(el.querySelectorAll('.sessions-highlight').length).toBe(4);
+    expect(el.querySelectorAll('.sessions-metric').length).toBe(9);
+    expect(el.querySelectorAll('.sessions-rank').length).toBeGreaterThan(0);
     expect(window._sessionsDetail.session_id).toBe('s1');
     logSpy.mockRestore();
   });

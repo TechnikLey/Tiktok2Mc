@@ -517,7 +517,10 @@
             <!-- ─── Sessions ─── -->
             <div class="view" id="view-sessions">
                 <div class="view-header">
-                    <h2 data-i18n="sessions.title">Sessions</h2>
+                    <div class="view-heading">
+                        <h2 data-i18n="sessions.title">Sessions</h2>
+                        <p class="view-subtitle" data-i18n="sessions.subtitle">Track performance across every recorded live stream.</p>
+                    </div>
                     <div class="header-actions">
                         <button class="btn btn--secondary btn--sm" onclick="loadSessions()" data-i18n="common.refresh" title="Refresh sessions">Refresh</button>
                         <button class="btn btn--primary btn--sm" onclick="downloadSessionsReport()" data-i18n="sessions.downloadReport">Download Report</button>
@@ -525,23 +528,54 @@
                     </div>
                 </div>
 
-                <div class="status-grid" id="sessions-summary"></div>
+                <div class="sessions-highlight-grid" id="sessions-highlights"></div>
 
-                <section class="view-section" id="sessions-detail-section" hidden>
-                    <div class="sessions-detail-header">
-                        <h3 data-i18n="sessions.detailTitle">Session Details</h3>
+                <section class="sessions-panel">
+                    <div class="sessions-panel__header">
+                        <div>
+                            <h3 data-i18n="sessions.engagement">Engagement</h3>
+                            <p class="sessions-panel__desc" data-i18n="sessions.engagementDesc">Totals across all recorded streams.</p>
+                        </div>
+                    </div>
+                    <div class="sessions-metric-grid" id="sessions-summary"></div>
+                </section>
+
+                <section class="sessions-panel sessions-detail-panel" id="sessions-detail-section" hidden>
+                    <div class="sessions-panel__header sessions-detail-header">
+                        <div>
+                            <h3 data-i18n="sessions.detailTitle">Session Details</h3>
+                            <p class="sessions-panel__desc" data-i18n="sessions.detailDesc">Totals, top lists and per-viewer activity for this stream.</p>
+                        </div>
                         <button class="btn btn--secondary btn--sm" onclick="closeSessionDetail()" data-i18n="sessions.close">Close</button>
                     </div>
                     <div id="sessions-detail"></div>
                 </section>
 
-                <section class="view-section">
-                    <h3 data-i18n="sessions.history">Stream History</h3>
-                    <div id="sessions-table-wrap"></div>
+                <section class="sessions-panel">
+                    <div class="sessions-panel__header">
+                        <div>
+                            <h3>
+                                <span data-i18n="sessions.history">Stream History</span>
+                                <span class="sessions-count" id="sessions-count-badge"></span>
+                            </h3>
+                            <p class="sessions-panel__desc" data-i18n="sessions.historyDesc">One row per stream, newest first.</p>
+                        </div>
+                    </div>
+                    <div class="sessions-table-card" id="sessions-table-wrap"></div>
                 </section>
 
-                <section class="view-section">
-                    <h3 data-i18n="sessions.leaderboard">All-time Leaderboards</h3>
+                <section class="sessions-panel">
+                    <div class="sessions-panel__header">
+                        <div>
+                            <h3 data-i18n="sessions.allTime">All-time Leaderboards</h3>
+                            <p class="sessions-panel__desc" data-i18n="sessions.leaderboardDesc">Your most valuable supporters and gifts across every stream.</p>
+                        </div>
+                        <div class="sessions-segmented" role="tablist" data-i18n-aria-label="sessions.allTime">
+                            <button class="sessions-segmented__btn is-active" role="tab" data-sessions-tab="gifters" onclick="setSessionLeaderboardTab('gifters')" data-i18n="sessions.tabGifters">Gifters</button>
+                            <button class="sessions-segmented__btn" role="tab" data-sessions-tab="engagement" onclick="setSessionLeaderboardTab('engagement')" data-i18n="sessions.tabEngagement">Engagement</button>
+                            <button class="sessions-segmented__btn" role="tab" data-sessions-tab="gifts" onclick="setSessionLeaderboardTab('gifts')" data-i18n="sessions.tabGifts">Gifts</button>
+                        </div>
+                    </div>
                     <div id="sessions-leaderboard"></div>
                 </section>
             </div>
