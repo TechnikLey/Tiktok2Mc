@@ -306,7 +306,8 @@ async def lifespan(app: FastAPI):
     health monitoring, event bridges, trackers, the gift catalog and RCON.
     Shutdown disconnects RCON and stops every service in reverse order.
     Individual optional steps are best effort so the API still starts when
-    they fail; ``CancelledError`` during shutdown is expected and swallowed."""
+    they fail; ``CancelledError`` during shutdown is propagated so uvicorn can
+    close its listener and the supervisor process can exit."""
 
     from core.event_command_mapper import get_event_command_mapper
 
@@ -396,11 +397,12 @@ async def lifespan(app: FastAPI):
         )
 
     await event_bus.publish("server.started", {"version": API_VERSION})
+    # ``asyncio.CancelledError`` is deliberately NOT swallowed here: it must
+    # propagate so uvicorn closes its listener socket and ``Server.serve()``
+    # actually returns.  Swallowing it leaves the port bound and the
+    # supervisor process alive after shutdown.  The cleanup below still runs.
     try:
         yield
-    except asyncio.CancelledError:
-        # Expected when the supervisor cancels the API server task during shutdown.
-        pass
     finally:
         await get_rcon_service().disconnect()
         await get_plugin_event_bridge().stop()

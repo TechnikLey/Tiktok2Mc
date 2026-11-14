@@ -31,10 +31,12 @@ import json
 # instantiates a ProcessPool.
 import multiprocessing
 import os
+import queue
 import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -1058,7 +1060,11 @@ async def check_and_run() -> None:
                 await supervisor.stop(plugin_name)
 
             else:
-                file.unlink(missing_ok=True)
+                # ``core/runtime`` also holds cross-process state that is not a
+                # signal — the shutdown HMAC secret, resolved ports, the last
+                # run version and updater status.  Never delete unknown files:
+                # only the signal names handled above may be consumed.
+                continue
 
         await asyncio.sleep(1)
 
@@ -1199,17 +1205,56 @@ def _cli_disable_hook(name: str) -> None:
     log.info("Hook '%s' disabled (takes effect on restart).", name)
 
 
+# Interactive console lines, filled by ``_console_reader`` (daemon thread).
+_console_queue: queue.Queue[str | None] = queue.Queue()
+_console_reader_started = False
+_CONSOLE_PROMPT = "\nType 'exit' to stop all programs ('help' for commands): "
+
+
+def _console_reader() -> None:
+    """Read interactive console lines on a dedicated daemon thread.
+
+    ``input()`` blocks until a line arrives and cannot be interrupted from
+    asyncio. Running it through ``asyncio.to_thread`` leaves a default-executor
+    worker stuck in ``input()`` when the command loop is cancelled; since
+    ``asyncio.run()`` waits for the default executor without a timeout, the
+    supervisor process would never exit after a clean shutdown. A daemon thread
+    avoids that — it is not part of the executor and cannot keep the
+    interpreter alive.
+
+    Puts ``None`` into :data:`_console_queue` when stdin is unavailable
+    (headless start or closed TTY) so the command loop can disable itself.
+    """
+    while True:
+        try:
+            _console_queue.put(input(_CONSOLE_PROMPT))
+        except (EOFError, OSError):
+            _console_queue.put(None)
+            return
+
+
 async def command_loop() -> None:
-    """Read console commands and dispatch them."""
+    """Read console commands and dispatch them.
+
+    The blocking read happens on the daemon thread started by
+    :func:`_console_reader`; this coroutine only polls the queue, so it stays
+    cancellable and never blocks process shutdown.
+    """
+    global _console_reader_started
+    if not _console_reader_started:
+        _console_reader_started = True
+        threading.Thread(
+            target=_console_reader, name="console-reader", daemon=True
+        ).start()
     while True:
         if supervisor.state == SupervisorState.COMPLETE:
             break
         try:
-            cmd = await asyncio.to_thread(
-                input,
-                "\nType 'exit' to stop all programs ('help' for commands): ",
-            )
-        except EOFError:
+            cmd = _console_queue.get_nowait()
+        except queue.Empty:
+            await asyncio.sleep(0.1)
+            continue
+        if cmd is None:
             # stdin closed (e.g. started headless or without a TTY). This must
             # NOT shut down the whole application — console commands are just
             # unavailable, the API and all services keep running.

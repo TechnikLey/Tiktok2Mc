@@ -78,8 +78,8 @@ class _ProcessStartupError(Exception):
     def __init__(self, message: str, intentional: bool = False) -> None:
         """Create a startup error and record whether the exit was intentional.
 
-Intentional exits (normally exit code 0) are not treated as failures by
-callers that inspect the flag."""
+        Intentional exits (normally exit code 0) are not treated as failures by
+        callers that inspect the flag."""
 
         super().__init__(message)
         self.intentional = intentional
@@ -160,7 +160,7 @@ class ManagedProcess:
 def _sanitize_session_name(name: str) -> str:
     """Convert a process name into a tmux/screen-safe session name.
 
-Spaces and slashes become hyphens and the result is lowercased."""
+    Spaces and slashes become hyphens and the result is lowercased."""
 
     return name.replace(" ", "-").replace("/", "-").lower()
 
@@ -415,9 +415,9 @@ class ProcessSupervisor:
     def __init__(self) -> None:
         """Create an idle supervisor with no managed processes.
 
-Ensures the runtime directory exists and registers the supervisor and API
-server with the health monitor. State listeners and the asyncio loop are
-attached later by :meth:`configure` and the startup code."""
+        Ensures the runtime directory exists and registers the supervisor and API
+        server with the health monitor. State listeners and the asyncio loop are
+        attached later by :meth:`configure` and the startup code."""
 
         self._lock = threading.RLock()
         self._state = SupervisorState.IDLE
@@ -446,9 +446,9 @@ attached later by :meth:`configure` and the startup code."""
     def state(self) -> SupervisorState:
         """Set the supervisor state and notify listeners.
 
-Logs real transitions only, mirrors the state to the health monitor and
-invokes every listener. Listener and health errors are caught so they
-cannot break the state machine."""
+        Logs real transitions only, mirrors the state to the health monitor and
+        invokes every listener. Listener and health errors are caught so they
+        cannot break the state machine."""
 
         with self._lock:
             return self._state
@@ -493,7 +493,7 @@ cannot break the state machine."""
     def add_state_listener(self, callback: Callable[[SupervisorState], None]) -> None:
         """Register a callback invoked with each new supervisor state.
 
-Callbacks run synchronously from the setter; keep them short."""
+        Callbacks run synchronously from the setter; keep them short."""
 
         self._state_listeners.append(callback)
 
@@ -509,12 +509,12 @@ Callbacks run synchronously from the setter; keep them short."""
     def _assert_state(self, allowed: set[SupervisorState], action: str) -> None:
         """Raise when the current state is not in *allowed*.
 
-Args:
-    allowed: States in which *action* may run.
-    action: Human-readable action name used in the error message.
+        Args:
+            allowed: States in which *action* may run.
+            action: Human-readable action name used in the error message.
 
-Raises:
-    RuntimeError: When the supervisor is in any other state."""
+        Raises:
+            RuntimeError: When the supervisor is in any other state."""
 
         if self.state not in allowed:
             raise RuntimeError(
@@ -533,9 +533,9 @@ Raises:
     ) -> None:
         """Set the session tool and API base URL used for child processes.
 
-Args:
-    session_tool: ``tmux``, ``screen`` or ``None`` to spawn direct children.
-    api_base_url: URL children use to reach the control plane."""
+        Args:
+            session_tool: ``tmux``, ``screen`` or ``None`` to spawn direct children.
+            api_base_url: URL children use to reach the control plane."""
 
         self._session_tool = session_tool
         self._api_base_url = api_base_url
@@ -1201,11 +1201,24 @@ Args:
             except (AttributeError, OSError) as exc:
                 log.warning("[SUPERVISOR] Error setting should_exit: %s", exc)
 
-        self._api_server_task.cancel()
+        # Prefer uvicorn's graceful path: ``should_exit`` makes ``serve()``
+        # close the listening socket and return on its own.  Cancelling the
+        # task immediately can interrupt that path and leave the port bound.
+        task = self._api_server_task
         try:
-            await asyncio.wait_for(self._api_server_task, timeout=timeout)
-        except (asyncio.TimeoutError, asyncio.CancelledError):
-            log.warning("[SUPERVISOR] API server task did not cancel cleanly")
+            await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
+        except asyncio.TimeoutError:
+            log.warning(
+                "[SUPERVISOR] API server did not stop within %.1fs — cancelling",
+                timeout,
+            )
+            task.cancel()
+            try:
+                await asyncio.wait_for(task, timeout=2.0)
+            except (asyncio.TimeoutError, asyncio.CancelledError):
+                log.warning("[SUPERVISOR] API server task did not cancel cleanly")
+        except asyncio.CancelledError:
+            log.warning("[SUPERVISOR] API server task was cancelled")
 
         self._api_server_task = None
         self._api_server = None

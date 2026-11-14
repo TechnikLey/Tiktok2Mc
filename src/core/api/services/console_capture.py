@@ -20,9 +20,9 @@ class ConsoleCapture:
     def __init__(self, instance_id: str, server_dir: Path) -> None:
         """Create a capture for one instance without starting it.
 
-Args:
-    instance_id: Instance identifier included in published events.
-    server_dir: Server directory containing ``logs/latest.log``."""
+        Args:
+            instance_id: Instance identifier included in published events.
+            server_dir: Server directory containing ``logs/latest.log``."""
 
         self.instance_id = instance_id
         self._log_path = server_dir / "logs" / "latest.log"
@@ -56,8 +56,8 @@ Args:
     async def _run(self) -> None:
         """Tail the log forever, restarting after unexpected errors.
 
-A five-second delay prevents a tight restart loop when the log cannot be
-read. Cancellation exits the loop cleanly."""
+        A five-second delay prevents a tight restart loop when the log cannot be
+        read. Cancellation exits the loop cleanly."""
 
         while self._running:
             try:
@@ -76,11 +76,16 @@ read. Cancellation exits the loop cleanly."""
         # Wait for the log file to exist
         """Follow new lines and publish each one to the event bus.
 
-Waits for the log file to appear, starts at the current end so existing
-history is not replayed, and returns when the file is rotated or
-truncated so :meth:`_run` can reopen it. Log rotation is detected through
-the inode where available; on Windows the path check is used instead.
-The file handle is always closed."""
+        Waits for the log file to appear, starts at the current end so existing
+        history is not replayed, and returns when the file is rotated or
+        truncated so :meth:`_run` can reopen it. Log rotation is detected through
+        the inode where available; on Windows the path check is used instead.
+
+        Reads are strictly non-blocking: the file is only read once its size grew,
+        so no worker thread can stay stuck in ``readline()`` after the server
+        stops writing.  A blocked executor thread would otherwise keep the whole
+        process alive during shutdown, because ``asyncio.run()`` waits for the
+        default executor without a timeout.  The file handle is always closed."""
 
         while self._running and not self._log_path.exists():
             await asyncio.sleep(2)
@@ -93,40 +98,52 @@ The file handle is always closed."""
         # so rotation is detected by checking if the path still exists.
         inode = self._get_inode()
 
-        f = await asyncio.to_thread(
-            open, self._log_path, "r", encoding="utf-8", errors="replace"
-        )
+        f = await asyncio.to_thread(open, self._log_path, "rb")
         try:
             await asyncio.to_thread(f.seek, 0, 2)  # start at end, only new lines
+            pending = ""
             while self._running:
-                line = await asyncio.to_thread(f.readline)
-                if line:
-                    line = line.rstrip("\n\r")
-                    if line:
-                        await event_bus.publish(
-                            "server.console",
-                            {
-                                "line": line,
-                                "timestamp": time.time(),
-                                "instance_id": self.instance_id,
-                            },
-                        )
-                else:
-                    # Check for log rotation
-                    if not self._log_path.exists() or self._get_inode() != inode:
-                        log.info(
-                            "Log file rotated for '%s', reopening", self.instance_id
-                        )
-                        break
+                # Check for log rotation before reading.
+                if not self._log_path.exists() or self._get_inode() != inode:
+                    log.info("Log file rotated for '%s', reopening", self.instance_id)
+                    break
+                try:
+                    size = self._log_path.stat().st_size
+                except OSError:
                     await asyncio.sleep(0.1)
+                    continue
+                pos = f.tell()
+                if pos > size:
+                    # Truncated in place (server restarted without rotation).
+                    await asyncio.to_thread(f.seek, 0)
+                    pending = ""
+                    continue
+                if pos < size:
+                    chunk = await asyncio.to_thread(f.read, size - pos)
+                    if chunk:
+                        pending += chunk.decode("utf-8", errors="replace")
+                        *lines, pending = pending.split("\n")
+                        for raw in lines:
+                            line = raw.rstrip("\r")
+                            if line:
+                                await event_bus.publish(
+                                    "server.console",
+                                    {
+                                        "line": line,
+                                        "timestamp": time.time(),
+                                        "instance_id": self.instance_id,
+                                    },
+                                )
+                    continue
+                await asyncio.sleep(0.1)
         finally:
             await asyncio.to_thread(f.close)
 
     def _get_inode(self) -> int:
         """Return the log file's inode, or ``0`` when unavailable.
 
-Windows and errors while statting fall back to ``0``, which still works
-with the path-existence check."""
+        Windows and errors while statting fall back to ``0``, which still works
+        with the path-existence check."""
 
         try:
             return self._log_path.stat().st_ino

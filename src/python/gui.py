@@ -39,7 +39,7 @@ from core.logger import (  # noqa: E402
     install_global_exception_hook,
     start_heartbeat,
 )
-from core.paths import get_base_dir, get_root_dir  # noqa: E402
+from core.paths import get_base_dir, get_root_dir, get_runtime_dir  # noqa: E402
 
 log = initialize_logging(__name__)
 
@@ -468,6 +468,30 @@ class LauncherAPI:
                 log.warning("Failed to destroy window: %s", e)
         return "closing"
 
+    def _signal_supervisor_shutdown(self) -> bool:
+        """Ask the supervisor to shut down via its runtime signal file.
+
+        Used as a fallback when the signed API request cannot be made (for
+        example because the shared shutdown secret is temporarily missing).
+        ``start.py`` watches ``core/runtime/shutdown_now`` and routes it through
+        the same :class:`ShutdownController` as the API.
+
+        Returns:
+            ``True`` when the signal file was written, otherwise ``False``.
+        """
+        try:
+            runtime_dir = get_runtime_dir()
+            runtime_dir.mkdir(parents=True, exist_ok=True)
+            signal_file = runtime_dir / "shutdown_now"
+            signal_file.write_text(str(os.getpid()), encoding="utf-8")
+            log.warning(
+                "request_shutdown() fell back to runtime signal %s", signal_file
+            )
+            return True
+        except OSError as exc:
+            log.warning("Could not write shutdown signal: %s", exc)
+            return False
+
     def request_shutdown(self) -> str:
         """Request a full application shutdown through the signed API.
 
@@ -476,30 +500,37 @@ class LauncherAPI:
         own the supervisor process, so it also works when ``start.exe`` owns
         the process tree.
 
+        When the signed request cannot be delivered (missing secret or API
+        error), the supervisor's ``shutdown_now`` runtime signal is written as
+        a fallback so the button always stops the whole application.
+
         Returns:
-            ``"requested"`` when the API accepted the request, otherwise an
+            ``"requested"`` when the shutdown was requested, otherwise an
             ``"error:<reason>"`` string.
         """
         _write_shutdown_marker()
+        reason = "no_secret"
         headers = _signed_shutdown_headers("gui.py:request_shutdown")
-        if headers is None:
-            return "error:no_secret"
-        headers["Content-Type"] = "application/json"
-        try:
-            req = urllib.request.Request(
-                f"{API_URL}/api/v1/shutdown/now",
-                method="POST",
-                headers=headers,
-                data=b"{}",
-            )
-            with urllib.request.urlopen(req, timeout=5.0) as resp:
-                if resp.status == 200:
-                    log.warning("request_shutdown() accepted by API")
-                    return "requested"
-                return f"error:http_{resp.status}"
-        except OSError as exc:
-            log.warning("request_shutdown() failed: %s", exc)
-            return f"error:{exc}"
+        if headers is not None:
+            headers["Content-Type"] = "application/json"
+            try:
+                req = urllib.request.Request(
+                    f"{API_URL}/api/v1/shutdown/now",
+                    method="POST",
+                    headers=headers,
+                    data=b"{}",
+                )
+                with urllib.request.urlopen(req, timeout=5.0) as resp:
+                    if resp.status == 200:
+                        log.warning("request_shutdown() accepted by API")
+                        return "requested"
+                    reason = f"http_{resp.status}"
+            except OSError as exc:
+                log.warning("request_shutdown() failed: %s", exc)
+                reason = str(exc)
+        if self._signal_supervisor_shutdown():
+            return "requested"
+        return f"error:{reason}"
 
     def close_for_update(self, lang: str = "en") -> str:
         """Close the GUI so the updater can replace ``core/gui.exe``.

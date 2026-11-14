@@ -46,6 +46,7 @@ async function _closeWindowForShutdown() {
     if (result !== 'requested') {
       // Keep the window open so the user can retry instead of leaving the
       // backend processes orphaned with no visible UI.
+      log('Shutdown request failed: ' + result, 'err');
       const overlay = document.getElementById('shutdown-overlay');
       if (overlay) overlay.classList.add('hidden');
       const nowBtn = document.getElementById('btn-shutdown-now');
