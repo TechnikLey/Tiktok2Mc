@@ -6,15 +6,8 @@ upload.py
 __pycache__/
 *.pyc
 *.dll
-data/api_plugin_registry.json*
-data/hook_registry.json
 .coverage
-core/runtime/
 templates/gui/node_modules/
-data/.enc_key
-data/event_commands.yaml
-data/backups/
-data/diagnostics/
 node_modules/
 tmp/gui.lock
 server/
@@ -34,4 +27,10 @@ mca-language-server/dist/
 tiktok2mc-log-2026-07-06T14-02-42-352Z.txt
 opencode.json
 signing/
-data/plugin_data/my_hook.json
+
+# Runtime artifacts created on first run (templates live in defaults/).
+# Never commit these: they contain user data, logs and secrets
+# (data/.enc_key, core/runtime/shutdown_secret). Root-anchored so the
+# tracked source tree src/core/ stays unaffected.
+/core/
+/data/
