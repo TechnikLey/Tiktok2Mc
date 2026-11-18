@@ -685,6 +685,13 @@
 
     /* ── Revenue ── */
     'revenue.title': 'Revenue',
+    'revenue.subtitle': 'Estimated earnings from gifts, day by day.',
+    'revenue.filtersTitle': 'Date Range',
+    'revenue.filtersDesc': 'All figures below follow the selected period.',
+    'revenue.chartDesc': "Each bar splits viewer spend into your payout and TikTok's share.",
+    'revenue.historyDesc': 'One row per day, newest first.',
+    'revenue.showingDays': '{count} days shown',
+    'revenue.date': 'Date',
     'revenue.periodAll': 'All',
     'revenue.period7': '7 days',
     'revenue.period30': '30 days',
@@ -1920,6 +1927,13 @@
 
     /* ── Revenue ── */
     'revenue.title': 'Einnahmen',
+    'revenue.subtitle': 'Geschätzte Einnahmen aus Geschenken, Tag für Tag.',
+    'revenue.filtersTitle': 'Zeitraum',
+    'revenue.filtersDesc': 'Alle Werte unten beziehen sich auf den gewählten Zeitraum.',
+    'revenue.chartDesc': 'Jeder Balken teilt die Zuschauer-Ausgaben in deine Auszahlung und TikToks Anteil.',
+    'revenue.historyDesc': 'Eine Zeile pro Tag, neueste zuerst.',
+    'revenue.showingDays': '{count} Tage angezeigt',
+    'revenue.date': 'Datum',
     'revenue.periodAll': 'Alle',
     'revenue.period7': '7 Tage',
     'revenue.period30': '30 Tage',
