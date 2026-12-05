@@ -13,6 +13,12 @@ async function init() {
   _initEditorVisibilityObserver();
   _initSidebarReveal();
   _initMobileSidebar();
+  if (typeof _initGuiSettingsModal === 'function') _initGuiSettingsModal();
+  if (typeof applyGuiTabLayout === 'function') applyGuiTabLayout();
+  if (typeof resolveGuiStartView === 'function') {
+    const startView = resolveGuiStartView();
+    if (startView && startView !== 'status') switchViewNow(startView);
+  }
   await loadHealth();
   await loadStatus();
   await loadConfig();

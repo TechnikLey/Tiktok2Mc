@@ -175,3 +175,275 @@ function _initGuiPrefsSystemThemeListener() {
   if (mq.addEventListener) mq.addEventListener('change', handler);
   else if (mq.addListener) mq.addListener(handler);
 }
+
+/* ---------- GUI Settings modal / UI ---------- */
+
+const GUI_TAB_DEFS = [
+  { id: 'status',      icon: '📊', labelKey: 'nav.status' },
+  { id: 'revenue',     icon: '💰', labelKey: 'nav.revenue' },
+  { id: 'sessions',    icon: '📈', labelKey: 'nav.sessions' },
+  { id: 'log',         icon: '📋', labelKey: 'nav.log' },
+  { id: 'settings',    icon: '⚙️', labelKey: 'nav.settings' },
+  { id: 'servers',     icon: '🖥️', labelKey: 'nav.servers' },
+  { id: 'console',     icon: '💻', labelKey: 'nav.console' },
+  { id: 'triggers',    icon: '⚡', labelKey: 'nav.triggers' },
+  { id: 'actions',     icon: '📝', labelKey: 'nav.actions' },
+  { id: 'reactions',   icon: '⚡', labelKey: 'nav.reactions' },
+  { id: 'commands',    icon: '💬', labelKey: 'nav.commands' },
+  { id: 'chatbot',     icon: '🤖', labelKey: 'nav.chatbot' },
+  { id: 'plugins',     icon: '🔌', labelKey: 'nav.plugins' },
+  { id: 'hooks',       icon: '🪝', labelKey: 'nav.hooks' },
+  { id: 'builtins',    icon: '🧩', labelKey: 'nav.builtins' },
+  { id: 'overlays',    icon: '📺', labelKey: 'nav.overlays' },
+  { id: 'backups',     icon: '💾', labelKey: 'nav.backups' },
+  { id: 'updates',     icon: '🔄', labelKey: 'nav.updates' },
+  { id: 'diagnostics', icon: '🔍', labelKey: 'nav.diagnostics' },
+];
+
+function _guiTabLabel(def) {
+  try { if (typeof I18N !== 'undefined' && I18N.t) { const v = I18N.t(def.labelKey); if (v && v !== def.labelKey) return v; } } catch (_) {}
+  return def.id;
+}
+
+function resolveGuiStartView() {
+  const allowed = new Set(_guiOrderedTabDefs().map(d => d.id).filter(id => !guiPrefs.hiddenTabs.includes(id) || GUI_PROTECTED_TABS.includes(id)));
+  let target = guiPrefs.rememberLastView ? guiPrefs.lastView : guiPrefs.startView;
+  if (!allowed.has(target)) target = guiPrefs.startView;
+  if (!allowed.has(target)) target = 'status';
+  return target;
+}
+
+function noteGuiLastView(viewId) {
+  if (!viewId || typeof viewId !== 'string') return;
+  if (guiPrefs.lastView === viewId) return;
+  guiPrefs.lastView = viewId;
+  saveGuiPrefs(guiPrefs);
+}
+
+function _guiOrderedTabDefs() {
+  const byId = new Map(GUI_TAB_DEFS.map(d => [d.id, d]));
+  const order = Array.isArray(guiPrefs.tabOrder) ? guiPrefs.tabOrder : [];
+  const result = [];
+  for (const id of order) { if (byId.has(id)) { result.push(byId.get(id)); byId.delete(id); } }
+  for (const def of GUI_TAB_DEFS) { if (byId.has(def.id)) result.push(def); }
+  return result;
+}
+
+function openGuiSettings() {
+  renderGuiSettingsModal();
+  document.getElementById('gui-settings-modal')?.classList.remove('hidden');
+}
+function closeGuiSettings() {
+  document.getElementById('gui-settings-modal')?.classList.add('hidden');
+}
+
+function _initGuiSettingsModal() {
+  const modal = document.getElementById('gui-settings-modal');
+  if (!modal) return;
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeGuiSettings(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeGuiSettings();
+  });
+}
+
+function renderGuiSettingsModal() {
+  const theme = document.getElementById('gui-pref-theme');
+  const scale = document.getElementById('gui-pref-scale');
+  const density = document.getElementById('gui-pref-density');
+  const motion = document.getElementById('gui-pref-reduce-motion');
+  const sidebar = document.getElementById('gui-pref-sidebar-mode');
+  const remember = document.getElementById('gui-pref-remember-last-view');
+  if (theme) theme.value = guiPrefs.theme;
+  if (scale) scale.value = String(guiPrefs.uiScale);
+  if (density) density.value = guiPrefs.density;
+  if (motion) motion.checked = !!guiPrefs.reduceMotion;
+  if (sidebar) sidebar.value = guiPrefs.sidebarDefaultMode;
+  if (remember) remember.checked = !!guiPrefs.rememberLastView;
+  _renderGuiAccentSwatches();
+  _renderGuiStartViewSelect();
+  _renderGuiTabOrderList();
+}
+
+function _renderGuiAccentSwatches() {
+  document.querySelectorAll('.gui-accent-swatch').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.accent === guiPrefs.accent);
+    btn.setAttribute('aria-pressed', String(btn.dataset.accent === guiPrefs.accent));
+  });
+}
+
+function _renderGuiStartViewSelect() {
+  const sel = document.getElementById('gui-pref-start-view');
+  if (!sel) return;
+  const current = guiPrefs.startView || 'status';
+  sel.innerHTML = '';
+  for (const def of _guiOrderedTabDefs()) {
+    if (guiPrefs.hiddenTabs.includes(def.id)) continue;
+    const opt = document.createElement('option');
+    opt.value = def.id;
+    opt.textContent = `${def.icon} ${_guiTabLabel(def)}`;
+    if (def.id === current) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  if (!sel.value) {
+    sel.innerHTML = '<option value="status">Status</option>';
+    sel.value = 'status';
+  }
+}
+
+function _renderGuiTabOrderList() {
+  const list = document.getElementById('gui-tab-order-list');
+  if (!list) return;
+  list.innerHTML = '';
+  for (const def of _guiOrderedTabDefs()) {
+    const row = document.createElement('div');
+    row.className = 'gui-tab-order-item';
+    row.dataset.view = def.id;
+    row.draggable = !GUI_PROTECTED_TABS.includes(def.id) || true; // allow reorder even for protected, but not hide
+    row.draggable = true;
+
+    const handle = document.createElement('span');
+    handle.className = 'gui-tab-drag-handle';
+    handle.textContent = '⠿';
+    handle.title = 'Drag to reorder';
+
+    const label = document.createElement('span');
+    label.className = 'gui-tab-order-label';
+    label.textContent = `${def.icon} ${_guiTabLabel(def)}`;
+
+    const hiddenWrap = document.createElement('label');
+    hiddenWrap.className = 'gui-tab-hide-toggle';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = !guiPrefs.hiddenTabs.includes(def.id);
+    cb.disabled = GUI_PROTECTED_TABS.includes(def.id);
+    cb.addEventListener('change', () => setGuiTabVisible(def.id, cb.checked));
+    const cbText = document.createElement('span');
+    cbText.textContent = GUI_PROTECTED_TABS.includes(def.id) ? (I18N?.t?.('guiSettings.required') || 'Required') : (I18N?.t?.('guiSettings.visible') || 'Visible');
+    hiddenWrap.append(cb, cbText);
+
+    row.append(handle, label, hiddenWrap);
+    _wireGuiTabDragRow(row);
+    list.appendChild(row);
+  }
+}
+
+function setGuiPref(key, value) {
+  guiPrefs[key] = value;
+  saveGuiPrefs(guiPrefs);
+  applyGuiPrefs(guiPrefs);
+  if (key === 'sidebarDefaultMode' && typeof _initSidebarMode === 'function') _initSidebarMode();
+  if (key === 'theme' && typeof _updateThemeLabel === 'function') _updateThemeLabel(resolveGuiTheme(guiPrefs));
+  if (key === 'theme' && typeof _retargetPluginFrames === 'function') _retargetPluginFrames(resolveGuiTheme(guiPrefs));
+  if (key === 'hiddenTabs' || key === 'tabOrder' || key === 'startView') {
+    applyGuiTabLayout();
+  }
+  renderGuiSettingsModal();
+}
+
+function setGuiTabVisible(viewId, visible) {
+  if (GUI_PROTECTED_TABS.includes(viewId)) return;
+  const hidden = new Set(guiPrefs.hiddenTabs || []);
+  if (visible) hidden.delete(viewId); else hidden.add(viewId);
+  guiPrefs.hiddenTabs = [...hidden];
+  // if start/last view became hidden, fall back
+  if (guiPrefs.hiddenTabs.includes(guiPrefs.startView)) guiPrefs.startView = 'status';
+  if (guiPrefs.hiddenTabs.includes(guiPrefs.lastView)) guiPrefs.lastView = 'status';
+  saveGuiPrefs(guiPrefs);
+  applyGuiTabLayout();
+  renderGuiSettingsModal();
+}
+
+function resetGuiSettingsToDefaults() {
+  resetGuiPrefs();
+  if (typeof _initSidebarMode === 'function') _initSidebarMode();
+  if (typeof _updateThemeLabel === 'function') _updateThemeLabel(resolveGuiTheme(guiPrefs));
+  applyGuiTabLayout();
+  renderGuiSettingsModal();
+  if (typeof showToast === 'function') showToast(I18N?.t?.('guiSettings.resetDone') || 'GUI settings reset.', 'success');
+}
+
+function exportGuiSettingsFile() {
+  const blob = new Blob([exportGuiPrefs()], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'tiktok2mc-gui-settings.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function importGuiSettingsFile() {
+  document.getElementById('gui-settings-import-file')?.click();
+}
+function handleGuiSettingsImportFile(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      importGuiPrefs(String(reader.result || ''));
+      if (typeof _initSidebarMode === 'function') _initSidebarMode();
+      if (typeof _updateThemeLabel === 'function') _updateThemeLabel(resolveGuiTheme(guiPrefs));
+      applyGuiTabLayout();
+      renderGuiSettingsModal();
+      if (typeof showToast === 'function') showToast(I18N?.t?.('guiSettings.importDone') || 'GUI settings imported.', 'success');
+    } catch (e) {
+      if (typeof showToast === 'function') showToast((I18N?.t?.('guiSettings.importFailed') || 'Import failed: ') + e.message, 'error');
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+/* ---------- Tab order / visibility ---------- */
+let _guiTabDragId = null;
+
+function applyGuiTabLayout() {
+  const nav = document.querySelector('.sidebar-nav');
+  if (!nav) return;
+  const items = Array.from(nav.querySelectorAll('.nav-item[data-view]'));
+  const byId = new Map(items.map(el => [el.dataset.view, el]));
+  const ordered = _guiOrderedTabDefs();
+  for (const def of ordered) {
+    const el = byId.get(def.id);
+    if (el) nav.appendChild(el);
+  }
+  for (const [id, el] of byId) {
+    const hidden = guiPrefs.hiddenTabs.includes(id) && !GUI_PROTECTED_TABS.includes(id);
+    el.classList.toggle('nav-item-hidden-pref', hidden);
+    el.style.display = hidden ? 'none' : '';
+  }
+  // If active view is hidden, switch to start/status
+  const active = document.querySelector('.nav-item.active[data-view]')?.dataset?.view;
+  if (active && guiPrefs.hiddenTabs.includes(active) && !GUI_PROTECTED_TABS.includes(active)) {
+    const fallback = (!guiPrefs.hiddenTabs.includes(guiPrefs.startView) && guiPrefs.startView) || 'status';
+    if (typeof switchViewNow === 'function') switchViewNow(fallback);
+  }
+}
+
+function _wireGuiTabDragRow(row) {
+  row.addEventListener('dragstart', (e) => {
+    _guiTabDragId = row.dataset.view;
+    row.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+  });
+  row.addEventListener('dragend', () => { row.classList.remove('dragging'); _guiTabDragId = null; });
+  row.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; row.classList.add('drag-over'); });
+  row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+  row.addEventListener('drop', (e) => {
+    e.preventDefault();
+    row.classList.remove('drag-over');
+    const from = _guiTabDragId;
+    const to = row.dataset.view;
+    if (!from || !to || from === to) return;
+    const order = _guiOrderedTabDefs().map(d => d.id);
+    const fromIdx = order.indexOf(from);
+    const toIdx = order.indexOf(to);
+    if (fromIdx < 0 || toIdx < 0) return;
+    order.splice(fromIdx, 1);
+    order.splice(toIdx, 0, from);
+    guiPrefs.tabOrder = order;
+    saveGuiPrefs(guiPrefs);
+    applyGuiTabLayout();
+    renderGuiSettingsModal();
+  });
+}

@@ -113,6 +113,10 @@
                         <button class="lang-btn" data-lang="de" onclick="I18N.setLang('de')">DE</button>
                     </div>
                 </div>
+                <button class="btn btn--ghost btn--sm gui-settings-btn" onclick="openGuiSettings()" data-i18n-title="guiSettings.title" data-i18n-aria-label="guiSettings.title" title="GUI settings" aria-label="GUI settings">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.55V21a2 2 0 0 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1.03H3a2 2 0 0 1 0-4h.09A1.7 1.7 0 0 0 4.64 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10.03 3.05V3a2 2 0 0 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.55 1.03H21a2 2 0 0 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15z"/></svg>
+                    <span data-i18n="guiSettings.button">GUI settings</span>
+                </button>
                 <button class="btn btn--danger btn--sm" onclick="promptShutdown()" data-i18n="nav.shutdown">Shutdown</button>
                 <button class="theme-toggle" onclick="toggleTheme()" data-i18n-title="nav.toggleTheme" data-i18n-aria-label="nav.toggleTheme" title="Toggle light/dark mode" aria-label="Toggle light/dark mode">
                     <svg class="theme-icon-light" viewBox="0 0 24 24" width="14" height="14"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58a.996.996 0 00-1.41 0 .996.996 0 000 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37a.996.996 0 00-1.41 0 .996.996 0 000 1.41l1.06 1.06c.39.39 1.03.39 1.41 0 .39-.39.39-1.03 0-1.41l-1.06-1.06zm1.06-10.96a.996.996 0 000-1.41.996.996 0 00-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36a.996.996 0 000 1.41.996.996 0 001.41 0l1.06-1.06c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06z" fill="currentColor"/></svg>
@@ -1436,6 +1440,101 @@
     <!-- marked is bundled locally (pinned v15.0.12) — no CDN: the dashboard
          runs in a privileged pywebview window and must work offline. -->
     <script src="./vendor/marked.min.js?v=1"></script>
+
+    <!-- GUI Settings Modal -->
+    <div id="gui-settings-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="gui-settings-title">
+      <div class="modal-content gui-settings-modal">
+        <div class="gui-settings-header">
+          <div>
+            <h2 id="gui-settings-title" data-i18n="guiSettings.title">GUI settings</h2>
+            <p class="muted" data-i18n="guiSettings.subtitle">Customize appearance and navigation. Stored locally in this browser.</p>
+          </div>
+          <button class="btn btn--ghost btn--sm" onclick="closeGuiSettings()" data-i18n-aria-label="common.close" aria-label="Close">✕</button>
+        </div>
+
+        <div class="gui-settings-grid">
+          <section class="gui-settings-section">
+            <h3 data-i18n="guiSettings.appearance">Appearance</h3>
+            <label class="gui-settings-field">
+              <span data-i18n="guiSettings.theme">Theme</span>
+              <select id="gui-pref-theme" onchange="setGuiPref('theme', this.value)">
+                <option value="system" data-i18n="guiSettings.themeSystem">System</option>
+                <option value="dark" data-i18n="guiSettings.themeDark">Dark</option>
+                <option value="light" data-i18n="guiSettings.themeLight">Light</option>
+              </select>
+            </label>
+            <label class="gui-settings-field">
+              <span data-i18n="guiSettings.accent">Accent color</span>
+              <div class="gui-accent-swatches" id="gui-accent-swatches">
+                <button type="button" class="gui-accent-swatch" data-accent="gold" style="--swatch:#f5c518" onclick="setGuiPref('accent','gold')" title="Gold"></button>
+                <button type="button" class="gui-accent-swatch" data-accent="blue" style="--swatch:#58a6ff" onclick="setGuiPref('accent','blue')" title="Blue"></button>
+                <button type="button" class="gui-accent-swatch" data-accent="green" style="--swatch:#3fb950" onclick="setGuiPref('accent','green')" title="Green"></button>
+                <button type="button" class="gui-accent-swatch" data-accent="violet" style="--swatch:#bc8cff" onclick="setGuiPref('accent','violet')" title="Violet"></button>
+                <button type="button" class="gui-accent-swatch" data-accent="red" style="--swatch:#f85149" onclick="setGuiPref('accent','red')" title="Red"></button>
+              </div>
+            </label>
+            <label class="gui-settings-field">
+              <span data-i18n="guiSettings.uiScale">UI size</span>
+              <select id="gui-pref-scale" onchange="setGuiPref('uiScale', Number(this.value))">
+                <option value="90">90%</option>
+                <option value="100">100%</option>
+                <option value="110">110%</option>
+                <option value="125">125%</option>
+              </select>
+            </label>
+            <label class="gui-settings-field">
+              <span data-i18n="guiSettings.density">Density</span>
+              <select id="gui-pref-density" onchange="setGuiPref('density', this.value)">
+                <option value="comfortable" data-i18n="guiSettings.densityComfortable">Comfortable</option>
+                <option value="compact" data-i18n="guiSettings.densityCompact">Compact</option>
+              </select>
+            </label>
+            <label class="gui-settings-toggle">
+              <input type="checkbox" id="gui-pref-reduce-motion" onchange="setGuiPref('reduceMotion', this.checked)">
+              <span data-i18n="guiSettings.reduceMotion">Reduce animations</span>
+            </label>
+          </section>
+
+          <section class="gui-settings-section">
+            <h3 data-i18n="guiSettings.navigation">Navigation</h3>
+            <label class="gui-settings-field">
+              <span data-i18n="guiSettings.sidebarDefault">Default sidebar mode</span>
+              <select id="gui-pref-sidebar-mode" onchange="setGuiPref('sidebarDefaultMode', this.value)">
+                <option value="full" data-i18n="guiSettings.sidebarFull">Full</option>
+                <option value="icons" data-i18n="guiSettings.sidebarIcons">Icons only</option>
+                <option value="hidden" data-i18n="guiSettings.sidebarHidden">Hidden</option>
+              </select>
+            </label>
+            <label class="gui-settings-field">
+              <span data-i18n="guiSettings.startView">Start page</span>
+              <select id="gui-pref-start-view" onchange="setGuiPref('startView', this.value)"></select>
+            </label>
+            <label class="gui-settings-toggle">
+              <input type="checkbox" id="gui-pref-remember-last-view" onchange="setGuiPref('rememberLastView', this.checked)">
+              <span data-i18n="guiSettings.rememberLastView">Remember last opened tab</span>
+            </label>
+          </section>
+
+          <section class="gui-settings-section">
+            <h3 data-i18n="guiSettings.tabs">Tabs</h3>
+            <p class="muted gui-settings-hint" data-i18n="guiSettings.tabsHint">Hide tabs you don't need and drag to reorder. Status and Settings stay visible.</p>
+            <div id="gui-tab-order-list" class="gui-tab-order-list"></div>
+          </section>
+        </div>
+
+        <div class="gui-settings-footer">
+          <div class="gui-settings-footer-left">
+            <button class="btn btn--ghost btn--sm" onclick="exportGuiSettingsFile()" data-i18n="guiSettings.export">Export</button>
+            <button class="btn btn--ghost btn--sm" onclick="importGuiSettingsFile()" data-i18n="guiSettings.import">Import</button>
+            <input type="file" id="gui-settings-import-file" accept="application/json" class="hidden" onchange="handleGuiSettingsImportFile(event)">
+          </div>
+          <div class="gui-settings-footer-right">
+            <button class="btn btn--ghost btn--sm" onclick="resetGuiSettingsToDefaults()" data-i18n="guiSettings.reset">Reset to defaults</button>
+            <button class="btn btn--primary btn--sm" onclick="closeGuiSettings()" data-i18n="common.close">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <!-- app.js controller, split into ordered classic scripts. Load order matters:
          top-level declarations from earlier files are used by later files, and
          the two wiring blocks at the end of app-20/app-94 rely on declarations

@@ -4833,3 +4833,101 @@ html.reduce-motion *::after {
   scroll-behavior: auto !important;
 }
 }
+/* === GUI settings modal === */
+.gui-settings-btn {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.gui-settings-modal {
+  max-width: 980px;
+  width: min(980px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+.gui-settings-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.gui-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.gui-settings-section {
+  background: var(--bg-surface, rgba(255,255,255,0.03));
+  border: 1px solid var(--border-color, rgba(255,255,255,0.08));
+  border-radius: 12px;
+  padding: 16px;
+  min-width: 0;
+}
+.gui-settings-section h3 {
+  margin: 0 0 12px 0;
+  font-size: 1rem;
+}
+.gui-settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.gui-settings-field select {
+  width: 100%;
+}
+.gui-settings-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+}
+.gui-settings-hint { margin-bottom: 12px; font-size: 0.9em; }
+.gui-accent-swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+.gui-accent-swatch {
+  width: 28px; height: 28px; border-radius: 999px;
+  border: 2px solid transparent; background: var(--swatch);
+  cursor: pointer; padding: 0;
+}
+.gui-accent-swatch.active {
+  border-color: var(--color-text);
+  box-shadow: 0 0 0 2px var(--color-accent-subtle);
+}
+.gui-tab-order-list { display: flex; flex-direction: column; gap: 8px; }
+.gui-tab-order-item {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color, rgba(255,255,255,0.08));
+  border-radius: 10px;
+  background: var(--bg-elevated, rgba(255,255,255,0.02));
+}
+.gui-tab-order-item.dragging { opacity: 0.5; }
+.gui-tab-order-item.drag-over { border-color: var(--color-accent); }
+.gui-tab-drag-handle { cursor: grab; color: var(--muted); user-select: none; font-size: 18px; }
+.gui-tab-order-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gui-tab-hide-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9em; white-space: nowrap; }
+.gui-settings-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.gui-settings-footer-left, .gui-settings-footer-right { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 900px) {
+  .gui-settings-grid { grid-template-columns: 1fr; }
+}
+
+/* compact density adjustments */
+html[data-density="compact"] .nav-item { padding: 7px 14px; gap: 8px; }
+html[data-density="compact"] .card-header, html[data-density="compact"] .card-body { padding: 12px; }
+html[data-density="compact"] .stat-card { padding: 12px; }
+html[data-density="compact"] .data-table th,
+html[data-density="compact"] .data-table td { padding: 6px 8px; }
+html[data-density="compact"] .log-output { font-size: 12px; }
+html[data-density="compact"] .sidebar-footer { padding: 12px; }

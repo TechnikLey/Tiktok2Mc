@@ -151,6 +151,7 @@ function switchViewNow(viewId) {
   document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
   document.querySelector(`.nav-item[data-view="${viewId}"]`)?.classList.add('active');
   document.getElementById('view-' + viewId)?.classList.add('active');
+  if (typeof noteGuiLastView === 'function') noteGuiLastView(viewId);
   if (viewId === 'plugins') {
     renderPluginManager();
   }
