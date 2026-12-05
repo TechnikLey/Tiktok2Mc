@@ -15,6 +15,7 @@ async function init() {
   _initMobileSidebar();
   if (typeof _initGuiSettingsModal === 'function') _initGuiSettingsModal();
   if (typeof applyGuiTabLayout === 'function') applyGuiTabLayout();
+  if (typeof applyDashboardCardLayout === 'function') applyDashboardCardLayout();
   if (typeof resolveGuiStartView === 'function') {
     const startView = resolveGuiStartView();
     if (startView && startView !== 'status') switchViewNow(startView);

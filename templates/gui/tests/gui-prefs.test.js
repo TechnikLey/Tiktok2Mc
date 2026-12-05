@@ -11,11 +11,15 @@ describe('gui prefs', () => {
   });
 
   it('normalizes invalid values to defaults', () => {
-    const prefs = normalizeGuiPrefs({ theme: 'nope', uiScale: 999, density: 'x', hiddenTabs: ['status', 'foo', 'foo'] });
+    const prefs = normalizeGuiPrefs({ theme: 'nope', uiScale: 999, density: 'x', hiddenTabs: ['status', 'foo', 'foo'], hiddenDashboardCards: ['server', 'uptime', 'nope'], dashboardCardOrder: ['uptime', 'nope', 'uptime'] });
     expect(prefs.theme).toBe('system');
     expect(prefs.uiScale).toBe(100);
     expect(prefs.density).toBe('comfortable');
     expect(prefs.hiddenTabs).toEqual(['foo']); // status is protected
+    expect(prefs.hiddenDashboardCards).toEqual(['uptime']); // server protected
+    expect(prefs.dashboardCardOrder[0]).toBe('uptime');
+    expect(prefs.dashboardCardOrder).toContain('server');
+    expect(prefs.dashboardCardOrder).toContain('liveStats');
   });
 
   it('migrates legacy theme key', () => {

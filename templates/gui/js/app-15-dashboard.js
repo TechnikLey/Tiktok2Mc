@@ -66,6 +66,39 @@ function _updateServerUptimeDisplay() {
 }
 
 
+function _dashboardCardVisible(id) {
+  const hidden = (guiPrefs && Array.isArray(guiPrefs.hiddenDashboardCards)) ? guiPrefs.hiddenDashboardCards : [];
+  if (id === 'server') return true;
+  return !hidden.includes(id);
+}
+
+function _dashboardCardOrder() {
+  const defs = (typeof GUI_DASHBOARD_CARDS !== 'undefined') ? GUI_DASHBOARD_CARDS : [];
+  const ids = defs.map(c => c.id);
+  const order = (guiPrefs && Array.isArray(guiPrefs.dashboardCardOrder)) ? guiPrefs.dashboardCardOrder.filter(id => ids.includes(id)) : [];
+  for (const id of ids) if (!order.includes(id)) order.push(id);
+  return order;
+}
+
+function applyDashboardCardLayout() {
+  const container = document.getElementById('dashboard-cards');
+  if (!container) return;
+  const order = _dashboardCardOrder();
+  for (const id of order) {
+    const el = document.getElementById('dashboard-card-' + id);
+    if (el) container.appendChild(el);
+  }
+  for (const id of ['system', 'liveStats']) {
+    const el = document.getElementById('dashboard-card-' + id);
+    if (el) el.style.display = _dashboardCardVisible(id) ? '' : 'none';
+  }
+  // hide individual system cards
+  document.querySelectorAll('[data-status-card]').forEach(el => {
+    const id = el.dataset.statusCard;
+    el.style.display = _dashboardCardVisible(id) ? '' : 'none';
+  });
+}
+
 /** Fetch the dashboard status payload and update system, live and TikTok state. */
 async function loadStatus() {
   try {
@@ -74,29 +107,21 @@ async function loadStatus() {
     if (!el) return;
     _uptimeData.baseSeconds = data.uptime_seconds || 0;
     _uptimeData.lastFetch = Date.now();
-    el.innerHTML =
-      '<div class="status-grid">' +
-        '<div class="status-card">' +
-          '<span class="status-card__label">' + I18N.t('status.server') + '</span>' +
-          '<span class="status-card__value">' + escapeHtml(data.server) + '</span>' +
-        '</div>' +
-        '<div class="status-card">' +
-          '<span class="status-card__label">' + I18N.t('status.pluginsActive') + '</span>' +
-          '<span class="status-card__value">' + data.plugins_active + ' / ' + data.plugins_total + '</span>' +
-        '</div>' +
-        '<div class="status-card">' +
-          '<span class="status-card__label">' + I18N.t('status.configuration') + '</span>' +
-          '<span class="status-card__value' + (data.config_loaded ? ' success' : ' danger') + '">' + (data.config_loaded ? I18N.t('status.loaded') : I18N.t('status.notLoaded')) + '</span>' +
-        '</div>' +
-        '<div class="status-card">' +
-          '<span class="status-card__label">' + I18N.t('status.uptime') + '</span>' +
-          '<span class="status-card__value" id="uptime-value">' + formatUptime(data.uptime_seconds) + '</span>' +
-        '</div>' +
-        '<div class="status-card">' +
-          '<span class="status-card__label">' + I18N.t('status.tiktokStream') + '</span>' +
-          '<span class="status-card__value" id="tiktok-status-value">' + I18N.t('status.checking') + '</span>' +
-        '</div>' +
+    const cards = [
+      { id: 'server', label: I18N.t('status.server'), value: escapeHtml(data.server), cls: '' },
+      { id: 'plugins', label: I18N.t('status.pluginsActive'), value: data.plugins_active + ' / ' + data.plugins_total, cls: '' },
+      { id: 'config', label: I18N.t('status.configuration'), value: (data.config_loaded ? I18N.t('status.loaded') : I18N.t('status.notLoaded')), cls: (data.config_loaded ? ' success' : ' danger') },
+      { id: 'uptime', label: I18N.t('status.uptime'), value: formatUptime(data.uptime_seconds), cls: '', valueId: 'uptime-value' },
+      { id: 'tiktok', label: I18N.t('status.tiktokStream'), value: I18N.t('status.checking'), cls: '', valueId: 'tiktok-status-value' },
+    ];
+    el.innerHTML = '<div class="status-grid">' + cards.map(c => {
+      const hidden = !_dashboardCardVisible(c.id);
+      return '<div class="status-card" data-status-card="' + c.id + '" style="' + (hidden ? 'display:none' : '') + '">' +
+        '<span class="status-card__label">' + escapeHtml(c.label) + '</span>' +
+        '<span class="status-card__value' + c.cls + '"' + (c.valueId ? ' id="' + c.valueId + '"' : '') + '>' + c.value + '</span>' +
       '</div>';
+    }).join('') + '</div>';
+    applyDashboardCardLayout();
 
     // Render Live Statistics
     renderLiveStats(data);

@@ -19,6 +19,8 @@ const GUI_PREFS_DEFAULTS = Object.freeze({
   startView: 'status',
   rememberLastView: true,
   lastView: 'status',
+  dashboardCardOrder: [],    // [cardId]
+  hiddenDashboardCards: [],  // [cardId]
 });
 
 const GUI_ACCENTS = Object.freeze({
@@ -30,6 +32,16 @@ const GUI_ACCENTS = Object.freeze({
 });
 
 const GUI_PROTECTED_TABS = Object.freeze(['status', 'settings']);
+
+const GUI_DASHBOARD_CARDS = Object.freeze([
+  { id: 'server',    labelKey: 'status.server' },
+  { id: 'plugins',   labelKey: 'status.pluginsActive' },
+  { id: 'config',    labelKey: 'status.configuration' },
+  { id: 'uptime',    labelKey: 'status.uptime' },
+  { id: 'tiktok',    labelKey: 'status.tiktokStream' },
+  { id: 'liveStats', labelKey: 'status.liveStats' },
+]);
+const GUI_PROTECTED_DASHBOARD_CARDS = Object.freeze(['server']);
 
 let guiPrefs = loadGuiPrefs();
 
@@ -57,6 +69,10 @@ function normalizeGuiPrefs(raw) {
   out.startView = typeof p.startView === 'string' && p.startView ? p.startView : d.startView;
   out.rememberLastView = p.rememberLastView !== undefined ? !!p.rememberLastView : d.rememberLastView;
   out.lastView = typeof p.lastView === 'string' && p.lastView ? p.lastView : d.lastView;
+  const dashIds = GUI_DASHBOARD_CARDS.map(c => c.id);
+  out.dashboardCardOrder = Array.isArray(p.dashboardCardOrder) ? [...new Set(p.dashboardCardOrder.filter(x => dashIds.includes(x)))] : [];
+  for (const id of dashIds) if (!out.dashboardCardOrder.includes(id)) out.dashboardCardOrder.push(id);
+  out.hiddenDashboardCards = Array.isArray(p.hiddenDashboardCards) ? [...new Set(p.hiddenDashboardCards.filter(x => dashIds.includes(x) && !GUI_PROTECTED_DASHBOARD_CARDS.includes(x)))] : [];
   return out;
 }
 
@@ -82,6 +98,7 @@ function saveGuiPrefs(prefs) {
   try { localStorage.setItem(GUI_PREFS_KEY, JSON.stringify(guiPrefs)); } catch (_) {}
   // Keep legacy key for backward compat with older code paths.
   try { localStorage.setItem(GUI_PREFS_LEGACY_THEME_KEY, resolveGuiTheme(guiPrefs)); } catch (_) {}
+  if (typeof applyDashboardCardLayout === 'function') applyDashboardCardLayout();
   return guiPrefs;
 }
 
@@ -261,6 +278,7 @@ function renderGuiSettingsModal() {
   if (remember) remember.checked = !!guiPrefs.rememberLastView;
   _renderGuiAccentSwatches();
   _renderGuiStartViewSelect();
+  _renderGuiDashboardCardList();
   _renderGuiTabOrderList();
 }
 
@@ -325,6 +343,71 @@ function _renderGuiTabOrderList() {
     _wireGuiTabDragRow(row);
     list.appendChild(row);
   }
+}
+
+function _guiDashboardCardLabel(def) {
+  return I18N?.t?.(def.labelKey) || def.id;
+}
+function _renderGuiDashboardCardList() {
+  const list = document.getElementById('gui-dashboard-card-list');
+  if (!list) return;
+  list.innerHTML = '';
+  const order = _dashboardCardOrder();
+  const byId = new Map(GUI_DASHBOARD_CARDS.map(c => [c.id, c]));
+  for (const id of order) {
+    const def = byId.get(id);
+    if (!def) continue;
+    const row = document.createElement('div');
+    row.className = 'gui-tab-order-item';
+    row.dataset.card = def.id;
+    row.draggable = true;
+    const handle = document.createElement('span');
+    handle.className = 'gui-tab-drag-handle';
+    handle.textContent = '⋮⋮';
+    const label = document.createElement('span');
+    label.className = 'gui-tab-order-label';
+    label.textContent = _guiDashboardCardLabel(def);
+    const wrap = document.createElement('label');
+    wrap.className = 'gui-tab-hide-toggle';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = _dashboardCardVisible(def.id);
+    cb.disabled = GUI_PROTECTED_DASHBOARD_CARDS.includes(def.id);
+    cb.addEventListener('change', () => setGuiDashboardCardVisible(def.id, cb.checked));
+    const txt = document.createElement('span');
+    txt.textContent = GUI_PROTECTED_DASHBOARD_CARDS.includes(def.id) ? (I18N?.t?.('guiSettings.required') || 'Required') : (I18N?.t?.('guiSettings.visible') || 'Visible');
+    wrap.append(cb, txt);
+    row.append(handle, label, wrap);
+    _wireGuiDashboardDragRow(row);
+    list.appendChild(row);
+  }
+}
+let _guiDashDragId = null;
+function _wireGuiDashboardDragRow(row) {
+  row.addEventListener('dragstart', (e) => { _guiDashDragId = row.dataset.card; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+  row.addEventListener('dragend', () => { row.classList.remove('dragging'); _guiDashDragId = null; });
+  row.addEventListener('dragover', (e) => { e.preventDefault(); row.classList.add('drag-over'); });
+  row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+  row.addEventListener('drop', (e) => {
+    e.preventDefault(); row.classList.remove('drag-over');
+    const from = _guiDashDragId; const to = row.dataset.card;
+    if (!from || !to || from === to) return;
+    const order = _dashboardCardOrder();
+    const fromIdx = order.indexOf(from); const toIdx = order.indexOf(to);
+    if (fromIdx < 0 || toIdx < 0) return;
+    order.splice(fromIdx, 1); order.splice(toIdx, 0, from);
+    guiPrefs.dashboardCardOrder = order;
+    saveGuiPrefs(guiPrefs); applyDashboardCardLayout(); _renderGuiDashboardCardList();
+  });
+}
+function setGuiDashboardCardVisible(id, visible) {
+  if (GUI_PROTECTED_DASHBOARD_CARDS.includes(id)) return;
+  const hidden = new Set(guiPrefs.hiddenDashboardCards || []);
+  if (visible) hidden.delete(id); else hidden.add(id);
+  guiPrefs.hiddenDashboardCards = [...hidden];
+  saveGuiPrefs(guiPrefs);
+  applyDashboardCardLayout();
+  _renderGuiDashboardCardList();
 }
 
 function setGuiPref(key, value) {

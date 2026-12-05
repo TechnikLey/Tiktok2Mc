@@ -161,15 +161,17 @@
                     <button class="btn-help" onclick="Help.openHelp('status')" data-i18n-title="help.openTitle" data-i18n-aria-label="help.openTitle" title="Help">?</button>
                 </div>
 
-                <section class="view-section">
+                <div id="dashboard-cards">
+                <section class="view-section dashboard-card-block" id="dashboard-card-system" data-dashboard-card="system">
                     <h3 data-i18n="status.system">System Status</h3>
                     <div id="system-info" class="text-muted" data-i18n="status.loading">Loading...</div>
                 </section>
 
-                <section class="view-section">
+                <section class="view-section dashboard-card-block" id="dashboard-card-liveStats" data-dashboard-card="liveStats">
                     <h3 data-i18n="status.liveStats">Live Statistics</h3>
                     <div id="live-stats-grid" class="status-grid"></div>
                 </section>
+                </div>
 
             </div>
 
@@ -1516,6 +1518,12 @@
           </section>
 
           <section class="gui-settings-section">
+            <h3 data-i18n="guiSettings.dashboardCards">Dashboard cards</h3>
+            <p class="muted gui-settings-hint" data-i18n="guiSettings.dashboardCardsHint">Hide or reorder status cards. Server stays visible.</p>
+            <div id="gui-dashboard-card-list" class="gui-tab-order-list"></div>
+          </section>
+
+          <section class="gui-settings-section">
             <h3 data-i18n="guiSettings.tabs">Tabs</h3>
             <p class="muted gui-settings-hint" data-i18n="guiSettings.tabsHint">Hide tabs you don't need and drag to reorder. Status and Settings stay visible.</p>
             <div id="gui-tab-order-list" class="gui-tab-order-list"></div>
@@ -1540,10 +1548,10 @@
          the two wiring blocks at the end of app-20/app-94 rely on declarations
          in those same files. app.js must stay last. -->
     <script src="./js/app-00-core.js?v=9"></script>
-    <script src="./js/app-04-gui-prefs.js?v=1"></script>
+    <script src="./js/app-04-gui-prefs.js?v=2"></script>
     <script src="./js/app-05-ui-shell.js?v=9"></script>
     <script src="./js/app-10-live-log.js?v=9"></script>
-    <script src="./js/app-15-dashboard.js?v=9"></script>
+    <script src="./js/app-15-dashboard.js?v=10"></script>
     <script src="./js/app-20-servers.js?v=9"></script>
     <script src="./js/app-25-revenue.js?v=10"></script>
     <script src="./js/app-30-sessions.js?v=9"></script>
@@ -1565,7 +1573,7 @@
     <script src="./js/app-96-console.js?v=9"></script>
     <script src="./js/app-97-navigation.js?v=10"></script>
     <script src="./js/app-98-event-tester.js?v=9"></script>
-    <script src="./app.js?v=10"></script>
+    <script src="./app.js?v=11"></script>
 </div>
 </body>
 </html>
