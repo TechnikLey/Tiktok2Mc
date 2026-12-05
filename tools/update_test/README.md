@@ -10,10 +10,13 @@ CHECK → FETCH → VERIFY_SIG → VERIFY_SHA → STAGE → FLIP → PRUNE → N
 ```
 
 - **CHECK** version resolution (`current.json` pointer → `version.txt`)
-- **FETCH** platform archive + `manifest.json` + `manifest.json.sig` assets
+- **FETCH** platform installer (`.exe` / `.sh`) + its `.sha256` companion
+- **EXTRACT** installer payload (Windows silent extract mode, Linux
+  `__ARCHIVE_BELOW__` tar stream)
 - **VERIFY_SIG** detached Ed25519 signature against the embedded key
   (test-only override: `T2M_SIGNING_PUBLIC_KEY`)
-- **VERIFY_SHA** archive `.sha256`, then per-file sha256 vs. the manifest
+- **VERIFY_SHA** the release asset's SHA-256 digest, then per-file sha256
+  vs. the manifest embedded in the payload
 - **STAGE** verified `app-<ver>/` moved into the install root
 - **FLIP** atomic `current.json` pointer update (records `previous_app_dir`)
 - **PRUNE** old `app-<ver>/` dirs (newest rollback generation kept)
@@ -26,17 +29,19 @@ that at the next boot (`resolve_app_base`,
 `launch_maintenance` / `config_migration_parity` scenarios).
 
 * `mock_github.py` — local server that mimics the GitHub Releases API
-  (release JSON + archive + `.sha256` + `manifest.json`/`.sig` asset
-  serving). Stdlib only.
+  (release JSON + installer + `.sha256` companion serving). Stdlib only.
 * `run_update_test.py` — the harness: builds a realistic old installation,
   assembles a P3a release (app dir, pointer, signed manifest — mirroring
-  `build.py`'s assembly), serves it and runs the compiled updater against
-  it. The only simulated part is the HTTP source; everything else is the
-  real binary.
+  `build.py`'s assembly), packs it into a platform installer (makensis on
+  Windows, self-extracting `.sh` on Linux), serves it and runs the compiled
+  updater against it. The only simulated part is the HTTP source;
+  everything else is the real binary.
 
 ## Requirements
 
 * A compiled updater: `python build.py app --only update`.
+* `makensis` on Windows (the harness compiles a payload installer) and
+  `tar` available on Linux.
 * The control-plane port `29185` must be free — the harness binds it to
   reserve the port (and keep the legacy kill-signal endpoint alive for
   pre-P3a updater binaries) and refuses to start if a real Tiktok2Mc
@@ -58,7 +63,7 @@ the Windows Defender heuristic false positive (see below).
 
 `--clean` removes the scratch directory afterwards; without it the scratch
 dir is kept (with `logs/<scenario>.log`) so you can inspect the updater's
-output. The test installation, release archive and both mock servers live
+output. The test installation, release installer and both mock servers live
 exclusively in the scratch dir — nothing in `src/`, `config/` or `data/`
 is touched.
 
@@ -98,11 +103,11 @@ failure reason (`GET /api/v1/updates/result`).
 | `1`  | Unexpected error (crash / bad startup config) |
 | `5`  | No update needed (also beta declined / auto-skip) — benign |
 | `10` | API / network error while checking for updates |
-| `11` | No release asset (or no `manifest.json` asset) for this platform |
-| `12` | Archive `.sha256` companion asset missing |
-| `13` | Checksum verification failed (archive or per-file manifest) |
+| `11` | No release asset (or no `manifest.json` in the payload) for this platform |
+| `12` | Installer SHA-256 digest missing/invalid |
+| `13` | Checksum verification failed (installer or per-file manifest) |
 | `14` | Download failed |
-| `15` | Install failed (files locked / read-only) |
+| `15` | Install/extraction failed (files locked / read-only) |
 | `16` | Manifest signature verification failed — update rejected |
 
 The harness scenarios assert these codes (see `run_update_test.py`).
@@ -114,15 +119,15 @@ The harness scenarios assert these codes (see `run_update_test.py`).
 | `success` | legacy flat install → assembled release: app dir staged, pointer flipped, launcher binaries queued, config untouched |
 | `versioned_update` | stale target dir wiped/re-staged, previous generation kept as rollback, ancient dirs pruned |
 | `up_to_date` | exit `5`, install untouched |
-| `missing_asset` | no platform archive → `11` |
-| `missing_manifest` | no `manifest.json` asset → `11` |
-| `missing_sig` | no `.sig` asset → `16` |
+| `missing_asset` | no platform installer → `11` |
+| `missing_manifest` | no `manifest.json` in the installer payload → `11` |
+| `missing_sig` | no `.sig` in the installer payload → `16` |
 | `sig_fail` | manifest signed by an unknown key → `16`, nothing installed |
-| `bad_checksum` | archive `.sha256` mismatch → `13` |
+| `bad_checksum` | installer SHA-256 digest mismatch → `13` |
 | `tampered_file` | packaged file differs from the signed manifest → `13` |
 | `invalid_version` | malformed release tag → benign `5` |
 | `api_error` | HTTP 500 → retried, then `10` |
-| `download_error` | archive 404 → `14` |
+| `download_error` | installer 404 → `14` |
 | `abort_download` | kill mid-download → nothing installed |
 | `self_update` | updated `update` binary queued as `update_new` for the next boot |
 | `locked_file` | locked stale target dir → `15`, pointer intact (Windows) |

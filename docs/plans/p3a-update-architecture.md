@@ -1,5 +1,13 @@
-# P3a — Update-Architektur: Ein Runtime-Layout, zwei Hüllen
+# P3a — Update-Architektur: Ein Runtime-Layout, Installer-only
 
+> **Nachtrag 2026-12-05:** Portable ZIP-/tar.gz-Releases wurden abgeschafft.
+> Veröffentlicht werden nur noch der Windows-`.exe`-Installer und das
+> Linux-`.sh`-Installerskript. Der Updater lädt den Installer, prüft dessen
+> `.sha256`, extrahiert die signierte Payload und staged sie wie unten
+> beschrieben. Windows installiert per-user unter
+> `%LOCALAPPDATA%\Programs\TikTok2MC`; bestehende Portable-/Program-Files-
+> Installationen brauchen eine einmalige manuelle Neuinstallation.
+>
 > **Status:** Verbindliche Planung (Entscheidung vom 2026-10-30). Vor Umsetzung: P0 (Baseline-Tests)
 > muss abgeschlossen sein, da diese Änderung `paths.py` und das Release-Layout berührt.
 >
@@ -11,14 +19,14 @@
 ## 1. Ziel & Prinzipien
 
 **Ziel:** Der Updater überschreibt **niemals** Dateien einer laufenden App (Omaha/Squirrel-Muster,
-wie Chrome, Squirrel.Windows, Firefox-portable). Updates werden parallel in ein neues
+wie Chrome, Squirrel.Windows). Updates werden parallel in ein neues
 `app-<ver>`-Verzeichnis installiert; ein Pointer entscheidet beim nächsten Start über die aktive
 Version.
 
 **Prinzipien (nicht verhandelbar):**
 
 1. **Kein Kontakt mit laufenden Prozessen.** Der Updater killt/wartet auf nichts.
-2. **Ein Runtime-Layout für alle Kanäle** (Windows-NSIS, Windows-Portable, Linux-Portable).
+2. **Ein Runtime-Layout für beide Installer** (Windows-NSIS, Linux-`.sh`).
    Die Installations-*Hülle* unterscheidet sich, das Layout *drin* nicht.
 3. **User-Daten haben ein definiertes Home**, das vom App-Code getrennt ist.
 4. **Rollback durch Design:** die alte Versions-Verzeichnis bleibt intakt.
@@ -32,7 +40,7 @@ Microsoft Artifact Signing), winget-Bucket, Staged-Rollout-Kanäle, MSIX.
 ## 2. Ziel-Layout (Release)
 
 ```text
-<install-root>/                      ← egal, wie es dorthin kam (NSIS, Zip-Entpacken)
+<install-root>/                      ← vom Plattform-Installer angelegt
 ├── start{.exe|.bin}                 ← LAUNCHER (stabil, wird praktisch nie ersetzt)
 ├── update{.exe|.bin}                ← DOWNLOADER (ersetzt sich ggf. selbst, siehe §8)
 ├── current.json                     ← POINTER (atomisch geschrieben, siehe §4)
@@ -63,7 +71,7 @@ Neue Funktion `get_data_home()` mit definierter Suchreihenfolge:
 
 | Priorität | Ort | Sinn |
 |---|---|---|
-| 1 | `<install-root>/{config,data,server,versions} existieren` | **Portable- und NSIS-Layout (neu identisch):** Daten liegen neben den `app-*`-Dirs |
+| 1 | `<install-root>/{config,data,server,versions} existieren` | **NSIS-/Linux-Installer-Layout (identisch):** Daten liegen neben den `app-*`-Dirs |
 | 2 | `%LOCALAPPDATA%/Tiktok2Mc/{config,...}` (Windows) bzw. `~/.local/share/Tiktok2Mc/` (Linux) | **NSIS-Fallback**, falls User das NSIS-Layout wählt — UND Ziel für zukünftige Store/MSIX-Varianten |
 | 3 | Fallback Richtung Installations-Root | Legacy-Installationen vor Migration (§8) |
 
@@ -172,7 +180,7 @@ Neuer Ablauf:
    zuletzt gesehene Version (in `core/runtime/last_run_version.txt`):
    - `auto_update_config`-Merge (existiert, bereits bewährt) + `EXPECTED_CONFIG_VERSION`-Bump.
    - Einmalige Layout-Konsolidierung (§8), falls Migration noch nicht abgeschlossen.
-4. Abwärtskompatibel: Wenn kein `app-*`-Verzeichnis existiert (frisch entpacktes Portable-Zip ohne Update) → aktuelles Verhalten
+4. Abwärtskompatibel: Wenn kein `app-*`-Verzeichnis existiert (Legacy-Installation ohne Update) → aktuelles Verhalten
    (alles im Root = Legacy-Kompatibilität, siehe §8).
 
 ---
@@ -205,12 +213,13 @@ minimal.
 ## 9. `build.py`-Änderungen
 
 1. Release-Assembly: `app-<ver>/`-Layout (siehe §2) anstelle heutigem Flat-Layout.
-2. **Portable Zip** = genau dieses Layout inkl. `start{.exe|.bin}`, `update{.exe|.bin}`, `current.json` im Root.
-3. **NSIS** = Install-Skript entpackt dasselbe Zip unter `%LOCALAPPDATA%\Tiktok2Mc\`
-   (+ Startmenü-/Desktop-Shortcut, + Uninstaller, der `app-*`-Verzeichnisse löscht und
-   User-Daten zur Abfrage belässt).
-4. `manifest.json` + `.sig` erzeugen (CI-Secret `T2M_SIGNING_PRIVATE_KEY`).
-5. `.sha256` pro Release-Archiv bleibt (infra-Kompatibilität).
+2. **Windows-Installer** = NSIS packt dieses Layout; der Updater nutzt den
+   Silent-Extract-Modus (`T2M_EXTRACT_DIR`) ohne Shortcuts/Registry.
+3. **Linux-Installer** = selbstextrahierendes `.sh` mit
+   `__ARCHIVE_BELOW__`-Tar-Payload; der Updater liest denselben Tar-Stream.
+4. `manifest.json` + `.sig` erzeugen (CI-Secret `T2M_SIGNING_PRIVATE_KEY`) und
+   in die Installer-Payload legen.
+5. Kein separates `.sha256`-Asset: der Updater nutzt den GitHub-Release-`digest` (SHA-256) des Installer-Assets.
 
 ---
 
@@ -227,7 +236,7 @@ minimal.
 
 1. `success` (bestehend), 2. `sig_fail`, 3. `sha_fail`, 4. `extract_fail`,
 5. `pointer_crash_resume` (FLIP-Abbruch simuliert), 6. `prune`,
-7. `legacy_migration`, 8. **`parity_installer_portable`** (beide Hüllen → identisches Layout).
+7. `legacy_migration`, 8. **`installer_parity`** (Windows-/Linux-Installer → identisches Layout).
 
 ---
 

@@ -1,11 +1,9 @@
-"""Tests for the CI release workflow (Linux portable archive).
+"""Tests for the CI release workflow (installer-only distribution).
 
-These tests verify that the GitHub Actions release workflow produces the
-portable ``Linux.tar.gz`` from the build runner's own artifact rather than
-re-archiving a downloaded bundle. Re-archiving the downloaded bundle broke
-under GitHub's 2 GiB release-asset limit, because ``upload-artifact@v4``
-dereferences the shared PyQt6 runtime symlinks and inflates the bundle many
-times over before it is downloaded again.
+Releases publish exactly two user-facing artifacts: the Windows NSIS
+``.exe`` installer and the Linux self-extracting ``.sh`` installer (each
+with a ``.sha256`` companion). Portable ZIP/TAR archives must not be
+uploaded or published anymore.
 """
 
 from pathlib import Path
@@ -15,60 +13,68 @@ WORKFLOW = REPO_ROOT / ".github" / "workflows" / "build.yml"
 BUILD_PY = REPO_ROOT / "build.py"
 
 
-class TestBuildWorkflowArchiveSteps:
-    """Verify the workflow creates the Linux archive on the build runner."""
+class TestBuildWorkflowInstallerSteps:
+    """Verify the workflow builds and publishes installers only."""
 
     def test_workflow_file_exists(self):
         assert WORKFLOW.exists(), f"build.yml not found at {WORKFLOW}"
 
-    def test_linux_portable_archive_uploaded_from_build_dir(self):
+    def test_build_does_not_pass_removed_installer_flag(self):
         content = WORKFLOW.read_text(encoding="utf-8")
-        assert "TikTok2Mc-Linux-Archive" in content
-        assert "path: build/TikTok2Mc-Linux.tar.gz" in content
-        assert "Upload Linux Portable Archive (Linux only)" in content
+        assert "python build.py app --installer" not in content
+        assert "python build.py app" in content
+
+    def test_build_receives_release_signing_key(self):
+        """The embedded manifest must be signed with the production key."""
+        content = WORKFLOW.read_text(encoding="utf-8")
+        assert "Verify release signing key" in content
+        assert (
+            "T2M_SIGNING_PRIVATE_KEY: ${{ secrets.T2M_SIGNING_PRIVATE_KEY }}" in content
+        )
+
+    def test_windows_installer_uploaded(self):
+        content = WORKFLOW.read_text(encoding="utf-8")
+        assert "name: TikTok2Mc-Windows-Installer" in content
+        assert "path: build/TikTok2MC-Setup.exe" in content
+        assert "if: matrix.os == 'windows-latest'" in content
+
+    def test_linux_installer_uploaded(self):
+        content = WORKFLOW.read_text(encoding="utf-8")
+        assert "name: TikTok2Mc-Linux-Installer" in content
+        assert "path: build/TikTok2Mc-Linux-Setup.sh" in content
         assert "if: matrix.os == 'ubuntu-latest'" in content
 
-    def test_linux_portable_archive_downloaded_before_release(self):
+    def test_release_downloads_both_installers(self):
         content = WORKFLOW.read_text(encoding="utf-8")
-        assert "Download Linux Portable Archive" in content
-        assert "name: TikTok2Mc-Linux-Archive" in content
-        assert "path: archive-linux/" in content
+        assert "name: TikTok2Mc-Windows-Installer" in content
+        assert "name: TikTok2Mc-Linux-Installer" in content
+        assert "path: installer-win/" in content
+        assert "path: installer-linux/" in content
 
-    def test_create_archives_copies_archive_artifact(self):
+    def test_release_files_are_installers_only(self):
         content = WORKFLOW.read_text(encoding="utf-8")
-        assert (
-            "cp archive-linux/TikTok2Mc-Linux.tar.gz "
-            "./TikTok2Mc-${{ github.ref_name }}-Linux.tar.gz"
-        ) in content
-        assert "sha256sum TikTok2Mc-${{ github.ref_name }}-Linux.tar.gz" in content
+        windows = "TikTok2MC-${{ github.ref_name }}-Windows-Setup.exe"
+        linux = "TikTok2Mc-${{ github.ref_name }}-Linux-Setup.sh"
+        assert windows in content
+        assert linux in content
+        assert ".sha256" not in content
+        assert "sha256sum" not in content
 
-    def test_create_archives_does_not_retar_downloaded_bundle(self):
-        """Regression guard: re-archiving the downloaded bundle broke the 2 GiB limit."""
+    def test_no_portable_archives_in_release(self):
         content = WORKFLOW.read_text(encoding="utf-8")
-        # Only the Windows bundle is zipped in Create Archives; the Linux bundle
-        # must never be re-archived from download-artifact output here.
+        assert "TikTok2Mc-Linux-Archive" not in content
+        assert "TikTok2Mc-${{ github.ref_name }}-Windows.zip" not in content
+        assert "TikTok2Mc-${{ github.ref_name }}-Linux.tar.gz" not in content
+        assert "zip -9 -r" not in content
         assert "tar -czf" not in content
-        assert "-C build-linux ." not in content
-
-    def test_release_files_list_includes_linux_archive(self):
-        content = WORKFLOW.read_text(encoding="utf-8")
-        archive = "TikTok2Mc-${{ github.ref_name }}-Linux.tar.gz"
-        assert archive in content
-        assert f"{archive}.sha256" in content
-
-    def test_workflow_comment_explains_symlink_reason(self):
-        content = WORKFLOW.read_text(encoding="utf-8")
-        assert "upload-artifact dereferences" in content
-        assert "2 GiB" in content
 
 
 class TestBuildWaypointIntegrity:
-    """Verify the build.py archive extraction still keeps symlinks intact.
+    """Verify the Linux installer payload keeps symlinks intact.
 
-    The Linux portable archive stays small only because the shared PyQt6
-    runtime appears once as a real directory while every consumer references
-    it via symlink. Re-archiving with dereference (or via an artifact round
-    trip) would duplicate multi-GiB runtime copies and exceed the 2 GiB cap.
+    The self-extracting Linux installer embeds one tar.gz; the shared
+    PyQt6 runtime must stay stored as links instead of being duplicated,
+    so the installer remains small enough for a GitHub release asset.
     """
 
     def test_build_py_linux_installer_tar_includes_symlinks(self):

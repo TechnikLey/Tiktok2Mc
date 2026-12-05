@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
-"""End-to-end updater test harness (update.exe / update.bin) — P3a flow.
+"""End-to-end updater test harness (update.exe / update.bin) - P3a flow.
 
 Builds a realistic old installation, serves a GitHub-compatible fake
-release (assembled P3a layout + signed manifest) via ``mock_github.py``
-and runs the *compiled* updater against it, so the real production code
-path of ``src/python/update.py`` is exercised end to end: version check,
-asset selection, download, manifest signature verification (Ed25519,
-detached ``.sig``), archive + per-file checksums, staging of
-``app-<ver>/`` into the install root, atomic ``current.json`` pointer
-flip, pruning of old version dirs and exit codes.
+release (assembled P3a layout + signed manifest packed into the platform
+installer) via ``mock_github.py`` and runs the *compiled* updater against
+it, so the real production code path of ``src/python/update.py`` is
+exercised end to end: version check, installer asset selection, download,
+installer checksum verification, payload extraction, embedded manifest
+signature verification (Ed25519, detached ``.sig``), per-file checksums,
+staging of ``app-<ver>/`` into the install root, atomic ``current.json``
+pointer flip, pruning of old version dirs and exit codes.
 
 The updater never touches running processes (no kill choreography) and
-no longer copies whitelisted files or migrates the user config — the
+no longer copies whitelisted files or migrates the user config - the
 launcher does that at the next boot (``resolve_app_base`` +
 ``swap_pending_launcher_binaries``; covered by the ``launch_maintenance``
 scenario and unit tests).
 
 The only simulated part is the HTTP source: a local server that behaves
 like the GitHub Releases API. Everything else is the real compiled
-binary.
+binary. Windows payload installers are compiled with makensis; Linux
+payloads are self-extracting ``.sh`` scripts.
 
 Usage::
 
@@ -46,7 +48,6 @@ import tempfile
 import threading
 import time
 import urllib.parse
-import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -65,8 +66,6 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (  # noqa: E402
     Ed25519PrivateKey,
 )
 from mock_github import (  # noqa: E402
-    MANIFEST_ASSET,
-    SIG_ASSET,
     MockGitHubServer,
     MockGitHubState,
     build_release_json,
@@ -94,8 +93,8 @@ if os.name == "nt":
     os.system("")
 
 SUFFIX = ".exe" if sys.platform == "win32" else ".bin"
-PLATFORM_LABEL = "Windows" if sys.platform == "win32" else "Linux"
-ARCHIVE_EXT = "zip" if sys.platform == "win32" else "tar.gz"
+MANIFEST_ASSET = "manifest.json"
+SIG_ASSET = "manifest.json.sig"
 UPDATE_SOURCE_ENV = "TIKTOK2MC_UPDATE_SOURCE"
 SIGNING_KEY_ENV = "T2M_SIGNING_PUBLIC_KEY"
 SIGNAL_PATH = "/api/v1/updater/signal"
@@ -425,41 +424,73 @@ class Harness:
         write_manifest(release, manifest, self.release_key)
         return release
 
-    def make_archive(self, release: Path) -> tuple[Path, str]:
-        name = f"Tiktok2Mc_v{self.new_tool}_{PLATFORM_LABEL}.{ARCHIVE_EXT}"
-        path = self.scratch / name
+    def make_installer(
+        self,
+        release: Path,
+        *,
+        include_manifest: bool = True,
+        include_sig: bool = True,
+    ) -> tuple[Path, str]:
+        """Build a platform installer carrying the release tree."""
         if sys.platform == "win32":
-            with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
-                for f in sorted(release.rglob("*")):
-                    if f.is_file():
-                        zf.write(f, arcname=f.relative_to(release).as_posix())
+            name = f"TikTok2MC-v{self.new_tool}-Windows-Setup.exe"
+            path = self.scratch / name
+            nsis = self.scratch / "_payload.nsi"
+            excludes = ""
+            if not include_manifest:
+                excludes += ' /x "manifest.json"'
+            if not include_sig:
+                excludes += ' /x "manifest.json.sig"'
+            script = (
+                "Unicode True\n"
+                "RequestExecutionLevel user\n"
+                f'OutFile "{str(path).replace("/", chr(92))}"\n'
+                "SilentInstall silent\n"
+                "Section\n"
+                '  ReadEnvStr $0 "T2M_EXTRACT_DIR"\n'
+                '  SetOutPath "$0"\n'
+                f'  File /r{excludes} "{str(release).replace("/", chr(92))}\\*"\n'
+                "  SetErrorLevel 0\n"
+                "  Quit\n"
+                "SectionEnd\n"
+            )
+            nsis.write_text(script, encoding="utf-8")
+            makensis = shutil.which("makensis")
+            if not makensis:
+                for candidate in (
+                    Path("C:/Program Files (x86)/NSIS/Bin/makensis.exe"),
+                    Path("C:/Program Files/NSIS/Bin/makensis.exe"),
+                ):
+                    if candidate.exists():
+                        makensis = str(candidate)
+                        break
+            if not makensis:
+                raise RuntimeError("makensis is required for the Windows harness")
+            subprocess.run([makensis, str(nsis)], check=True, capture_output=True)
         else:
-            with tarfile.open(path, "w:gz") as tf:
+            name = f"TikTok2Mc-v{self.new_tool}-Linux-Setup.sh"
+            path = self.scratch / name
+            tar_path = self.scratch / "_payload.tar.gz"
+            with tarfile.open(tar_path, "w:gz") as tf:
                 for f in sorted(release.rglob("*")):
-                    if f.is_file():
+                    if f.is_file() or f.is_symlink():
                         tf.add(f, arcname=f.relative_to(release).as_posix())
-        # The manifest + .sig double as standalone release assets, served
-        # by the mock server next to the archive (which also carries them).
-        for asset in (MANIFEST_ASSET, SIG_ASSET):
-            src = release / asset
-            if src.is_file():
-                shutil.copy2(src, self.scratch / asset)
-        return path, name
-
-    def write_checksum(self, archive: Path, archive_name: str) -> None:
-        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-        (self.scratch / f"{archive_name}.sha256").write_text(
-            f"{digest}  {archive_name}\n", encoding="utf-8"
-        )
+            marker = b"__ARCHIVE_BELOW__"
+            with open(path, "wb") as outf:
+                outf.write(b"#!/bin/sh\nexit 0\n" + marker + b"\n")
+                with open(tar_path, "rb") as tf:
+                    shutil.copyfileobj(tf, outf)
+            tar_path.unlink(missing_ok=True)
+            os.chmod(path, 0o755)
+        digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+        return path, name, digest
 
     def start_server(
         self,
         *,
         tag_name: str,
-        archive_name: str,
-        include_checksum: bool = True,
-        include_manifest: bool = True,
-        include_sig: bool = True,
+        installer_name: str,
+        digest: str | None = None,
         release_status: int = 200,
         release_body: bytes = b"",
         asset_delay: float = 0.0,
@@ -478,11 +509,9 @@ class Harness:
         if release_json is None:
             release_json = build_release_json(
                 tag_name,
-                f"{server.base_url}/assets/{archive_name}",
-                archive_name,
-                include_checksum=include_checksum,
-                include_manifest=include_manifest,
-                include_sig=include_sig,
+                f"{server.base_url}/assets/{installer_name}",
+                installer_name,
+                digest=digest,
             )
         state.release_json = release_json
         server.start()
@@ -658,9 +687,10 @@ def scenario_success(h: Harness) -> bool:
     """Legacy flat install 0.7 -> assembled P3a release."""
     install = h.prepare_install()
     release = h.prepare_release()
-    archive, name = h.make_archive(release)
-    h.write_checksum(archive, name)
-    server = h.start_server(tag_name=f"v{h.new_tool}", archive_name=name)
+    _installer, name, digest = h.make_installer(release)
+    server = h.start_server(
+        tag_name=f"v{h.new_tool}", installer_name=name, digest=digest
+    )
     try:
         r = h.run_updater(install, server.api_url)
     finally:
@@ -675,9 +705,10 @@ def scenario_success(h: Harness) -> bool:
 def scenario_up_to_date(h: Harness) -> bool:
     install = h.prepare_install()
     release = h.prepare_release()
-    archive, name = h.make_archive(release)
-    h.write_checksum(archive, name)
-    server = h.start_server(tag_name=f"v{h.old_tool}", archive_name=name)
+    _installer, name, digest = h.make_installer(release)
+    server = h.start_server(
+        tag_name=f"v{h.old_tool}", installer_name=name, digest=digest
+    )
     try:
         r = h.run_updater(install, server.api_url)
     finally:
@@ -693,7 +724,7 @@ def scenario_up_to_date(h: Harness) -> bool:
 def scenario_missing_asset(h: Harness) -> bool:
     install = h.prepare_install()
     release = h.prepare_release()
-    _, name = h.make_archive(release)
+    _installer, name, _digest = h.make_installer(release)
     release_json = {
         "tag_name": f"v{h.new_tool}",
         "assets": [
@@ -701,7 +732,7 @@ def scenario_missing_asset(h: Harness) -> bool:
         ],
     }
     server = h.start_server(
-        tag_name=f"v{h.new_tool}", archive_name=name, release_json=release_json
+        tag_name=f"v{h.new_tool}", installer_name=name, release_json=release_json
     )
     try:
         r = h.run_updater(install, server.api_url)
@@ -710,8 +741,8 @@ def scenario_missing_asset(h: Harness) -> bool:
     h.save_output("missing_asset", r.output)
     h.expect(r.returncode == 11, f"exit {r.returncode} (expected 11)\n{r.output}")
     h.expect(
-        "no matching release asset" in r.output.lower(),
-        "expected asset-not-found message",
+        "no matching installer asset" in r.output.lower(),
+        "expected installer-asset-not-found message",
     )
     h.assert_unchanged(install)
     print(f"{G}  OK: missing asset aborts update, exit 11{X}")
@@ -721,10 +752,9 @@ def scenario_missing_asset(h: Harness) -> bool:
 def scenario_missing_manifest(h: Harness) -> bool:
     install = h.prepare_install()
     release = h.prepare_release()
-    archive, name = h.make_archive(release)
-    h.write_checksum(archive, name)
+    _installer, name, digest = h.make_installer(release, include_manifest=False)
     server = h.start_server(
-        tag_name=f"v{h.new_tool}", archive_name=name, include_manifest=False
+        tag_name=f"v{h.new_tool}", installer_name=name, digest=digest
     )
     try:
         r = h.run_updater(install, server.api_url)
@@ -740,10 +770,9 @@ def scenario_missing_manifest(h: Harness) -> bool:
 def scenario_missing_sig(h: Harness) -> bool:
     install = h.prepare_install()
     release = h.prepare_release()
-    archive, name = h.make_archive(release)
-    h.write_checksum(archive, name)
+    _installer, name, digest = h.make_installer(release, include_sig=False)
     server = h.start_server(
-        tag_name=f"v{h.new_tool}", archive_name=name, include_sig=False
+        tag_name=f"v{h.new_tool}", installer_name=name, digest=digest
     )
     try:
         r = h.run_updater(install, server.api_url)
@@ -760,14 +789,15 @@ def scenario_sig_fail(h: Harness) -> bool:
     """Manifest signed with an unknown key must be rejected (fail closed)."""
     install = h.prepare_install()
     release = h.prepare_release()
-    archive, name = h.make_archive(release)
-    h.write_checksum(archive, name)
-    server = h.start_server(tag_name=f"v{h.new_tool}", archive_name=name)
+    # Replace the signature *inside the installer payload* with one made by
+    # an attacker key before packing.
+    manifest_raw = (release / MANIFEST_ASSET).read_bytes()
+    (release / SIG_ASSET).write_bytes(h.bad_key.sign(manifest_raw))
+    _installer, name, digest = h.make_installer(release)
+    server = h.start_server(
+        tag_name=f"v{h.new_tool}", installer_name=name, digest=digest
+    )
     try:
-        # The updater is told to trust h.release_key (the default), but the
-        # served signature was made with an attacker key.
-        manifest_raw = (h.scratch / MANIFEST_ASSET).read_bytes()
-        (h.scratch / SIG_ASSET).write_bytes(h.bad_key.sign(manifest_raw))
         r = h.run_updater(install, server.api_url)
     finally:
         server.stop()
@@ -782,9 +812,11 @@ def scenario_sig_fail(h: Harness) -> bool:
 def scenario_bad_checksum(h: Harness) -> bool:
     install = h.prepare_install()
     release = h.prepare_release()
-    _, name = h.make_archive(release)
-    (h.scratch / f"{name}.sha256").write_text(f"{'f' * 64}  {name}\n", encoding="utf-8")
-    server = h.start_server(tag_name=f"v{h.new_tool}", archive_name=name)
+    _installer, name, _digest = h.make_installer(release)
+    bad_digest = "sha256:" + "f" * 64
+    server = h.start_server(
+        tag_name=f"v{h.new_tool}", installer_name=name, digest=bad_digest
+    )
     try:
         r = h.run_updater(install, server.api_url)
     finally:
@@ -798,20 +830,18 @@ def scenario_bad_checksum(h: Harness) -> bool:
 
 
 def scenario_tampered_file(h: Harness) -> bool:
-    """Archive sha256 matches but a packaged file differs from the signed
-    per-file manifest → reject (per-file verification)."""
+    """Installer digest matches but a packaged file differs from the signed
+    per-file manifest -> reject (per-file verification)."""
     install = h.prepare_install()
     release = h.prepare_release()
-    # Tamper AFTER manifest signing: rebuild the app file in the *release*,
-    # then re-pack WITHOUT regenerating manifest checksums. To keep archive
-    # and .sha256 consistent, re-create the archive + checksum manually.
+    # Tamper AFTER manifest signing, then pack WITHOUT regenerating the
+    # manifest. The installer digest still matches its (tampered) payload.
     target = h.app_dir(release) / "core" / f"app{SUFFIX}"
     target.write_text("tampered app", encoding="utf-8")
-    archive, name = h.make_archive(release)
-    h.write_checksum(archive, name)
+    _installer, name, digest = h.make_installer(release)
     from core.update_engine.manifest import parse_manifest_bytes
 
-    manifest = parse_manifest_bytes((h.scratch / MANIFEST_ASSET).read_bytes())
+    manifest = parse_manifest_bytes((release / MANIFEST_ASSET).read_bytes())
     entry = next(
         iter(
             f for f in manifest.files if f.path == f"app-{h.new_tool}/core/app{SUFFIX}"
@@ -821,7 +851,9 @@ def scenario_tampered_file(h: Harness) -> bool:
         entry.sha256 != hashlib.sha256(target.read_bytes()).hexdigest(),
         "tamper did not change hash",
     )
-    server = h.start_server(tag_name=f"v{h.new_tool}", archive_name=name)
+    server = h.start_server(
+        tag_name=f"v{h.new_tool}", installer_name=name, digest=digest
+    )
     try:
         r = h.run_updater(install, server.api_url)
     finally:
@@ -836,9 +868,10 @@ def scenario_tampered_file(h: Harness) -> bool:
 def scenario_invalid_version(h: Harness) -> bool:
     install = h.prepare_install()
     release = h.prepare_release()
-    archive, name = h.make_archive(release)
-    h.write_checksum(archive, name)
-    server = h.start_server(tag_name="this-is-not-a-version", archive_name=name)
+    _installer, name, digest = h.make_installer(release)
+    server = h.start_server(
+        tag_name="this-is-not-a-version", installer_name=name, digest=digest
+    )
     try:
         r = h.run_updater(install, server.api_url)
     finally:
@@ -854,7 +887,7 @@ def scenario_api_error(h: Harness) -> bool:
     install = h.prepare_install()
     server = h.start_server(
         tag_name=f"v{h.new_tool}",
-        archive_name="unused.zip",
+        installer_name="unused.exe",
         release_status=500,
         release_body=b"boom",
     )
@@ -873,10 +906,9 @@ def scenario_api_error(h: Harness) -> bool:
 def scenario_download_error(h: Harness) -> bool:
     install = h.prepare_install()
     release = h.prepare_release()
-    archive, name = h.make_archive(release)
-    h.write_checksum(archive, name)
+    _installer, name, digest = h.make_installer(release)
     server = h.start_server(
-        tag_name=f"v{h.new_tool}", archive_name=name, asset_fail={name}
+        tag_name=f"v{h.new_tool}", installer_name=name, digest=digest, asset_fail={name}
     )
     try:
         r = h.run_updater(install, server.api_url)
@@ -892,10 +924,9 @@ def scenario_download_error(h: Harness) -> bool:
 def scenario_abort_download(h: Harness) -> bool:
     install = h.prepare_install()
     release = h.prepare_release()
-    archive, name = h.make_archive(release)
-    h.write_checksum(archive, name)
+    _installer, name, digest = h.make_installer(release)
     server = h.start_server(
-        tag_name=f"v{h.new_tool}", archive_name=name, asset_delay=30.0
+        tag_name=f"v{h.new_tool}", installer_name=name, digest=digest, asset_delay=30.0
     )
     try:
         r = h.run_updater(install, server.api_url, kill_after=6.0)
@@ -910,9 +941,10 @@ def scenario_abort_download(h: Harness) -> bool:
 def scenario_self_update(h: Harness) -> bool:
     install = h.prepare_install()
     release = h.prepare_release(with_updater=True, updater_version="9.9.9")
-    archive, name = h.make_archive(release)
-    h.write_checksum(archive, name)
-    server = h.start_server(tag_name=f"v{h.new_tool}", archive_name=name)
+    _installer, name, digest = h.make_installer(release)
+    server = h.start_server(
+        tag_name=f"v{h.new_tool}", installer_name=name, digest=digest
+    )
     try:
         r = h.run_updater(install, server.api_url)
     finally:
@@ -940,9 +972,10 @@ def scenario_locked_file(h: Harness) -> bool:
         return True
     install = h.prepare_versioned_install()
     release = h.prepare_release()
-    archive, name = h.make_archive(release)
-    h.write_checksum(archive, name)
-    server = h.start_server(tag_name=f"v{h.new_tool}", archive_name=name)
+    _installer, name, digest = h.make_installer(release)
+    server = h.start_server(
+        tag_name=f"v{h.new_tool}", installer_name=name, digest=digest
+    )
     target = h.app_dir(install) / "core" / f"app{SUFFIX}"
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateFileW.restype = ctypes.c_void_p
@@ -982,9 +1015,11 @@ def scenario_locked_file(h: Harness) -> bool:
 def scenario_retry_after_failure(h: Harness) -> bool:
     install = h.prepare_install()
     release = h.prepare_release()
-    archive, name = h.make_archive(release)
-    (h.scratch / f"{name}.sha256").write_text(f"{'f' * 64}  {name}\n", encoding="utf-8")
-    server = h.start_server(tag_name=f"v{h.new_tool}", archive_name=name)
+    _installer, name, digest = h.make_installer(release)
+    bad_digest = "sha256:" + "f" * 64
+    server = h.start_server(
+        tag_name=f"v{h.new_tool}", installer_name=name, digest=bad_digest
+    )
     try:
         r1 = h.run_updater(install, server.api_url)
     finally:
@@ -994,8 +1029,9 @@ def scenario_retry_after_failure(h: Harness) -> bool:
         f"first run exit {r1.returncode} (expected 13)\n{r1.output}",
     )
     h.assert_unchanged(install)
-    h.write_checksum(archive, name)
-    server = h.start_server(tag_name=f"v{h.new_tool}", archive_name=name)
+    server = h.start_server(
+        tag_name=f"v{h.new_tool}", installer_name=name, digest=digest
+    )
     try:
         r2 = h.run_updater(install, server.api_url)
     finally:
@@ -1011,10 +1047,9 @@ def scenario_retry_after_failure(h: Harness) -> bool:
 def scenario_beta_prompt(h: Harness) -> bool:
     install = h.prepare_install()
     release = h.prepare_release()
-    archive, name = h.make_archive(release)
-    h.write_checksum(archive, name)
+    _installer, name, digest = h.make_installer(release)
     tag = f"v{h.new_tool}-beta"
-    server = h.start_server(tag_name=tag, archive_name=name)
+    server = h.start_server(tag_name=tag, installer_name=name, digest=digest)
     try:
         r1 = h.run_updater(install, server.api_url, auto=False, stdin_data=b"n\n")
     finally:
@@ -1023,7 +1058,7 @@ def scenario_beta_prompt(h: Harness) -> bool:
         r1.returncode == 5, f"decline exit {r1.returncode} (expected 5)\n{r1.output}"
     )
     h.assert_unchanged(install)
-    server = h.start_server(tag_name=tag, archive_name=name)
+    server = h.start_server(tag_name=tag, installer_name=name, digest=digest)
     try:
         r2 = h.run_updater(install, server.api_url, auto=False, stdin_data=b"y\n")
     finally:
@@ -1041,9 +1076,10 @@ def scenario_versioned_install(h: Harness) -> bool:
     flipped (previous kept as rollback), ancient version pruned."""
     install = h.prepare_versioned_install()
     release = h.prepare_release()
-    archive, name = h.make_archive(release)
-    h.write_checksum(archive, name)
-    server = h.start_server(tag_name=f"v{h.new_tool}", archive_name=name)
+    _installer, name, digest = h.make_installer(release)
+    server = h.start_server(
+        tag_name=f"v{h.new_tool}", installer_name=name, digest=digest
+    )
     try:
         r = h.run_updater(install, server.api_url)
     finally:
@@ -1094,9 +1130,10 @@ def scenario_launch_maintenance(h: Harness) -> bool:
 
     install = h.prepare_install()
     release = h.prepare_release()
-    archive, name = h.make_archive(release)
-    h.write_checksum(archive, name)
-    server = h.start_server(tag_name=f"v{h.new_tool}", archive_name=name)
+    _installer, name, digest = h.make_installer(release)
+    server = h.start_server(
+        tag_name=f"v{h.new_tool}", installer_name=name, digest=digest
+    )
     try:
         r = h.run_updater(install, server.api_url)
     finally:
@@ -1143,9 +1180,10 @@ def scenario_config_migration_parity(h: Harness) -> bool:
 
     install = h.prepare_install()
     release = h.prepare_release()
-    archive, name = h.make_archive(release)
-    h.write_checksum(archive, name)
-    server = h.start_server(tag_name=f"v{h.new_tool}", archive_name=name)
+    _installer, name, digest = h.make_installer(release)
+    server = h.start_server(
+        tag_name=f"v{h.new_tool}", installer_name=name, digest=digest
+    )
     try:
         r = h.run_updater(install, server.api_url)
     finally:
@@ -1205,15 +1243,15 @@ SCENARIOS: list[tuple[str, str, Callable[[Harness], bool]]] = [
         scenario_versioned_install,
     ),
     ("up_to_date", "installed version == latest -> no update", scenario_up_to_date),
-    ("missing_asset", "release has no platform archive", scenario_missing_asset),
+    ("missing_asset", "release has no platform installer", scenario_missing_asset),
     (
         "missing_manifest",
-        "release has no manifest.json asset",
+        "installer payload has no manifest.json",
         scenario_missing_manifest,
     ),
-    ("missing_sig", "release has no .sig asset", scenario_missing_sig),
+    ("missing_sig", "installer payload has no .sig", scenario_missing_sig),
     ("sig_fail", "manifest signed with unknown key", scenario_sig_fail),
-    ("bad_checksum", "archive checksum does not match", scenario_bad_checksum),
+    ("bad_checksum", "installer checksum does not match", scenario_bad_checksum),
     (
         "tampered_file",
         "packaged file differs from signed manifest",
@@ -1221,7 +1259,7 @@ SCENARIOS: list[tuple[str, str, Callable[[Harness], bool]]] = [
     ),
     ("invalid_version", "malformed release tag", scenario_invalid_version),
     ("api_error", "GitHub API returns HTTP 500", scenario_api_error),
-    ("download_error", "archive download fails (404)", scenario_download_error),
+    ("download_error", "installer download fails (404)", scenario_download_error),
     ("abort_download", "updater killed mid-download", scenario_abort_download),
     ("self_update", "new updater version in release", scenario_self_update),
     ("locked_file", "locked stale target dir (Windows)", scenario_locked_file),

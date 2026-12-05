@@ -235,13 +235,13 @@ class TestPlatformPathsIntegration:
         assert pointer.active_app_dir.startswith("app-")
         assert (root / pointer.active_app_dir).is_dir()
 
-    def test_archive_name_platform_specific(self):
+    def test_installer_name_platform_specific(self):
         if sys.platform == "win32":
-            archive = "Tiktok2Mc_v1.0.0_Windows.zip"
-            assert archive.endswith(".zip")
+            installer = "TikTok2MC-v1.0.0-Windows-Setup.exe"
+            assert installer.endswith(".exe")
         else:
-            archive = "Tiktok2Mc_v1.0.0_Linux.tar.gz"
-            assert archive.endswith(".tar.gz")
+            installer = "TikTok2Mc-v1.0.0-Linux-Setup.sh"
+            assert installer.endswith(".sh")
 
     def test_update_tmp_dir_resolved(self, tmp_path):
         base = tmp_path

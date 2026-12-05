@@ -31,13 +31,12 @@ Connect your TikTok Live stream to a Minecraft server. When viewers send gifts, 
 
 ## Installation
 
-**Windows** — Download `TikTok2MC-<version>-Windows-Setup.exe` from [Releases](https://github.com/TechnikLey/Tiktok2Mc/releases) and run the installer. A portable ZIP is also available — extract anywhere and run.
-The installer is recommended, as it lets you configure the tool and create a desktop shortcut.
+**Windows** — Download `TikTok2MC-<version>-Windows-Setup.exe` from [Releases](https://github.com/TechnikLey/Tiktok2Mc/releases) and run the installer. It installs per user to `%LOCALAPPDATA%\Programs\TikTok2MC`, lets you configure the tool, and creates desktop/Start Menu shortcuts. Installers are the only supported distribution format.
 
 > [!IMPORTANT]
 > **Windows Defender / SmartScreen:** the binaries are built with PyInstaller and are not code-signed, so Windows Defender may show a heuristic **false positive** (e.g. `Behavior:Win32/DefenseEvasion.A!ml`) or SmartScreen may warn about the "unknown publisher". Always verify the SHA256 checksums from the release first, then unblock the file (Properties → Unblock), restore/allow it in Protection history, and add the installation folder to the Defender exclusions (`Add-MpPreference -ExclusionPath "<folder>"`). See the [user guide](./docs/GUIDE.md) → *Windows Defender / antivirus* for step-by-step instructions.
 
-**Linux** — Download `TikTok2Mc-<version>-Linux-Setup.sh`, make it executable (`chmod +x`), and run it. The installer itself needs no `sudo` — it installs to `~/.local/share/TikTok2Mc` with a desktop entry and a `tiktok2mc` terminal command. A portable `TikTok2Mc-<version>-Linux.tar.gz` archive is also available — extract anywhere and run (`sudo ./start.bin`).
+**Linux** — Download `TikTok2Mc-<version>-Linux-Setup.sh`, make it executable (`chmod +x`), and run it. The installer itself needs no `sudo` — it installs to `~/.local/share/TikTok2Mc` with a desktop entry and a `tiktok2mc` terminal command. The `.sh` installer is the only supported Linux distribution format.
 
 > [!NOTE]
 > Running the tool on Linux requires root privileges (`sudo ./start.bin`) — otherwise it exits with an error. Launched via the desktop entry it runs but shows a warning and some features may fail (depends on your desktop environment: some assign a TTY, some don't). Set `show_sudo_warning: false` in `config.yaml` to skip the check. If `~/.local/bin` is not on your `PATH`, the installer will show you how to add it.

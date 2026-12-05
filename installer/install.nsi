@@ -3,7 +3,10 @@
 ; Supports Basic and Advanced installation modes.
 
 Unicode True
-RequestExecutionLevel admin
+; Per-user installation: no administrator rights and no UAC prompt. The
+; updater relies on this to extract a new payload at the user's privilege
+; level (``T2M_EXTRACT_DIR`` mode).
+RequestExecutionLevel user
 
 !define PRODUCT_NAME "TikTok2MC"
 !ifndef PRODUCT_VERSION
@@ -27,8 +30,8 @@ Name "${PRODUCT_NAME}"
 !else
   OutFile "..\build\TikTok2MC-Setup.exe"
 !endif
-InstallDir "$PROGRAMFILES64\${PRODUCT_NAME}"
-InstallDirRegKey HKLM "${PRODUCT_UNINSTALL_KEY}" "InstallDir"
+InstallDir "$LOCALAPPDATA\Programs\${PRODUCT_NAME}"
+InstallDirRegKey HKCU "${PRODUCT_UNINSTALL_KEY}" "InstallDir"
 
 ; ---------- Interface Settings ----------
 !define MUI_ABORTWARNING
@@ -60,8 +63,24 @@ Page custom StartupPageCreate StartupPageLeave
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "German"
 
+; ---------- Variables ----------
+Var ExtractOnly            ; 1=payload extraction for the updater
+
 ; ---------- Language Selection on Startup ----------
 Function .onInit
+  ; Per-user context so $DESKTOP/$SMPROGRAMS and registry writes stay in
+  ; the installing user's profile.
+  SetShellVarContext current
+
+  ; Internal updater mode: extract the payload into the given directory
+  ; and stop before shortcuts, registry entries and the uninstaller.
+  ReadEnvStr $0 "T2M_EXTRACT_DIR"
+  ${If} $0 != ""
+    StrCpy $INSTDIR $0
+    StrCpy $ExtractOnly 1
+  ${EndIf}
+
+  IfSilent +2
   !insertmacro MUI_LANGDLL_DISPLAY
 FunctionEnd
 
@@ -393,16 +412,39 @@ FunctionEnd
 Section "TikTok2MC" SEC_APP
   SectionIn RO
 
+  ; The updater runs the installer with T2M_EXTRACT_DIR set: copy the
+  ; payload only and leave no shortcuts, registry entries or uninstaller.
+  ${If} $ExtractOnly == 1
+    SetOutPath "$INSTDIR"
+    SetOverwrite on
+    File /r "..\build\release\*"
+    SetErrorLevel 0
+    Quit
+  ${EndIf}
+
   SetOutPath "$INSTDIR"
   SetOverwrite on
 
-  ; Copy all release files
-  File /r "..\build\release\*"
+  ; Copy program files, but never overwrite user-owned config/data.
+  ; Enumerating the top-level directories keeps the root config/data out
+  ; without excluding nested ``config`` directories (app-*/config and
+  ; server/default/config are part of the program payload).
+  File /nonfatal /r "..\build\release\app-*"
+  File /nonfatal /r "..\build\release\core"
+  File /nonfatal /r "..\build\release\docs"
+  File /nonfatal /r "..\build\release\hooks"
+  File /nonfatal /r "..\build\release\plugins"
+  File /nonfatal /r "..\build\release\server"
+  File /nonfatal /r "..\build\release\versions"
+  File /x "TikTok2MC-Setup.exe" "..\build\release\*.*"
 
-  ; Preserve existing user config
-  IfFileExists "$INSTDIR\config\config.yaml" 0 +2
+  ; Seed missing defaults while preserving anything the user already has.
+  SetOutPath "$INSTDIR\config"
   SetOverwrite off
-  File "..\build\release\config\config.yaml"
+  File /r "..\build\release\config\*"
+  SetOutPath "$INSTDIR\data"
+  File /r "..\build\release\data\*"
+  SetOutPath "$INSTDIR"
   SetOverwrite on
 
   ; ---- Advanced mode: remove unselected components ----
@@ -445,17 +487,18 @@ Section "TikTok2MC" SEC_APP
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   ; Registry: uninstall info
-  WriteRegStr HKLM "${PRODUCT_UNINSTALL_KEY}" "DisplayName" "${PRODUCT_NAME}"
-  WriteRegStr HKLM "${PRODUCT_UNINSTALL_KEY}" "DisplayVersion" "${PRODUCT_VERSION}"
-  WriteRegStr HKLM "${PRODUCT_UNINSTALL_KEY}" "Publisher" "${PRODUCT_PUBLISHER}"
-  WriteRegStr HKLM "${PRODUCT_UNINSTALL_KEY}" "URLInfoAbout" "${PRODUCT_WEB_SITE}"
-  WriteRegStr HKLM "${PRODUCT_UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\core\gui.exe,0"
-  WriteRegStr HKLM "${PRODUCT_UNINSTALL_KEY}" "UninstallString" "$INSTDIR\uninstall.exe"
-  WriteRegDword HKLM "${PRODUCT_UNINSTALL_KEY}" "NoModify" 1
-  WriteRegDword HKLM "${PRODUCT_UNINSTALL_KEY}" "NoRepair" 1
+  WriteRegStr HKCU "${PRODUCT_UNINSTALL_KEY}" "InstallDir" "$INSTDIR"
+  WriteRegStr HKCU "${PRODUCT_UNINSTALL_KEY}" "DisplayName" "${PRODUCT_NAME}"
+  WriteRegStr HKCU "${PRODUCT_UNINSTALL_KEY}" "DisplayVersion" "${PRODUCT_VERSION}"
+  WriteRegStr HKCU "${PRODUCT_UNINSTALL_KEY}" "Publisher" "${PRODUCT_PUBLISHER}"
+  WriteRegStr HKCU "${PRODUCT_UNINSTALL_KEY}" "URLInfoAbout" "${PRODUCT_WEB_SITE}"
+  WriteRegStr HKCU "${PRODUCT_UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\core\gui.exe,0"
+  WriteRegStr HKCU "${PRODUCT_UNINSTALL_KEY}" "UninstallString" "$INSTDIR\uninstall.exe"
+  WriteRegDword HKCU "${PRODUCT_UNINSTALL_KEY}" "NoModify" 1
+  WriteRegDword HKCU "${PRODUCT_UNINSTALL_KEY}" "NoRepair" 1
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   IntFmt $0 "0x%08X" $0
-  WriteRegDword HKLM "${PRODUCT_UNINSTALL_KEY}" "EstimatedSize" "$0"
+  WriteRegDword HKCU "${PRODUCT_UNINSTALL_KEY}" "EstimatedSize" "$0"
 SectionEnd
 
 Section "Desktop Shortcut" SEC_DESKTOP
@@ -503,6 +546,10 @@ LangString DESC_SEC_STARTMENU ${LANG_GERMAN} "Verknüpfungen im Startmenü erste
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 ; ---------- Uninstall ----------
+Function un.onInit
+  SetShellVarContext current
+FunctionEnd
+
 Section "Uninstall"
   ; Remove shortcuts
   Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
@@ -516,5 +563,5 @@ Section "Uninstall"
   RMDir /r "$INSTDIR"
 
   ; Remove uninstall registry key
-  DeleteRegKey HKLM "${PRODUCT_UNINSTALL_KEY}"
+  DeleteRegKey HKCU "${PRODUCT_UNINSTALL_KEY}"
 SectionEnd

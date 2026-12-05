@@ -2,20 +2,19 @@
 """Local GitHub-compatible mock server for end-to-end updater tests.
 
 The compiled updater (``update.exe`` / ``update.bin``) talks to exactly
-three HTTP endpoints:
+two HTTP endpoints:
 
-* ``GET <source>/repos/TechnikLey/Tiktok2Mc/releases/latest`` — returns
-  a GitHub-shaped release JSON (``tag_name`` + ``assets`` with ``name``
-  and ``url``).
-* ``GET <asset url>`` — the platform archive (``.zip`` / ``.tar.gz``).
-* ``GET <sha256 asset url>`` — the checksum file.
+* ``GET <source>/repos/TechnikLey/Tiktok2Mc/releases/latest`` - returns
+  a GitHub-shaped release JSON (``tag_name`` + ``assets`` with ``name``,
+  ``url`` and ``digest``).
+* ``GET <asset url>`` - the platform installer (``.exe`` / ``.sh``).
 
 This module serves those endpoints over localhost so the real updater
 runs its full production code path (JSON parsing, asset selection,
-download, checksum verification, extraction, file copy, config
-migration, exit codes) without any network access to GitHub.
+download, GitHub digest verification, payload extraction, file
+verification, staging, exit codes) without any network access to GitHub.
 
-Only the standard library is used — no new dependencies.
+Only the standard library is used - no new dependencies.
 """
 
 from __future__ import annotations
@@ -29,8 +28,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-MANIFEST_ASSET = "manifest.json"
-SIG_ASSET = "manifest.json.sig"
 RELEASE_PATH = "/repos/TechnikLey/Tiktok2Mc/releases/latest"
 
 
@@ -148,35 +145,18 @@ class MockGitHubServer:
 
 def build_release_json(
     tag_name: str,
-    archive_url: str,
-    archive_name: str,
+    installer_url: str,
+    installer_name: str,
     *,
-    include_checksum: bool = True,
-    include_manifest: bool = True,
-    include_sig: bool = True,
+    digest: str | None = None,
 ) -> dict[str, Any]:
     """Build a GitHub-shaped release JSON for the mock server.
 
-    ``archive_url`` is the absolute asset URL the server will serve.
-    Companion assets are added as configured:
-
-    - ``<archive_url>.sha256`` when *include_checksum* is set,
-    - ``manifest.json`` / ``manifest.json.sig`` (P3a signed release
-      manifest) when *include_manifest* / *include_sig* are set.
+    ``installer_url`` is the absolute asset URL the server will serve.
+    ``digest`` is the GitHub-style SHA-256 asset digest
+    (``sha256:<hex>``). The signed manifest travels inside the installer.
     """
-    asset_base = archive_url[: -len(archive_name)]
-    assets: list[dict[str, str]] = [
-        {"name": archive_name, "url": archive_url},
-    ]
-    if include_checksum:
-        assets.append(
-            {
-                "name": f"{archive_name}.sha256",
-                "url": f"{archive_url}.sha256",
-            }
-        )
-    if include_manifest:
-        assets.append({"name": MANIFEST_ASSET, "url": f"{asset_base}{MANIFEST_ASSET}"})
-    if include_sig:
-        assets.append({"name": SIG_ASSET, "url": f"{asset_base}{SIG_ASSET}"})
-    return {"tag_name": tag_name, "assets": assets}
+    asset: dict[str, str] = {"name": installer_name, "url": installer_url}
+    if digest:
+        asset["digest"] = digest
+    return {"tag_name": tag_name, "assets": [asset]}

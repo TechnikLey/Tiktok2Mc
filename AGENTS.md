@@ -93,7 +93,7 @@ Four layers: Python (pytest + static analysis), GUI (vitest + ESLint), MCA (JS L
   - When: after any `.mca` handling change (Python `validator.py`/`services/actions.py`, JS `server/`, spec generation).
 
 ### 7.4 Updater E2E test harness
-- **Purpose:** `tools/update_test/` runs the **compiled** updater (`update.exe`/`update.bin`) against a local GitHub-compatible mock server, exercising the real `src/python/update.py` path: version check, asset selection, download, manifest signature verification (Ed25519, fail closed), archive + per-file checksums, staging into `app-<ver>/`, atomic `current.json` pointer flip, prune, self-update queueing, launcher maintenance, config migration parity, exit codes. Only the HTTP source is simulated (via `TIKTOK2MC_UPDATE_SOURCE` / `T2M_SIGNING_PUBLIC_KEY` / `T2M_DATA_HOME`); everything else is the real binary. 19 scenarios: `python tools/update_test/run_update_test.py --list`.
+- **Purpose:** `tools/update_test/` runs the **compiled** updater (`update.exe`/`update.bin`) against a local GitHub-compatible mock server, exercising the real `src/python/update.py` path: version check, installer asset selection, download, GitHub SHA-256 asset digest verification, payload extraction, embedded manifest signature verification (Ed25519, fail closed), per-file checksums, staging into `app-<ver>/`, atomic `current.json` pointer flip, prune, self-update queueing, launcher maintenance, config migration parity, exit codes. Only the HTTP source is simulated (via `TIKTOK2MC_UPDATE_SOURCE` / `T2M_SIGNING_PUBLIC_KEY` / `T2M_DATA_HOME`); everything else is the real binary. 19 scenarios: `python tools/update_test/run_update_test.py --list`.
   - Commands: `python build.py app --only update` (build first — the harness never builds itself) → `python tools/update_test/run_update_test.py --list` / `success` / `all` (add `--clean` for a from-scratch run). Port `29185` must be free.
   - When: after any change to `src/python/update.py` or the release asset naming/checksums; also update scenarios/`mock_github.py` in `tools/update_test/` if behavior changed.
   - Note: Windows Defender may flag the freshly built unsigned `update.exe` (`Behavior:Win32/DefenseEvasion.A!ml`) — heuristic false positive, see `tools/update_test/README.md`; do not work around it in code.
@@ -105,7 +105,7 @@ Four layers: Python (pytest + static analysis), GUI (vitest + ESLint), MCA (JS L
 - `python build.py docs-html` — renders the same docstrings as a browsable static HTML site (pdoc) into `docs/api-html/`; open `docs/api-html/index.html`. Dev-only: requires `pdoc` (`pip install -r requirements-dev.txt`). The output is generated and gitignored — never hand-edit or commit it.
 - `python check_deps.py` — verifies Python packages + system tools (node/npm); `--install` installs everything, `--system-only` checks tools only.
 - **Utility tools:** `rg` (ripgrep) for fast code search, `fd` for fast file search, `jq` for JSON parsing/inspection (configs, manifests, API output). Not part of `check_deps.py`.
-- **CI:** `test.yml` runs `pytest tests/` (+ a warnings pass) on push/PR to `main`; `build.yml` runs `python build.py --installer` on version tags (Windows + Linux) and creates the GitHub release.
+- **CI:** `test.yml` runs `pytest tests/` (+ a warnings pass) on push/PR to `main`; `build.yml` runs `python build.py app` on version tags (Windows + Linux), publishes only the `.exe`/`.sh` installers (GitHub exposes the SHA-256 digest per asset), and creates the GitHub release.
 
 ### 7.6 Test style & validation priority
 - One `test_<module>.py` per module in `tests/test_core/` or `tests/test_api/`.
@@ -141,7 +141,7 @@ python build.py spec                  # regenerate mca-spec.json
 python build.py docs                  # Markdown reference (docs/reference/)
 python build.py docs-html             # HTML API docs (docs/api-html/, needs pdoc)
 python build.py vsix                  # VSCode extension
-python build.py app --installer --only <name>  # single binary + installer
+python build.py app --only <name>  # single binary + platform installer
 python build.py all | ci | clean
 
 # Scaffolding / utility

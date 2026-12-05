@@ -309,8 +309,9 @@ Targets: `timer`, `spotify-control`, `death-counter`, `win-counter`.
 | `test_trigger` | `src/python/send_trigger.py` | test | CLI trigger tester |
 
 - Qt binaries (gui, overlay, plugins) share a single **PyQt6 runtime** under `core/runtime/`
-- Windows: NSIS installer (`installer/install.nsi`)
+- Windows: NSIS installer (`installer/install.nsi`) → `%LOCALAPPDATA%\Programs\TikTok2MC` (per-user, no admin)
 - Linux: Shell installer (`installer/install_linux.sh`) → `~/.local/share/TikTok2Mc`
+- Distribution is installer-only: no portable ZIP/TAR assets are produced or published.
 - CI builds versioned assets: `TikTok2MC-v1.0.0-Windows-Setup.exe`, `TikTok2Mc-v1.0.0-Linux-Setup.sh`
 
 ---

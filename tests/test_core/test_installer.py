@@ -6,7 +6,6 @@ installer integration without requiring the actual makensis compiler.
 
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -76,12 +75,27 @@ class TestInstallerScript:
         content = NSIS_SCRIPT.read_text(encoding="utf-8")
         assert 'Section "Uninstall"' in content
         assert "DeleteRegValue HKCU" in content
-        assert "DeleteRegKey HKLM" in content
+        assert 'DeleteRegKey HKCU "${PRODUCT_UNINSTALL_KEY}"' in content
+        assert "DeleteRegKey HKLM" not in content
 
     def test_nsis_script_preserves_existing_config(self):
         content = NSIS_SCRIPT.read_text(encoding="utf-8")
         assert "config.yaml" in content
         assert "SetOverwrite off" in content
+        assert 'File /nonfatal /r "..\\build\\release\\app-*"' in content
+        assert 'File /nonfatal /r "..\\build\\release\\server"' in content
+        assert 'File /x "TikTok2MC-Setup.exe" "..\\build\\release\\*.*"' in content
+
+    def test_nsis_script_is_per_user_and_extractable_by_updater(self):
+        content = NSIS_SCRIPT.read_text(encoding="utf-8")
+        assert "RequestExecutionLevel user" in content
+        assert "RequestExecutionLevel admin" not in content
+        assert 'InstallDir "$LOCALAPPDATA\\Programs\\${PRODUCT_NAME}"' in content
+        assert "SetShellVarContext current" in content
+        assert 'ReadEnvStr $0 "T2M_EXTRACT_DIR"' in content
+        assert "${If} $ExtractOnly == 1" in content
+        assert "SetErrorLevel 0" in content
+        assert "Quit" in content
 
     def test_nsis_script_has_gui_mode_conditional_shortcut(self):
         content = NSIS_SCRIPT.read_text(encoding="utf-8")
@@ -140,48 +154,29 @@ class TestLinuxInstallerScript:
 
 
 class TestBuildPyInstallerIntegration:
-    """Test that build.py correctly invokes makensis when --installer is passed."""
+    """Verify build.py always produces the platform installer."""
 
-    def test_build_py_invokes_makensis_on_windows(self, monkeypatch):
-        monkeypatch.setattr("sys.platform", "win32")
-        monkeypatch.setattr("sys.argv", ["build.py", "--installer"])
+    def test_build_py_has_no_removed_installer_flag(self):
+        content = (INSTALLER_DIR.parent / "build.py").read_text(encoding="utf-8")
+        assert '"--installer"' not in content
+        assert "BUILD_INSTALLER" not in content
 
-        mock_run = MagicMock()
-        monkeypatch.setattr("subprocess.run", mock_run)
+    def test_build_py_invokes_makensis_on_windows(self):
+        content = (INSTALLER_DIR.parent / "build.py").read_text(encoding="utf-8")
+        assert "makensis" in content
+        assert "-DPRODUCT_VERSION=" in content
+        assert "-DOUT_FILE=" in content
+        assert 'SCRIPT_DIR / "installer" / "install.nsi"' in content
 
-        nsis_cmd = [
-            "makensis",
-            "-DPRODUCT_VERSION=1.0.0",
-            "-DOUT_FILE=build/TikTok2MC-Setup.exe",
-            str(NSIS_SCRIPT),
-        ]
-        assert nsis_cmd[0] == "makensis"
-        assert "-DPRODUCT_VERSION=" in nsis_cmd[1]
-        assert str(NSIS_SCRIPT) in nsis_cmd[3]
-
-    def test_build_py_warns_when_makensis_missing(self, monkeypatch, capsys):
-        """When makensis is not found, build.py prints a warning."""
-        from build import Color
-
-        captured = []
-
-        def mock_cprint(msg, color):
-            captured.append((msg, color))
-
-        monkeypatch.setattr("build.cprint", mock_cprint)
-        try:
-            raise FileNotFoundError("makensis not found")
-        except FileNotFoundError:
-            mock_cprint(
-                "makensis not found — install NSIS to build installer", Color.YELLOW
-            )
-
-        assert any("makensis not found" in msg for msg, _ in captured)
+    def test_build_py_fails_when_makensis_missing(self):
+        content = (INSTALLER_DIR.parent / "build.py").read_text(encoding="utf-8")
+        assert "makensis not found" in content
+        assert "only supported release format" in content
 
     def test_installer_output_path_is_versionless(self):
-        """Verify the installer output filename does not include the tool version."""
-        expected = "TikTok2MC-Setup.exe"
-        assert expected == "TikTok2MC-Setup.exe"
+        content = (INSTALLER_DIR.parent / "build.py").read_text(encoding="utf-8")
+        assert '"TikTok2MC-Setup.exe"' in content
+        assert "TikTok2Mc-Linux-Setup.sh" in content
 
 
 class TestInstallerPrerequisites:

@@ -3,9 +3,9 @@
 Covers the full update flow the compiled update.exe performs:
 
 - CHECK  local version resolution (pointer → version.txt) + release check
-- FETCH  asset selection, download, manifest/.sig fetch
-- VERIFY_SIG  detached Ed25519 manifest signature (fail closed)
-- VERIFY_SHA  archive .sha256 + per-file manifest checksums
+- FETCH  installer asset selection + download
+- VERIFY_SIG  embedded Ed25519 manifest signature (fail closed)
+- VERIFY_SHA  installer .sha256 + per-file manifest checksums
 - STAGE  staged ``app-<ver>/`` move into the install root
 - FLIP   atomic ``current.json`` pointer flip (rollback data)
 - PRUNE  old app version dirs (one rollback generation kept)
@@ -46,40 +46,39 @@ def _runtime_suffix() -> str:
     return python.update.SUFFIX
 
 
-def _archive_asset(platform: str) -> tuple[str, str]:
-    """Return (asset_name, url) for the platform archive."""
+def _installer_asset(platform: str) -> tuple[str, str]:
+    """Return (asset_name, url) for the platform installer."""
     if platform == "win32":
-        return "Tiktok2Mc_v1.0.0_Windows.zip", "https://fake/Windows.zip"
-    return "Tiktok2Mc_v1.0.0_Linux.tar.gz", "https://fake/Linux.tar.gz"
+        return (
+            "TikTok2MC-v1.0.0-Windows-Setup.exe",
+            "https://fake/Windows-Setup.exe",
+        )
+    return (
+        "TikTok2Mc-v1.0.0-Linux-Setup.sh",
+        "https://fake/Linux-Setup.sh",
+    )
 
 
 def _release_payload(
     *,
     tag: str = TAG,
-    with_archive: bool = True,
-    with_manifest: bool = True,
-    with_sig: bool = True,
-    with_sha256: bool = True,
+    with_installer: bool = True,
     platform: str = "win32",
+    digest: str | None = None,
+    include_digest: bool = True,
 ) -> dict:
     assets: list[dict] = []
-    if with_archive:
-        name, url = _archive_asset(platform)
-        assets.append({"name": name, "url": url})
-    if with_manifest:
-        assets.append({"name": "manifest.json", "url": "https://fake/manifest.json"})
-    if with_sig:
-        assets.append(
-            {"name": "manifest.json.sig", "url": "https://fake/manifest.json.sig"}
-        )
-    if with_sha256 and with_archive:
-        name, _ = _archive_asset(platform)
-        assets.append({"name": name + ".sha256", "url": "https://fake/x.sha256"})
+    if with_installer:
+        name, url = _installer_asset(platform)
+        asset: dict[str, str] = {"name": name, "url": url}
+        if include_digest:
+            asset["digest"] = digest or ""
+        assets.append(asset)
     return {"tag_name": tag, "assets": assets}
 
 
 def _release_content(tool: str = TOOL, updater: str = UPDATER) -> dict[str, bytes]:
-    """The extracted release zip content (root-relative, POSIX paths)."""
+    """The extracted installer payload (root-relative, POSIX paths)."""
     suffix = _runtime_suffix()
     app = f"app-{tool}"
     return {
@@ -172,14 +171,14 @@ class TestSelectAsset:
     def test_platform_selection(self, tmp_path, platform):
         payload = _release_payload(platform=platform)
         with patch.object(python.update.sys, "platform", platform):
-            asset, archive_name = python.update._select_asset(payload)
+            asset, local_name = python.update._select_asset(payload)
         assert asset is not None
-        name, _ = _archive_asset(platform)
+        name, _ = _installer_asset(platform)
         assert asset["name"] == name
-        assert archive_name in ("release.zip", "release.tar.gz")
+        assert local_name in ("installer.exe", "installer.sh")
 
     def test_no_assets(self, tmp_path):
-        asset, _archive_name = python.update._select_asset({"assets": []})
+        asset, _local_name = python.update._select_asset({"assets": []})
         assert asset is None
 
 
@@ -201,9 +200,10 @@ class TestRunUpdateOrchestration:
         manifest_raw: bytes | None = None,
         sig_raw: bytes | None = None,
         pub_key_hex: str | None = None,
-        verify_checksum_result: bool = True,
         download_error: Exception | None = None,
         local_tool: str = "0.9.0",
+        include_manifest: bool = True,
+        include_sig: bool = True,
     ):
         """Set up a complete, patched run_update() environment.
 
@@ -220,36 +220,27 @@ class TestRunUpdateOrchestration:
         temp_dir = base / "_update_tmp"
         status_file = tmp_path / "update_status.json"
 
-        # patched python.update.sys ("win32" default) selects zip extraction
+        # patched python.update.sys ("win32" default) selects the installer
         platform = getattr(self, "_forced_platform", "win32")
 
-        archive_bytes = b"ARCHIVEDATA"
+        installer_bytes = b"INSTALLERDATA"
+        digest = "sha256:" + hashlib.sha256(installer_bytes).hexdigest()
+        for asset in release.get("assets", []):
+            if isinstance(asset, dict) and str(asset.get("name", "")).endswith(
+                (".exe", ".sh")
+            ):
+                if asset.get("digest") == "":
+                    asset["digest"] = digest
+                elif "digest" not in asset:
+                    pass
 
         release_resp = MagicMock()
         release_resp.status_code = 200
         release_resp.json.return_value = release
 
-        manifest_resp = MagicMock()
-        manifest_resp.status_code = 200
-        manifest_resp.content = manifest_raw
-
-        sig_resp = MagicMock()
-        sig_resp.status_code = 200
-        sig_resp.content = sig_raw
-
-        sha_resp = MagicMock()
-        sha_resp.status_code = 200
-        sha_resp.text = hashlib.sha256(archive_bytes).hexdigest() + "  x\n"
-
         def mock_get(url, **_kwargs):
             if "releases/latest" in url:
                 return release_resp
-            if url.endswith("/manifest.json"):
-                return manifest_resp
-            if url.endswith("/manifest.json.sig"):
-                return sig_resp
-            if url.endswith(".sha256"):
-                return sha_resp
             raise AssertionError(f"unexpected URL: {url}")
 
         recorded_phases: list[tuple] = []
@@ -260,7 +251,21 @@ class TestRunUpdateOrchestration:
         def fake_download(url, target):
             if download_error is not None:
                 raise download_error
-            Path(target).write_bytes(archive_bytes)
+            Path(target).write_bytes(installer_bytes)
+
+        def fake_extract(_installer_path):
+            root = temp_dir / "payload"
+            root.mkdir(parents=True, exist_ok=True)
+            payload = dict(files)
+            if include_manifest:
+                payload[python.update.MANIFEST_ASSET] = manifest_raw
+            if include_sig:
+                payload[python.update.SIG_ASSET] = sig_raw
+            for rel, data in payload.items():
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(data)
+            return root
 
         with ExitStack() as stack:
             ctx = [
@@ -283,44 +288,11 @@ class TestRunUpdateOrchestration:
                 patch(
                     "python.update.download_with_progress", side_effect=fake_download
                 ),
+                patch("python.update._extract_installer", side_effect=fake_extract),
                 patch("python.update._write_update_status", side_effect=capture_phase),
                 patch("python.update._relaunch_tool_after_update", return_value=True),
-                patch(
-                    "python.update.verify_checksum",
-                    return_value=verify_checksum_result,
-                ),
                 patch("python.update.sys.exit", side_effect=SystemExit),
             ]
-
-            # Extraction layer depends on the forced platform
-            if platform == "win32":
-
-                def populate(dest):
-                    for rel, data in files.items():
-                        p = Path(dest) / rel
-                        p.parent.mkdir(parents=True, exist_ok=True)
-                        p.write_bytes(data)
-
-                stack.enter_context(
-                    patch("python.update.tarfile.open", autospec=True)
-                )  # unused on win32 but keeps the mock surface identical
-
-                zf = stack.enter_context(patch("python.update.zipfile.ZipFile"))
-                zf.return_value.__enter__.return_value.extractall = lambda dest, **_kw: (
-                    populate(dest)
-                )
-            else:
-                tar_mock = stack.enter_context(patch("python.update.tarfile.open"))
-                tar_ctx = tar_mock.return_value.__enter__.return_value
-                tar_ctx.getmembers.return_value = []
-
-                def populate(dest):
-                    for rel, data in files.items():
-                        p = Path(dest) / rel
-                        p.parent.mkdir(parents=True, exist_ok=True)
-                        p.write_bytes(data)
-
-                tar_ctx.extractall = lambda dest, **_kw: populate(dest)
 
             entered = [stack.enter_context(c) for c in ctx]
             exit_mock = entered[-1]
@@ -470,7 +442,7 @@ class TestRunUpdateOrchestration:
     def test_no_platform_asset(self, tmp_path):
         self._forced_platform = "win32"
         with (
-            self._flow(tmp_path, _release_payload(with_archive=False)) as (
+            self._flow(tmp_path, _release_payload(with_installer=False)) as (
                 exit_mock,
                 _phases,
                 _base,
@@ -519,10 +491,10 @@ class TestRunUpdateOrchestration:
             python.update.run_update()
         exit_mock.assert_called_once_with(16)
 
-    def test_missing_manifest_asset(self, tmp_path):
+    def test_missing_manifest_in_payload(self, tmp_path):
         self._forced_platform = "win32"
         with (
-            self._flow(tmp_path, _release_payload(with_manifest=False)) as (
+            self._flow(tmp_path, _release_payload(), include_manifest=False) as (
                 exit_mock,
                 _phases,
                 _base,
@@ -532,10 +504,10 @@ class TestRunUpdateOrchestration:
             python.update.run_update()
         exit_mock.assert_called_once_with(11)
 
-    def test_missing_signature_asset(self, tmp_path):
+    def test_missing_signature_in_payload(self, tmp_path):
         self._forced_platform = "win32"
         with (
-            self._flow(tmp_path, _release_payload(with_sig=False)) as (
+            self._flow(tmp_path, _release_payload(), include_sig=False) as (
                 exit_mock,
                 _phases,
                 _base,
@@ -545,10 +517,11 @@ class TestRunUpdateOrchestration:
             python.update.run_update()
         exit_mock.assert_called_once_with(16)
 
-    def test_archive_checksum_mismatch(self, tmp_path):
+    def test_installer_checksum_mismatch(self, tmp_path):
         self._forced_platform = "win32"
+        payload = _release_payload(digest="sha256:" + "0" * 64)
         with (
-            self._flow(tmp_path, _release_payload(), verify_checksum_result=False) as (
+            self._flow(tmp_path, payload) as (
                 exit_mock,
                 _phases,
                 _base,
@@ -557,6 +530,20 @@ class TestRunUpdateOrchestration:
         ):
             python.update.run_update()
         exit_mock.assert_called_once_with(13)
+
+    def test_missing_installer_digest(self, tmp_path):
+        self._forced_platform = "win32"
+        payload = _release_payload(include_digest=False)
+        with (
+            self._flow(tmp_path, payload) as (
+                exit_mock,
+                _phases,
+                _base,
+            ),
+            pytest.raises(SystemExit),
+        ):
+            python.update.run_update()
+        exit_mock.assert_called_once_with(12)
 
     def test_manifest_file_checksum_mismatch(self, tmp_path):
         """Packaged content differs from the signed manifest → code 13."""

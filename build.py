@@ -676,7 +676,6 @@ def _download_paper_jar(version: str, dest: Path) -> None:
 
 def cmd_app(args):
     start = time.time()
-    BUILD_INSTALLER = getattr(args, "installer", False)
     USE_CACHE = getattr(args, "use_cache", False)
     ONLY_FILES = getattr(args, "only", None)
 
@@ -1712,99 +1711,83 @@ def cmd_app(args):
         )
         Path("upload.py").write_text(upload_content, encoding="utf-8")
 
-        # ----- GUI Installer -----
-        if BUILD_INSTALLER and IS_WINDOWS:
-            cprint("Building GUI installer...", Color.CYAN)
-            import subprocess as _sp
-
+        # ----- Platform installer (the only shipped distribution) -----
+        cprint("Building platform installer...", Color.CYAN)
+        if IS_WINDOWS:
             nsis_script = SCRIPT_DIR / "installer" / "install.nsi"
+            if not nsis_script.exists():
+                raise RuntimeError(f"NSIS script not found at {nsis_script}")
+
+            makensis_cmd = shutil.which("makensis")
+            if not makensis_cmd:
+                for nsis_path in [
+                    Path("C:/Program Files (x86)/NSIS/Bin/makensis.exe"),
+                    Path("C:/Program Files/NSIS/Bin/makensis.exe"),
+                    Path("C:/Program Files (x86)/NSIS/makensis.exe"),
+                    Path("C:/Program Files/NSIS/makensis.exe"),
+                    Path(os.environ.get("LOCALAPPDATA", ""))
+                    / "NSIS"
+                    / "Bin"
+                    / "makensis.exe",
+                ]:
+                    if nsis_path.exists():
+                        makensis_cmd = str(nsis_path)
+                        break
+            if not makensis_cmd:
+                raise RuntimeError(
+                    "makensis not found - install NSIS and add it to PATH "
+                    "(the Windows installer is the only supported release format)"
+                )
+
             installer_out = SCRIPT_DIR / "build" / "TikTok2MC-Setup.exe"
-            if nsis_script.exists():
-                makensis_cmd = shutil.which("makensis")
-                if not makensis_cmd:
-                    for nsis_path in [
-                        Path("C:/Program Files (x86)/NSIS/Bin/makensis.exe"),
-                        Path("C:/Program Files/NSIS/Bin/makensis.exe"),
-                        Path(os.environ.get("LOCALAPPDATA", ""))
-                        / "NSIS"
-                        / "Bin"
-                        / "makensis.exe",
-                    ]:
-                        if nsis_path.exists():
-                            makensis_cmd = str(nsis_path)
-                            break
-
-                if not makensis_cmd:
-                    cprint(
-                        "makensis not found — install NSIS or restart your terminal",
-                        Color.YELLOW,
-                    )
-
-                if makensis_cmd:
-                    try:
-                        _sp.run(
-                            [
-                                makensis_cmd,
-                                f"-DPRODUCT_VERSION={TOOL_VERSION}",
-                                f"-DOUT_FILE={installer_out}",
-                                str(nsis_script),
-                            ],
-                            check=True,
-                            capture_output=True,
-                        )
-                        cprint(f"Installer created: {installer_out}", Color.GREEN)
-                        installer_in_release = OUT_DIR / installer_out.name
-                        shutil.copy2(installer_out, installer_in_release)
-                        cprint(
-                            f"Installer copied to release: {installer_in_release}",
-                            Color.GREEN,
-                        )
-                    except _sp.CalledProcessError as e:
-                        cprint(
-                            f"Installer build failed: {e.stderr.decode(errors='replace')}",
-                            Color.RED,
-                        )
-            else:
-                cprint(f"NSIS script not found at {nsis_script}", Color.YELLOW)
-
-        elif BUILD_INSTALLER and not IS_WINDOWS:
-            cprint("Building Linux shell installer...", Color.CYAN)
+            try:
+                subprocess.run(
+                    [
+                        makensis_cmd,
+                        f"-DPRODUCT_VERSION={TOOL_VERSION}",
+                        f"-DOUT_FILE={installer_out}",
+                        str(nsis_script),
+                    ],
+                    check=True,
+                    capture_output=True,
+                )
+            except subprocess.CalledProcessError as e:
+                detail = e.stderr.decode(errors="replace")
+                raise RuntimeError(f"Installer build failed: {detail}") from e
+            if not installer_out.is_file():
+                raise RuntimeError(f"Installer was not created: {installer_out}")
+            cprint(f"Installer created: {installer_out}", Color.GREEN)
+        else:
             linux_template = SCRIPT_DIR / "installer" / "install_linux.sh"
-            if linux_template.exists():
-                import tarfile
-
-                installer_out = SCRIPT_DIR / "build" / "TikTok2Mc-Linux-Setup.sh"
-                tar_path = SCRIPT_DIR / "build" / "TikTok2Mc-Linux.tar.gz"
-
-                with tarfile.open(tar_path, "w:gz") as tf:
-                    for entry in OUT_DIR.rglob("*"):
-                        if entry.is_file() or entry.is_symlink():
-                            tf.add(entry, arcname=entry.relative_to(OUT_DIR))
-
-                marker = b"__ARCHIVE_BELOW__"
-                template_data = linux_template.read_bytes().rstrip(b"\r\n")
-                if template_data.endswith(marker):
-                    template_data = template_data[: -len(marker)].rstrip(b"\r\n")
-
-                with open(installer_out, "wb") as outf:
-                    outf.write(template_data)
-                    outf.write(b"\n" + marker + b"\n")
-                    with open(tar_path, "rb") as tgf:
-                        outf.write(tgf.read())
-
-                os.chmod(installer_out, 0o755)
-                cprint(f"Linux installer created: {installer_out}", Color.GREEN)
-
-                installer_in_release = OUT_DIR / installer_out.name
-                shutil.copy2(installer_out, installer_in_release)
-                cprint(
-                    f"Installer copied to release: {installer_in_release}", Color.GREEN
+            if not linux_template.exists():
+                raise RuntimeError(
+                    f"Linux installer template not found at {linux_template}"
                 )
-            else:
-                cprint(
-                    f"Linux installer template not found at {linux_template}",
-                    Color.YELLOW,
-                )
+
+            import tarfile
+
+            installer_out = SCRIPT_DIR / "build" / "TikTok2Mc-Linux-Setup.sh"
+            tar_path = SCRIPT_DIR / "build" / "_payload.tar.gz"
+
+            with tarfile.open(tar_path, "w:gz") as tf:
+                for entry in OUT_DIR.rglob("*"):
+                    if entry.is_file() or entry.is_symlink():
+                        tf.add(entry, arcname=entry.relative_to(OUT_DIR))
+
+            marker = b"__ARCHIVE_BELOW__"
+            template_data = linux_template.read_bytes().rstrip(b"\r\n")
+            if template_data.endswith(marker):
+                template_data = template_data[: -len(marker)].rstrip(b"\r\n")
+
+            with open(installer_out, "wb") as outf:
+                outf.write(template_data)
+                outf.write(b"\n" + marker + b"\n")
+                with open(tar_path, "rb") as tgf:
+                    shutil.copyfileobj(tgf, outf)
+
+            tar_path.unlink(missing_ok=True)
+            os.chmod(installer_out, 0o755)
+            cprint(f"Linux installer created: {installer_out}", Color.GREEN)
 
         # --- Finish ---
         elapsed = time.time() - start
@@ -2028,11 +2011,6 @@ def main():
     )
 
     p_app = sub.add_parser("app", help="Build application via PyInstaller")
-    p_app.add_argument(
-        "--installer",
-        action="store_true",
-        help="Also build GUI installer (NSIS on Windows, shell on Linux)",
-    )
     p_app.add_argument(
         "--threads",
         type=int,

@@ -12,9 +12,7 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            artifact: TikTok2Mc-Windows
           - os: ubuntu-latest
-            artifact: TikTok2Mc-Linux
 
     runs-on: ${{ matrix.os }}
 
@@ -41,25 +39,31 @@ jobs:
         if: matrix.os == 'windows-latest'
         run: choco install nsis
 
-      - name: Run Build
-        run: python build.py app --installer
+      - name: Verify release signing key
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          T2M_SIGNING_PRIVATE_KEY: ${{ secrets.T2M_SIGNING_PRIVATE_KEY }}
+        run: python -c "import os, sys; sys.exit(0 if os.environ.get('T2M_SIGNING_PRIVATE_KEY', '').strip() else 1)"
 
-      - name: Upload Release Artifact
+      - name: Run Build
+        env:
+          T2M_SIGNING_PRIVATE_KEY: ${{ secrets.T2M_SIGNING_PRIVATE_KEY }}
+        run: python build.py app
+
+      - name: Upload Windows Installer
+        if: matrix.os == 'windows-latest'
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: build/release/
+          name: TikTok2Mc-Windows-Installer
+          path: build/TikTok2MC-Setup.exe
           if-no-files-found: error
 
-      # The portable Linux archive must be built on the runner itself:
-      # upload-artifact dereferences the shared PyQt6 runtime symlinks, so
-      # re-archiving a downloaded bundle would exceed GitHub's 2 GiB limit.
-      - name: Upload Linux Portable Archive (Linux only)
+      - name: Upload Linux Installer
         if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v4
         with:
-          name: TikTok2Mc-Linux-Archive
-          path: build/TikTok2Mc-Linux.tar.gz
+          name: TikTok2Mc-Linux-Installer
+          path: build/TikTok2Mc-Linux-Setup.sh
           if-no-files-found: error
 
   release:
@@ -70,58 +74,24 @@ jobs:
       contents: write
 
     steps:
-      - name: Download Windows Build
+      - name: Download Windows Installer
         uses: actions/download-artifact@v4
         with:
-          name: TikTok2Mc-Windows
-          path: build-windows/
+          name: TikTok2Mc-Windows-Installer
+          path: installer-win/
 
-      - name: Download Linux Build
+      - name: Download Linux Installer
         uses: actions/download-artifact@v4
         with:
-          name: TikTok2Mc-Linux
-          path: build-linux/
+          name: TikTok2Mc-Linux-Installer
+          path: installer-linux/
 
-      - name: Download Linux Portable Archive
-        uses: actions/download-artifact@v4
-        with:
-          name: TikTok2Mc-Linux-Archive
-          path: archive-linux/
-
-      - name: Create Archives
+      - name: Prepare Release Files
         run: |
           set -e
 
-          # Move installers out of the release bundles so they are not packed inside.
-          mkdir -p installer-win installer-linux
-          if [ -f build-windows/TikTok2MC-Setup.exe ]; then
-            mv build-windows/TikTok2MC-Setup.exe installer-win/
-          fi
-          if [ -f build-linux/TikTok2Mc-Linux-Setup.sh ]; then
-            mv build-linux/TikTok2Mc-Linux-Setup.sh installer-linux/
-          fi
-
-          # Archive the application bundles.
-          # The Linux bundle shares a single PyQt6 runtime, so Linux.tar.gz fits
-          # comfortably under GitHub's 2 GiB release-asset limit. It is produced
-          # on the build runner (symlinks intact) and downloaded as an artifact.
-          cd build-windows && zip -9 -r ../TikTok2Mc-${{ github.ref_name }}-Windows.zip . && cd ..
-
-          sha256sum TikTok2Mc-${{ github.ref_name }}-Windows.zip > TikTok2Mc-${{ github.ref_name }}-Windows.zip.sha256
-
-          # Rename installers to the release asset naming convention.
-          if [ -f installer-win/TikTok2MC-Setup.exe ]; then
-            mv installer-win/TikTok2MC-Setup.exe ./TikTok2MC-${{ github.ref_name }}-Windows-Setup.exe
-            sha256sum TikTok2MC-${{ github.ref_name }}-Windows-Setup.exe > TikTok2MC-${{ github.ref_name }}-Windows-Setup.exe.sha256
-          fi
-          if [ -f installer-linux/TikTok2Mc-Linux-Setup.sh ]; then
-            mv installer-linux/TikTok2Mc-Linux-Setup.sh ./TikTok2Mc-${{ github.ref_name }}-Linux-Setup.sh
-            sha256sum TikTok2Mc-${{ github.ref_name }}-Linux-Setup.sh > TikTok2Mc-${{ github.ref_name }}-Linux-Setup.sh.sha256
-          fi
-          if [ -f archive-linux/TikTok2Mc-Linux.tar.gz ]; then
-            cp archive-linux/TikTok2Mc-Linux.tar.gz ./TikTok2Mc-${{ github.ref_name }}-Linux.tar.gz
-            sha256sum TikTok2Mc-${{ github.ref_name }}-Linux.tar.gz > TikTok2Mc-${{ github.ref_name }}-Linux.tar.gz.sha256
-          fi
+          mv installer-win/TikTok2MC-Setup.exe ./TikTok2MC-${{ github.ref_name }}-Windows-Setup.exe
+          mv installer-linux/TikTok2Mc-Linux-Setup.sh ./TikTok2Mc-${{ github.ref_name }}-Linux-Setup.sh
 
           ls -la
 
@@ -129,11 +99,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            TikTok2Mc-${{ github.ref_name }}-Windows.zip
-            TikTok2Mc-${{ github.ref_name }}-Windows.zip.sha256
-            TikTok2Mc-${{ github.ref_name }}-Linux.tar.gz
-            TikTok2Mc-${{ github.ref_name }}-Linux.tar.gz.sha256
             TikTok2MC-${{ github.ref_name }}-Windows-Setup.exe
-            TikTok2MC-${{ github.ref_name }}-Windows-Setup.exe.sha256
             TikTok2Mc-${{ github.ref_name }}-Linux-Setup.sh
-            TikTok2Mc-${{ github.ref_name }}-Linux-Setup.sh.sha256

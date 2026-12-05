@@ -47,7 +47,10 @@ Download `TikTok2MC-<version>-Windows-Setup.exe` from the [Releases page](https:
 - **Basic** — quick install with default settings
 - **Advanced** — choose which components to install (Plugins, Minecraft Server, Documentation), set GUI mode, Java path, and port
 
-The installer creates desktop and Start Menu shortcuts. Use Windows Add/Remove Programs to uninstall.
+The installer is per-user: it places the tool in `%LOCALAPPDATA%\Programs\TikTok2MC` (no administrator/UAC prompt) and creates desktop and Start Menu shortcuts. Use Windows Add/Remove Programs to uninstall.
+
+> [!IMPORTANT]
+> Installers are the only supported distribution format. If you used an older portable ZIP or the previous Program Files installer, install this version once manually; future updates are handled by the built-in updater. To keep your settings, actions and Minecraft worlds, copy the old `config`, `data` and `server` folders into `%LOCALAPPDATA%\Programs\TikTok2MC` before starting the new version for the first time.
 
 > [!NOTE]
 > **Development builds** (from `python build.py app`) produce `TikTok2MC-Setup.exe` (unversioned). **Release assets** from GitHub Releases are versioned: `TikTok2MC-v1.0.0-Windows-Setup.exe`. Use the versioned name when downloading from Releases.
@@ -80,7 +83,7 @@ The pre-built binaries are packaged with **PyInstaller**, and Windows Defender (
 **3. Add an exclusion for the tool folder** (recommended for updates)
    The auto-updater replaces executables when switching to a new version, so Defender can repeatedly flag newly built binaries. Add the tool's installation folder to the exclusions:
 
-   - *GUI:* **Windows Security** → **Virus & threat protection** → **Manage settings** (under "Virus & threat protection settings") → **Exclusions** → **Add or remove exclusions** → **Add a folder** → select the TikTok2Mc installation folder (e.g. `%LOCALAPPDATA%\Programs\TikTok2Mc` or wherever you installed/extracted it).
+   - *GUI:* **Windows Security** → **Virus & threat protection** → **Manage settings** (under "Virus & threat protection settings") → **Exclusions** → **Add or remove exclusions** → **Add a folder** → select the TikTok2Mc installation folder (`%LOCALAPPDATA%\Programs\TikTok2Mc`).
    - *PowerShell (as Administrator):*
      ```powershell
      Add-MpPreference -ExclusionPath "<your-TikTok2Mc-folder>"
@@ -107,9 +110,9 @@ The installer places the tool in `~/.local/share/TikTok2Mc` (no root required fo
 > [!NOTE]
 > **Development builds** (from `python build.py app`) produce `TikTok2Mc-Linux-Setup.sh` (unversioned). **Release assets** from GitHub Releases are versioned: `TikTok2Mc-v1.0.0-Linux-Setup.sh`. Use the versioned name when downloading from Releases.
 
-### Portable version
+### Updating
 
-A portable ZIP (Windows) or tar.gz (Linux) is also available. Extract it anywhere and run the tool directly.
+The tool updates itself from the official Release installers. Open the dashboard and use the update notice, or restart the tool — it checks for updates automatically. Existing installations from older portable ZIPs or the previous Program Files installer need one manual installation of this version; after that, updates are automatic.
 
 ---
 

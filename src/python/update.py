@@ -9,10 +9,13 @@
 #   CHECK → FETCH → VERIFY_SIG → VERIFY_SHA → STAGE → FLIP → PRUNE → NOTIFY
 #
 # - CHECK      local install version vs. latest GitHub release tag
-# - FETCH      download the platform archive (+ .sha256 companion)
-# - VERIFY_SIG download manifest.json + manifest.json.sig, verify the
-#              detached Ed25519 signature (fail closed)
-# - VERIFY_SHA archive checksum, then per-file sha256 against the manifest
+# - FETCH      download the platform installer (GitHub asset digest)
+# - EXTRACT    unpack the installer payload (Windows silent mode /
+#              Linux self-extracting shell script)
+# - VERIFY_SIG verify the manifest + detached Ed25519 signature embedded
+#              in the installer payload (fail closed)
+# - VERIFY_SHA GitHub's SHA-256 asset digest, then per-file sha256 against
+#              the manifest
 # - STAGE      extracted ``app-<ver>/`` directory is verified and moved
 #              into the install root (atomically via os.replace)
 # - FLIP       atomically repoint ``current.json`` at the new version
@@ -35,7 +38,6 @@ import subprocess
 import sys
 import tarfile
 import time
-import zipfile
 from pathlib import Path
 
 import requests
@@ -260,48 +262,33 @@ def download_with_progress(url, target):
     log.info("\nDownload complete.")
 
 
-def download_bytes(url: str) -> bytes | None:
-    """Fetch a small asset into memory; ``None`` on any network/HTTP error."""
-    try:
-        response = requests.get(url, headers=HEADERS_ASSET, timeout=30)
-        response.raise_for_status()
-        return response.content
-    except requests.exceptions.RequestException as exc:
-        log.error("Asset download failed (%s): %s", url, exc)
-        return None
-
-
-def safe_extract_zip(zip_path: Path, dest: Path) -> None:
-    """Extract a zip after rejecting entries outside ``dest``.
+def _safe_extract_tar_stream(t: tarfile.TarFile, dest: Path) -> None:
+    """Extract a tar stream after rejecting entries outside ``dest``.
 
     Raises:
         ValueError: If an archive member would escape the destination
-            (zip-slip protection)."""
+            (path traversal protection)."""
 
-    with zipfile.ZipFile(zip_path, "r") as z:
-        # Validate all member paths first (zip slip protection)
-        resolved_dest = dest.resolve()
-        for member in z.infolist():
-            target = (dest / member.filename).resolve()
-            if not target.is_relative_to(resolved_dest):
-                raise ValueError(f"Zip slip attempt: {member.filename}")
-        z.extractall(dest)
+    resolved_dest = dest.resolve()
+    for member in t.getmembers():
+        target = (dest / member.name).resolve()
+        if not target.is_relative_to(resolved_dest):
+            raise ValueError(f"Path traversal attempt: {member.name}")
+    t.extractall(dest)
 
 
 def safe_extract_tar(tar_path: Path, dest: Path) -> None:
     """Extract a gzipped tar after rejecting entries outside ``dest``.
+
+    Kept for callers that have a standalone archive; the updater itself
+    opens the payload embedded in the Linux installer as a stream.
 
     Raises:
         ValueError: If an archive member would escape the destination
             (path traversal protection)."""
 
     with tarfile.open(tar_path, "r:gz") as t:
-        resolved_dest = dest.resolve()
-        for member in t.getmembers():
-            target = (dest / member.name).resolve()
-            if not target.is_relative_to(resolved_dest):
-                raise ValueError(f"Path traversal attempt: {member.name}")
-        t.extractall(dest)
+        _safe_extract_tar_stream(t, dest)
 
 
 # =========================
@@ -457,49 +444,55 @@ def _step_check(root: Path) -> tuple[str, dict]:
 
 
 def _select_asset(release: dict) -> tuple[dict | None, str]:
-    """Pick the platform archive asset and its local file name."""
+    """Pick the platform installer asset and its local file name.
+
+    Windows releases publish an ``.exe`` setup, Linux releases a
+    self-extracting ``.sh`` script. The installer carries the signed
+    release manifest and payload, so no separate assets are selected.
+    """
     if sys.platform == "win32":
-        asset = next(
-            (
-                a
-                for a in release.get("assets", [])
-                if "Windows" in a["name"] and a["name"].endswith(".zip")
-            ),
-            None,
-        )
-        archive_name = "release.zip"
+        suffix = ".exe"
+        platform = "windows"
+        local_name = "installer.exe"
     else:
-        asset = next(
-            (
-                a
-                for a in release.get("assets", [])
-                if "Linux" in a["name"] and a["name"].endswith(".tar.gz")
-            ),
-            None,
-        )
-        archive_name = "release.tar.gz"
-    return asset, archive_name
+        suffix = ".sh"
+        platform = "linux"
+        local_name = "installer.sh"
+
+    candidates = [
+        a
+        for a in release.get("assets", [])
+        if str(a.get("name", "")).lower().endswith(suffix)
+        and platform in str(a.get("name", "")).lower()
+    ]
+    asset = next(
+        (a for a in candidates if "setup" in a["name"].lower()),
+        candidates[0] if candidates else None,
+    )
+    return asset, local_name
 
 
-def _step_fetch(release: dict) -> tuple[Path, str, bytes, bytes]:
-    """FETCH + VERIFY_SIG: download archive, manifest and detached signature.
+def _step_fetch(release: dict) -> tuple[Path, dict]:
+    """FETCH: download the platform installer.
 
-    Returns ``(archive_path, archive_asset_name, manifest_raw, sig_raw)``.
+    Returns ``(installer_path, installer_asset)``. The signed manifest and
+    payload are extracted from the installer afterwards; the asset's
+    ``digest`` field supplies GitHub's SHA-256 check.
     """
     _write_update_status("downloading", progress=0)
-    log.info("[>>] Downloading package...")
-    asset, archive_name = _select_asset(release)
+    log.info("[>>] Downloading installer...")
+    asset, local_name = _select_asset(release)
     if not asset:
-        log.error("[FAIL] No matching release asset found for this platform.")
+        log.error("[FAIL] No matching installer asset found for this platform.")
         _write_update_status("error", message="No update file found for this platform.")
         sys.exit(EXIT_NO_ASSET)
 
     if TEMP_DIR.exists():
         shutil.rmtree(TEMP_DIR, ignore_errors=True)
     TEMP_DIR.mkdir(parents=True, exist_ok=True)
-    archive_path = TEMP_DIR / archive_name
+    installer_path = TEMP_DIR / local_name
     try:
-        download_with_progress(asset["url"], archive_path)
+        download_with_progress(asset["url"], installer_path)
     except requests.exceptions.RequestException as e:
         log.error("[FAIL] Download failed: %s", e)
         if TEMP_DIR.exists():
@@ -508,35 +501,7 @@ def _step_fetch(release: dict) -> tuple[Path, str, bytes, bytes]:
         _write_update_status("error", message="Download failed.")
         sys.exit(EXIT_DOWNLOAD_FAILED)
 
-    # -- Manifest + detached signature (verified against the embedded key) --
-    manifest_url = next(
-        (a["url"] for a in release.get("assets", []) if a["name"] == MANIFEST_ASSET),
-        None,
-    )
-    sig_url = next(
-        (a["url"] for a in release.get("assets", []) if a["name"] == SIG_ASSET),
-        None,
-    )
-    if manifest_url is None:
-        log.error("[FAIL] Release does not contain a %s asset.", MANIFEST_ASSET)
-        _write_update_status("error", message="Release manifest is missing.")
-        sys.exit(EXIT_NO_ASSET)
-    manifest_raw = download_bytes(manifest_url)
-    if manifest_raw is None:
-        wait_for_key()
-        _write_update_status("error", message="Release manifest download failed.")
-        sys.exit(EXIT_DOWNLOAD_FAILED)
-    if sig_url is None:
-        log.error("[FAIL] Release does not contain a %s asset.", SIG_ASSET)
-        _write_update_status("error", message="Manifest signature is missing.")
-        sys.exit(EXIT_SIGNATURE_MISMATCH)
-    sig_raw = download_bytes(sig_url)
-    if not sig_raw:
-        wait_for_key()
-        _write_update_status("error", message="Manifest signature is missing.")
-        sys.exit(EXIT_SIGNATURE_MISMATCH)
-
-    return archive_path, asset["name"], manifest_raw, sig_raw
+    return installer_path, asset
 
 
 def _verify_signature(manifest_raw: bytes, sig_raw: bytes) -> dict:
@@ -577,81 +542,131 @@ def _verify_signature(manifest_raw: bytes, sig_raw: bytes) -> dict:
     return manifest.to_dict()
 
 
-def _verify_archive_checksum(
-    archive_path: Path, asset_name: str, release: dict
-) -> None:
-    """Archive-level integrity: the per-release ``.sha256`` companion."""
-    expected_hash = None
-    companion_name = asset_name + ".sha256"
-    for a in release.get("assets", []):
-        if a["name"].lower() == companion_name.lower():
-            try:
-                r = requests.get(
-                    a["url"],
-                    headers=HEADERS_ASSET,
-                    timeout=10,
-                )
-                r.raise_for_status()
-                for line in r.text.strip().splitlines():
-                    parts = line.strip().split()
-                    if parts:
-                        candidate = parts[0].lower()
-                        if len(candidate) == 64 and all(
-                            c in "0123456789abcdef" for c in candidate
-                        ):
-                            expected_hash = candidate
-                            break
-            except requests.exceptions.RequestException as exc:
-                log.debug("Could not fetch checksum asset: %s", exc)
-            break
-    if not expected_hash:
-        log.error(
-            "[FAIL] Could not determine expected checksum (no .sha256 asset). Aborting update."
-        )
-        if TEMP_DIR.exists():
-            shutil.rmtree(TEMP_DIR, ignore_errors=True)
-        _write_update_status("error", message="Checksum file is missing.")
-        sys.exit(EXIT_MISSING_CHECKSUM)
+def _verify_installer_checksum(installer_path: Path, asset: dict) -> None:
+    """Transport integrity: verify GitHub's SHA-256 digest for the asset.
 
-    if not verify_checksum(archive_path, expected_hash):
-        log.error("[FAIL] Downloaded archive checksum does not match expected value.")
+    GitHub computes an immutable ``digest`` for every release asset and
+    exposes it as ``sha256:<hex>`` in the release API. Older GitHub
+    Enterprise versions may omit it; updates then fail closed with
+    ``EXIT_MISSING_CHECKSUM`` instead of accepting an unverified installer.
+    """
+    raw_digest = str(asset.get("digest") or "").strip()
+    digest = raw_digest[7:] if raw_digest.lower().startswith("sha256:") else raw_digest
+    digest = digest.lower()
+    if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+        log.error("[FAIL] Release asset has no valid SHA-256 digest. Aborting update.")
         if TEMP_DIR.exists():
             shutil.rmtree(TEMP_DIR, ignore_errors=True)
         _write_update_status(
-            "error", message="Checksum verification failed — file may be corrupted."
+            "error", message="The release does not provide a SHA-256 digest."
+        )
+        sys.exit(EXIT_MISSING_CHECKSUM)
+
+    if not verify_checksum(installer_path, digest):
+        log.error("[FAIL] Downloaded installer checksum does not match expected value.")
+        if TEMP_DIR.exists():
+            shutil.rmtree(TEMP_DIR, ignore_errors=True)
+        _write_update_status(
+            "error", message="Checksum verification failed - file may be corrupted."
         )
         sys.exit(EXIT_CHECKSUM_MISMATCH)
+    log.info("[OK] Installer SHA-256 digest verified.")
 
 
-def _extract_archive(archive_path: Path) -> Path:
-    """Extract safely and locate the release content root inside ``TEMP_DIR``."""
-    log.info("[..] Extracting...")
+def _extract_windows_installer(installer_path: Path, dest: Path) -> None:
+    """Run the NSIS installer in extract-only mode into ``dest``.
+
+    The installer honours ``T2M_EXTRACT_DIR`` and skips shortcuts, registry
+    writes and the uninstaller in that mode. It runs at the current user's
+    privilege level (the production installer is per-user), so no UAC
+    prompt appears during an update.
+    """
+    env = os.environ.copy()
+    env["T2M_EXTRACT_DIR"] = str(dest)
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        proc = subprocess.run(
+            [str(installer_path), "/S"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=600,
+            creationflags=creationflags,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError(f"Could not run the installer: {exc}") from exc
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()
+        raise ValueError(
+            f"Installer exited with code {proc.returncode}"
+            + (f": {detail}" if detail else "")
+        )
+
+
+def _extract_linux_installer(installer_path: Path, dest: Path) -> None:
+    """Extract the tar payload embedded after ``__ARCHIVE_BELOW__``."""
+    marker = b"__ARCHIVE_BELOW__"
+    with open(installer_path, "rb") as script:
+        for line in script:
+            if line.strip() == marker:
+                break
+        else:
+            raise ValueError("Linux installer payload marker is missing")
+        with tarfile.open(fileobj=script, mode="r:gz") as archive:
+            _safe_extract_tar_stream(archive, dest)
+
+
+def _extract_installer(installer_path: Path) -> Path:
+    """Extract the installer payload and locate its content root."""
+    log.info("[..] Extracting installer payload...")
     _write_update_status("installing", message="Extracting package")
+    content_root = TEMP_DIR / "payload"
+    if content_root.exists():
+        shutil.rmtree(content_root, ignore_errors=True)
+    content_root.mkdir(parents=True, exist_ok=True)
     try:
         if sys.platform == "win32":
-            safe_extract_zip(archive_path, TEMP_DIR)
+            _extract_windows_installer(installer_path, content_root)
         else:
-            safe_extract_tar(archive_path, TEMP_DIR)
-    except (ValueError, zipfile.BadZipFile, tarfile.TarError) as exc:
+            _extract_linux_installer(installer_path, content_root)
+    except (ValueError, OSError, tarfile.TarError) as exc:
         log.error("[FAIL] Extraction failed: %s", exc)
         if TEMP_DIR.exists():
             shutil.rmtree(TEMP_DIR, ignore_errors=True)
         wait_for_key()
         _write_update_status(
-            "error", message="Extraction failed — archive may be corrupted."
+            "error", message="Extraction failed - installer may be corrupted."
         )
         sys.exit(EXIT_INSTALL_FAILED)
 
-    # The release zip may carry its content directly or inside one wrapper
+    # The installer may carry its content directly or inside one wrapper
     # directory; the pointer file at the content root identifies it.
-    if (TEMP_DIR / "current.json").exists() or (TEMP_DIR / "version.txt").exists():
-        return TEMP_DIR
-    for child in sorted(TEMP_DIR.iterdir()):
+    if (content_root / "current.json").exists() or (
+        content_root / "version.txt"
+    ).exists():
+        return content_root
+    for child in sorted(content_root.iterdir()):
         if child.is_dir() and (
             (child / "current.json").exists() or (child / "version.txt").exists()
         ):
             return child
-    return TEMP_DIR  # fallback: behave like the legacy flow
+    return content_root
+
+
+def _load_payload_manifest(content_root: Path) -> tuple[bytes, bytes]:
+    """Read the signed manifest and detached signature from the payload."""
+    manifest_path = content_root / MANIFEST_ASSET
+    sig_path = content_root / SIG_ASSET
+    if not manifest_path.is_file():
+        log.error("[FAIL] Installer payload does not contain %s.", MANIFEST_ASSET)
+        _write_update_status("error", message="Release manifest is missing.")
+        sys.exit(EXIT_NO_ASSET)
+    if not sig_path.is_file():
+        log.error("[FAIL] Installer payload does not contain %s.", SIG_ASSET)
+        _write_update_status("error", message="Manifest signature is missing.")
+        sys.exit(EXIT_SIGNATURE_MISMATCH)
+    return manifest_path.read_bytes(), sig_path.read_bytes()
 
 
 def _verify_files(content_root: Path, manifest: dict) -> None:
@@ -726,10 +741,20 @@ def _step_stage(
         shutil.rmtree(final_app_dir, ignore_errors=True)
 
     log.info("[>>] Staging %s...", app_dir_name)
-    try:
-        os.replace(staged_app_dir, final_app_dir)
-    except OSError as exc:
-        log.error("[FAIL] Could not move staged app dir: %s", exc)
+    last_exc: OSError | None = None
+    for attempt in range(5):
+        try:
+            os.replace(staged_app_dir, final_app_dir)
+            last_exc = None
+            break
+        except OSError as exc:
+            # Antivirus/indexers can briefly hold freshly extracted files on
+            # Windows. Retry a few times before declaring the install failed.
+            last_exc = exc
+            if attempt < 4:
+                time.sleep(0.5)
+    if last_exc is not None:
+        log.error("[FAIL] Could not move staged app dir: %s", last_exc)
         wait_for_key()
         _write_update_status(
             "error",
@@ -836,21 +861,17 @@ def run_update():
     _online_tool_v, release = _step_check(root)
 
     _write_update_status("downloading", progress=0)
-    # 2) FETCH (+ VERIFY_SIG transport)
-    archive_path, asset_name, manifest_raw, sig_raw = _step_fetch(release)
+    # 2) FETCH
+    installer_path, installer_asset = _step_fetch(release)
+
+    # 3) VERIFY_SHA (transport) + extract the embedded payload
+    _verify_installer_checksum(installer_path, installer_asset)
+    content_root = _extract_installer(installer_path)
+    manifest_raw, sig_raw = _load_payload_manifest(content_root)
     manifest_sha256 = hashlib.sha256(manifest_raw).hexdigest()
-    try:
-        (TEMP_DIR / MANIFEST_ASSET).write_bytes(manifest_raw)
-        (TEMP_DIR / SIG_ASSET).write_bytes(sig_raw)
-    except OSError as exc:  # pragma: no cover - temp writes rarely fail
-        log.warning("Could not persist manifest for inspection: %s", exc)
 
-    # 3) VERIFY_SIG
+    # 4) VERIFY_SIG + per-file content checks
     manifest = _verify_signature(manifest_raw, sig_raw)
-
-    # 4) VERIFY_SHA (transport + content)
-    _verify_archive_checksum(archive_path, asset_name, release)
-    content_root = _extract_archive(archive_path)
     _verify_files(content_root, manifest)
 
     # 5) STAGE
