@@ -127,8 +127,8 @@ def _new_install_id() -> str:
 def _proc_name(instance_id: str) -> str:
     """Return the supervisor process name for an instance.
 
-The default instance keeps the historic process name; other instances are
-suffixed with their id."""
+    The default instance keeps the historic process name; other instances are
+    suffixed with their id."""
 
     if instance_id == "default":
         return SERVER_PROCESS_NAME
@@ -281,8 +281,8 @@ async def java_install():
     # Check if any install is currently in progress
     """Report or start a platform-specific Java installation (``POST /server/java/install``).
 
-Returns ``already_installed``/``in_progress``/``started`` and raises 400 when
-automatic installation is not supported."""
+    Returns ``already_installed``/``in_progress``/``started`` and raises 400 when
+    automatic installation is not supported."""
 
     any_installing = any(v.get("installing") for v in _JAVA_INSTALL.values())
     if any_installing:
@@ -337,8 +337,8 @@ async def server_instance_start(instance_id: str):
     # instead of spawning a subprocess that dies with a cryptic error.
     """Start an instance after a Java pre-flight check.
 
-Missing instances other than ``default`` are registered from the instance
-metadata before the supervisor is asked to start them."""
+    Missing instances other than ``default`` are registered from the instance
+    metadata before the supervisor is asked to start them."""
 
     _require_java()
 
@@ -493,7 +493,7 @@ async def server_instance_stop(instance_id: str):
 async def server_instance_restart(instance_id: str):
     """Restart an instance in the background.
 
-The response is returned immediately; the actual stop/start runs as a task."""
+    The response is returned immediately; the actual stop/start runs as a task."""
 
     supervisor = get_supervisor()
     pname = _proc_name(instance_id)

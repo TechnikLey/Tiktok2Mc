@@ -28,7 +28,7 @@ class TriggerType(str, Enum):
     def is_valid(cls, name: str) -> bool:
         """Return whether ``name`` names a built-in or the ``custom`` trigger type.
 
-Matching is case-insensitive; whitespace is not trimmed."""
+        Matching is case-insensitive; whitespace is not trimmed."""
 
         return name.lower() in cls.builtin_types() or name.lower() == cls.CUSTOM.value
 
@@ -107,13 +107,13 @@ class TriggerResult:
     ) -> TriggerResult:
         """Build a failed result for invalid trigger input.
 
-Args:
-    trigger_name: Name of the trigger that was tested.
-    errors: Validation problems to attach to the result.
-    payload: Original payload, or ``None`` when it could not be parsed.
+        Args:
+            trigger_name: Name of the trigger that was tested.
+            errors: Validation problems to attach to the result.
+            payload: Original payload, or ``None`` when it could not be parsed.
 
-Returns:
-    A result with status ``VALIDATION_ERROR`` and a combined message."""
+        Returns:
+            A result with status ``VALIDATION_ERROR`` and a combined message."""
 
         return cls(
             success=False,
@@ -138,17 +138,17 @@ Returns:
     ) -> TriggerResult:
         """Build a result from the bridge's JSON response.
 
-Args:
-    trigger_name: Name of the executed trigger.
-    payload: Payload that was sent to the bridge.
-    bridge_data: Parsed response body, or ``None`` when the bridge returned
-        nothing.
-    start_time: ``time.time()`` value captured before the request.
-    warnings: Optional warnings collected while building the payload.
+        Args:
+            trigger_name: Name of the executed trigger.
+            payload: Payload that was sent to the bridge.
+            bridge_data: Parsed response body, or ``None`` when the bridge returned
+                nothing.
+            start_time: ``time.time()`` value captured before the request.
+            warnings: Optional warnings collected while building the payload.
 
-Returns:
-    A success result, or an error result with a code derived from the bridge
-    message."""
+        Returns:
+            A success result, or an error result with a code derived from the bridge
+            message."""
 
         elapsed = (time.time() - start_time) * 1000
         if bridge_data is None:
@@ -199,8 +199,8 @@ Returns:
     ) -> TriggerResult:
         """Build a failed result for an unreachable bridge.
 
-``error_detail`` is preserved for diagnostics while the user-facing message
-stays generic."""
+        ``error_detail`` is preserved for diagnostics while the user-facing message
+        stays generic."""
 
         elapsed = (time.time() - start_time) * 1000
         return cls(

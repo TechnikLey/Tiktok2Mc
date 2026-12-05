@@ -55,8 +55,8 @@ class CrashManager:
     def __init__(self, module_name: str) -> None:
         """Initialise crash tracking for one module.
 
-Keeps at most 50 recent crash records and starts in the uninstalled
-state, so no global exception hook is replaced before `install`."""
+        Keeps at most 50 recent crash records and starts in the uninstalled
+        state, so no global exception hook is replaced before `install`."""
 
         self.module_name = module_name
         self._health = get_health_monitor()
@@ -91,8 +91,8 @@ state, so no global exception hook is replaced before `install`."""
         ) -> None:
             """Report an asyncio loop error and delegate to the previous handler.
 
-Exceptions are forwarded to `report_exception`; messages without an
-exception object are only logged."""
+            Exceptions are forwarded to `report_exception`; messages without an
+            exception object are only logged."""
 
             exc = context.get("exception")
             message = context.get("message", "Unknown asyncio error")
@@ -124,8 +124,8 @@ exception object are only logged."""
     def _install_sys_excepthook(self) -> None:
         """Replace ``sys.excepthook`` with a reporting wrapper.
 
-The original hook is preserved and always called, so normal traceback
-output is unchanged. ``KeyboardInterrupt`` is passed through untouched."""
+        The original hook is preserved and always called, so normal traceback
+        output is unchanged. ``KeyboardInterrupt`` is passed through untouched."""
 
         original = sys.excepthook
 
@@ -300,8 +300,8 @@ output is unchanged. ``KeyboardInterrupt`` is passed through untouched."""
         def _on_done(t: asyncio.Task) -> None:
             """Report an unhandled exception from a finished asyncio task.
 
-Cancelled tasks are ignored; retrieving the exception also marks it as
-observed so asyncio does not log it a second time."""
+            Cancelled tasks are ignored; retrieving the exception also marks it as
+            observed so asyncio does not log it a second time."""
 
             if t.cancelled():
                 return
@@ -431,7 +431,7 @@ def get_crash_manager() -> CrashManager:
 def _severity_to_logging_level(severity: Severity) -> int:
     """Map an error-code severity to a standard logging level.
 
-Unknown severities fall back to ``WARNING``."""
+    Unknown severities fall back to ``WARNING``."""
 
     import logging
 

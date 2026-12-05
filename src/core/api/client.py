@@ -63,9 +63,9 @@ class PluginAPIClient:
     def __init__(self, base_url: str | None = None):
         """Create a client for the plugin registry API.
 
-Args:
-    base_url: API root; defaults to ``API_BASE_URL`` or the local control
-        plane."""
+        Args:
+            base_url: API root; defaults to ``API_BASE_URL`` or the local control
+                plane."""
 
         self.base_url = (base_url or _API_BASE).rstrip("/")
 
@@ -76,8 +76,8 @@ Args:
     def register(self, body: dict[str, Any]) -> dict[str, Any] | None:
         """Register a plugin and return the server's plugin record.
 
-Returns ``None`` on HTTP errors, timeouts or any other network failure;
-registration is not retried here."""
+        Returns ``None`` on HTTP errors, timeouts or any other network failure;
+        registration is not retried here."""
 
         data = json.dumps(body).encode("utf-8")
         req = urllib.request.Request(
@@ -103,7 +103,7 @@ registration is not retried here."""
     def unregister(self, name: str) -> bool:
         """Delete a plugin registration.
 
-Returns ``True`` on any successful HTTP response, ``False`` on failure."""
+        Returns ``True`` on any successful HTTP response, ``False`` on failure."""
 
         req = urllib.request.Request(
             self._url(f"plugins/{urllib.parse.quote(name, safe='')}"),
@@ -144,7 +144,7 @@ Returns ``True`` on any successful HTTP response, ``False`` on failure."""
     def update(self, name: str, body: dict[str, Any]) -> dict[str, Any] | None:
         """Update a plugin registration and return the updated record.
 
-Returns ``None`` on failure."""
+        Returns ``None`` on failure."""
 
         data = json.dumps(body).encode("utf-8")
         req = urllib.request.Request(

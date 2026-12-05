@@ -70,7 +70,7 @@ class _CircularBufferHandler(logging.Handler):
     def __init__(self, capacity: int = _CIRCULAR_BUFFER_SIZE) -> None:
         """Create a handler that keeps at most *capacity* formatted lines.
 
-Old lines are discarded automatically once the buffer is full."""
+        Old lines are discarded automatically once the buffer is full."""
 
         super().__init__()
         self._buffer: deque[str] = deque(maxlen=capacity)
@@ -79,8 +79,8 @@ Old lines are discarded automatically once the buffer is full."""
     def emit(self, record: logging.LogRecord) -> None:
         """Format the record and append it to the in-memory buffer.
 
-Formatting errors are delegated to :meth:`logging.Handler.handleError`
-because a logging handler must never raise."""
+        Formatting errors are delegated to :meth:`logging.Handler.handleError`
+        because a logging handler must never raise."""
 
         try:
             self._buffer.append(self._formatter.format(record))
@@ -109,8 +109,8 @@ class CrashReporter:
     def __init__(self, module_name: str, log_dir: Path) -> None:
         """Create a reporter that writes reports below ``<log_dir>/crash_reports``.
 
-The directory is created eagerly. The dedup fields suppress identical
-reports filed within :data:`_CRASH_DEDUP_SECONDS`."""
+        The directory is created eagerly. The dedup fields suppress identical
+        reports filed within :data:`_CRASH_DEDUP_SECONDS`."""
 
         self.module_name = module_name
         self.crash_dir = log_dir / "crash_reports"
@@ -201,8 +201,8 @@ reports filed within :data:`_CRASH_DEDUP_SECONDS`."""
         def _write() -> None:
             """Write the report payload without letting I/O errors escape.
 
-Runs in a daemon thread so a failing or slow disk cannot block process
-shutdown."""
+            Runs in a daemon thread so a failing or slow disk cannot block process
+            shutdown."""
 
             try:
                 with open(path, "w", encoding="utf-8") as f:
@@ -245,12 +245,12 @@ class Heartbeat:
     ) -> None:
         """Configure the heartbeat without starting it.
 
-Args:
-    logger: Logger that receives the periodic status line.
-    interval: Seconds between beats, clamped to at least five seconds to
-        avoid flooding the log.
-    subsystems: Optional health checks; each callable returning ``True`` is
-        reported as healthy."""
+        Args:
+            logger: Logger that receives the periodic status line.
+            interval: Seconds between beats, clamped to at least five seconds to
+                avoid flooding the log.
+            subsystems: Optional health checks; each callable returning ``True`` is
+                reported as healthy."""
 
         self.logger = logger
         self.interval = max(interval, 5.0)
@@ -261,8 +261,8 @@ Args:
     def _memory_snapshot(self) -> dict[str, Any] | None:
         """Return current process memory usage, or ``None`` when unavailable.
 
-``psutil`` is an optional dependency and the snapshot is best effort, so
-missing data never interrupts the heartbeat."""
+        ``psutil`` is an optional dependency and the snapshot is best effort, so
+        missing data never interrupts the heartbeat."""
 
         if not _PSUTIL_AVAILABLE:
             return None
@@ -286,9 +286,9 @@ missing data never interrupts the heartbeat."""
     def _beat(self) -> None:
         """Log one heartbeat line with subsystem and memory status.
 
-A failing subsystem check is reported as ``error`` instead of aborting the
-beat. The process heartbeat is also forwarded to the health monitor; all
-monitoring work is best effort."""
+        A failing subsystem check is reported as ``error`` instead of aborting the
+        beat. The process heartbeat is also forwarded to the health monitor; all
+        monitoring work is best effort."""
 
         try:
             parts = ["heartbeat", "status=alive"]
@@ -323,7 +323,7 @@ monitoring work is best effort."""
     def start(self) -> None:
         """Start the daemon thread if it is not already running.
 
-Calling this repeatedly is harmless."""
+        Calling this repeatedly is harmless."""
 
         if self._thread is not None:
             return
@@ -363,7 +363,7 @@ class _EventBusHandler(logging.Handler):
     def _get_bus(self) -> Any:
         """Resolve the global event bus once, thread-safely.
 
-Returns ``None`` when the optional API module cannot be imported."""
+        Returns ``None`` when the optional API module cannot be imported."""
 
         if self._event_bus is not None:
             return self._event_bus
@@ -381,9 +381,9 @@ Returns ``None`` when the optional API module cannot be imported."""
     def emit(self, record: logging.LogRecord) -> None:
         """Publish the formatted record as a ``log.unified`` event.
 
-Publishing is scheduled on the running event loop from the logging
-thread. Without a running loop the record is dropped, keeping logging
-non-blocking and safe during interpreter shutdown."""
+        Publishing is scheduled on the running event loop from the logging
+        thread. Without a running loop the record is dropped, keeping logging
+        non-blocking and safe during interpreter shutdown."""
 
         bus = self._get_bus()
         if bus is None:
@@ -428,7 +428,7 @@ def _get_log_dir() -> Path:
 def _stop_queue_listener(listener: logging.handlers.QueueListener | None) -> None:
     """Stop an asynchronous log listener during shutdown.
 
-Exceptions are swallowed because interpreter shutdown must never fail."""
+    Exceptions are swallowed because interpreter shutdown must never fail."""
 
     if listener is not None:
         try:
@@ -543,9 +543,9 @@ def install_global_exception_hook(module_name: str) -> None:
     def _sys_excepthook(exc_type, exc_value, exc_tb):
         """Report an uncaught exception, then delegate to the original hook.
 
-``KeyboardInterrupt`` is passed through untouched. All other exceptions
-are logged at critical level and written to a crash report together with
-the 200 most recent log lines."""
+        ``KeyboardInterrupt`` is passed through untouched. All other exceptions
+        are logged at critical level and written to a crash report together with
+        the 200 most recent log lines."""
 
         if issubclass(exc_type, KeyboardInterrupt):
             original_sys_excepthook(exc_type, exc_value, exc_tb)

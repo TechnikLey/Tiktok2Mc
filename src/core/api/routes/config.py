@@ -26,9 +26,9 @@ def _get_service() -> ApiService:
 async def get_config():
     """Return the effective configuration with secrets redacted.
 
-Raises:
-    HTTPException: 404 if no configuration file exists, 500 on any other
-        read error."""
+    Raises:
+        HTTPException: 404 if no configuration file exists, 500 on any other
+            read error."""
 
     svc = _get_service()
     try:
@@ -47,11 +47,11 @@ Raises:
 async def update_config(body: ConfigUpdateRequest):
     """Persist a configuration update and return the stored result.
 
-Secrets sent back as placeholders are preserved by `write_config`. The
-response reflects the persisted state rather than the request body.
+    Secrets sent back as placeholders are preserved by `write_config`. The
+    response reflects the persisted state rather than the request body.
 
-Raises:
-    HTTPException: 500 if the configuration cannot be written."""
+    Raises:
+        HTTPException: 500 if the configuration cannot be written."""
 
     svc = _get_service()
     try:

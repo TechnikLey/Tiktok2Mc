@@ -226,8 +226,8 @@ class HookRegistry:
     def _load(self) -> None:
         """Populate the registry from its JSON file.
 
-A missing file is fine; malformed files and individual invalid entries
-are logged and skipped so one bad record cannot block startup."""
+        A missing file is fine; malformed files and individual invalid entries
+        are logged and skipped so one bad record cannot block startup."""
 
         if not self._file.exists():
             return
@@ -246,8 +246,8 @@ are logged and skipped so one bad record cannot block startup."""
     def _save(self) -> None:
         """Persist all registrations atomically.
 
-Writes a temporary file, flushes it to disk and replaces the target.
-Failures are logged instead of raised."""
+        Writes a temporary file, flushes it to disk and replaces the target.
+        Failures are logged instead of raised."""
 
         data = [h.to_dict() for h in self._hooks.values()]
         tmp = self._file.with_suffix(".json.tmp")

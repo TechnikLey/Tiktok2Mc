@@ -54,8 +54,8 @@ class TestPlugin(BasePlugin):
         # window state and registers with the health monitor.
         """Initialize the sandbox, restore persisted state and register demo handlers.
 
-Only the counter and last message are restored from the plugin store; the
-state is pushed once after initialization."""
+        Only the counter and last message are restored from the plugin store; the
+        state is pushed once after initialization."""
 
         super().__init__()
 
@@ -153,8 +153,8 @@ state is pushed once after initialization."""
     def on_query(self, query: str, args: dict[str, Any]) -> Any:
         """Answer the demo queries ``last_message`` and ``stats``.
 
-Unknown queries are delegated to ``BasePlugin``, which logs and returns
-``None``."""
+        Unknown queries are delegated to ``BasePlugin``, which logs and returns
+        ``None``."""
 
         if query == "last_message":
             return {
@@ -176,8 +176,8 @@ Unknown queries are delegated to ``BasePlugin``, which logs and returns
     def on_rpc(self, method: str, path: str, body: dict[str, Any]) -> Any:
         """Handle the demo RPC endpoints ``GET /stats`` and ``POST /echo``.
 
-Raises:
-    ValueError: If the method/path combination is not implemented."""
+        Raises:
+            ValueError: If the method/path combination is not implemented."""
 
         if method == "GET" and path == "/stats":
             return self._stats()

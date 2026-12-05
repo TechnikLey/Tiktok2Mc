@@ -45,8 +45,8 @@ async def health():
 async def status():
     """Return aggregated runtime status for plugins, TikTok and the bridge.
 
-Bridge metrics are best effort: when they cannot be fetched the related
-fields stay ``None``. Unexpected errors are reported as HTTP 500."""
+    Bridge metrics are best effort: when they cannot be fetched the related
+    fields stay ``None``. Unexpected errors are reported as HTTP 500."""
 
     try:
         plugins = get_registry().list()

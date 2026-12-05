@@ -24,8 +24,8 @@ class PayloadValidator:
     ) -> list[ValidationError]:
         """Validate a trigger name and optional gift metadata.
 
-Returns:
-    A list of validation errors; empty means the payload is valid."""
+        Returns:
+            A list of validation errors; empty means the payload is valid."""
 
         errors: list[ValidationError] = []
 
@@ -75,11 +75,11 @@ Returns:
     ) -> list[ValidationError]:
         """Validate a comment payload.
 
-The moderator, superfan and fanclub flags are accepted for API
-compatibility but do not change the current rules.
+        The moderator, superfan and fanclub flags are accepted for API
+        compatibility but do not change the current rules.
 
-Returns:
-    A list of validation errors; empty means the payload is valid."""
+        Returns:
+            A list of validation errors; empty means the payload is valid."""
 
         errors: list[ValidationError] = []
 
@@ -122,11 +122,11 @@ Returns:
     def validate_user(self, user: str | None) -> list[ValidationError]:
         """Validate an optional user name.
 
-``None`` and blank names are accepted here because some triggers do not
-require a user.
+        ``None`` and blank names are accepted here because some triggers do not
+        require a user.
 
-Returns:
-    A list of validation errors; empty means the value is valid."""
+        Returns:
+            A list of validation errors; empty means the value is valid."""
 
         errors: list[ValidationError] = []
         if user is None or not user.strip():

@@ -14,10 +14,10 @@ class WinManager:
     def __init__(self, stats_path, initial_needed=10, theme=None):
         """Initialize the win counter and load persisted values from ``stats_path``.
 
-Args:
-    stats_path: JSON file used to persist the counter.
-    initial_needed: Wins required for the first milestone.
-    theme: Theme colors used for the ``win_color`` field."""
+        Args:
+            stats_path: JSON file used to persist the counter.
+            initial_needed: Wins required for the first milestone.
+            theme: Theme colors used for the ``win_color`` field."""
 
         self._stats_path = stats_path
         self._theme = theme or {}
@@ -56,7 +56,7 @@ Args:
     def add(self, amount=1):
         """Add wins, roll over completed milestones and persist the result.
 
-Each rollover consumes the current target and raises ``needed`` by 10."""
+        Each rollover consumes the current target and raises ``needed`` by 10."""
 
         self.wins += amount
         while self.wins >= self.needed:
@@ -84,6 +84,7 @@ Each rollover consumes the current target and raises ``needed`` by 10."""
 
 class WinCounterPlugin(BasePlugin):
     """Plugin that tracks wins between milestone targets and emits events."""
+
     PLUGIN_NAME = "win-counter"
 
     def __init__(self):
@@ -109,9 +110,9 @@ class WinCounterPlugin(BasePlugin):
     def _maybe_signal(self, event_type: str, extra: dict | None = None):
         """Publish ``win.<event_type>`` when that event is enabled in ``signal_on``.
 
-Args:
-    event_type: Signal name such as ``milestone`` or ``record_low``.
-    extra: Optional fields merged into the counter snapshot."""
+        Args:
+            event_type: Signal name such as ``milestone`` or ``record_low``.
+            extra: Optional fields merged into the counter snapshot."""
 
         if event_type in self._signal_on:
             data = self._manager.get_data()
@@ -143,8 +144,8 @@ Args:
     def _on_save_dims(self, args):
         """Persist the overlay window size reported by the browser.
 
-Args:
-    args: Command arguments with optional ``width`` and ``height``."""
+        Args:
+            args: Command arguments with optional ``width`` and ``height``."""
 
         self.save_window_state(
             args.get("width", 600),

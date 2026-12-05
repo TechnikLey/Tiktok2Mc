@@ -37,8 +37,8 @@ class PluginHealthMonitor:
     async def start(self) -> None:
         """Start the periodic health-check task.
 
-Calling this while a task already exists is a no-op. The task begins with
-a sleep, so the first check runs one interval after startup."""
+        Calling this while a task already exists is a no-op. The task begins with
+        a sleep, so the first check runs one interval after startup."""
 
         if self._task is not None:
             return
@@ -48,8 +48,8 @@ a sleep, so the first check runs one interval after startup."""
     async def stop(self) -> None:
         """Cancel the periodic health-check task, if any.
 
-The task is cancelled without being awaited and the reference is cleared,
-allowing a later :meth:`start` to create a fresh task."""
+        The task is cancelled without being awaited and the reference is cleared,
+        allowing a later :meth:`start` to create a fresh task."""
 
         if self._task is not None:
             self._task.cancel()
@@ -59,9 +59,9 @@ allowing a later :meth:`start` to create a fresh task."""
     async def _run(self) -> None:
         """Run health checks until cancelled.
 
-Each iteration sleeps for the check interval and then evaluates the
-registry. Unexpected errors are logged and the loop continues, so a single
-failed check cannot stop monitoring."""
+        Each iteration sleeps for the check interval and then evaluates the
+        registry. Unexpected errors are logged and the loop continues, so a single
+        failed check cannot stop monitoring."""
 
         while True:
             try:
@@ -75,11 +75,11 @@ failed check cannot stop monitoring."""
     def _check_health(self) -> None:
         """Update registry health from heartbeat ages.
 
-Only enabled plugins with a recorded heartbeat are considered. A heartbeat
-older than the timeout marks the plugin ``unhealthy`` unless it is already
-``dead``. A fresh heartbeat promotes ``starting``, ``unknown``,
-``unhealthy``, or ``dead`` plugins to ``healthy``; plugins already marked
-healthy are left untouched."""
+        Only enabled plugins with a recorded heartbeat are considered. A heartbeat
+        older than the timeout marks the plugin ``unhealthy`` unless it is already
+        ``dead``. A fresh heartbeat promotes ``starting``, ``unknown``,
+        ``unhealthy``, or ``dead`` plugins to ``healthy``; plugins already marked
+        healthy are left untouched."""
 
         registry = get_registry()
         now = time.time()

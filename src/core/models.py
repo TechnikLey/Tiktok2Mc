@@ -10,8 +10,8 @@ from typing import Any
 class AppConfig:
     """Description of one supervised application process.
 
-``level`` controls start order and ``depends_on`` lists app names that must be
-started first; ``ics`` is the process-creation flag used by the supervisor."""
+    ``level`` controls start order and ``depends_on`` lists app names that must be
+    started first; ``ics`` is the process-creation flag used by the supervisor."""
 
     name: str
     path: Path
@@ -50,9 +50,9 @@ started first; ``ics`` is the process-creation flag used by the supervisor."""
     def from_dict(cls, data: dict[str, Any]) -> "AppConfig":
         """Build an instance from a dictionary produced by :meth:`to_dict`.
 
-Raises:
-    KeyError: If a required key is missing.
-    TypeError: If ``path`` cannot be converted to ``Path``."""
+        Raises:
+            KeyError: If a required key is missing.
+            TypeError: If ``path`` cannot be converted to ``Path``."""
 
         return cls(
             name=data["name"],

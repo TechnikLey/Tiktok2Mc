@@ -49,6 +49,7 @@ class DeathManager:
 
 class DeathCounterPlugin(BasePlugin):
     """Plugin that counts player deaths and publishes milestone events."""
+
     PLUGIN_NAME = "death-counter"
 
     def __init__(self):
@@ -71,9 +72,9 @@ class DeathCounterPlugin(BasePlugin):
     def _maybe_signal(self, event_type: str, extra: dict | None = None):
         """Publish ``death.<event_type>`` when that event is enabled in ``signal_on``.
 
-Args:
-    event_type: Signal name such as ``milestone``.
-    extra: Optional fields merged into the published counter snapshot."""
+        Args:
+            event_type: Signal name such as ``milestone``.
+            extra: Optional fields merged into the published counter snapshot."""
 
         if event_type in self._signal_on:
             data = self._manager.get_data()
@@ -100,16 +101,16 @@ Args:
     def _on_add_death(self, args):
         """Handle the ``add_death`` command; identical to a player death.
 
-Args:
-    args: Command arguments; ``amount`` defaults to ``1``."""
+        Args:
+            args: Command arguments; ``amount`` defaults to ``1``."""
 
         self._on_death(args)
 
     def _on_reset(self, _):
         """Reset the counter and milestone history, persist the change and push state.
 
-Args:
-    _: Unused command arguments."""
+        Args:
+            _: Unused command arguments."""
 
         self._manager._count = 0
         self._milestones_sent.clear()
@@ -119,8 +120,8 @@ Args:
     def _on_save_dims(self, args):
         """Persist the overlay window size reported by the browser.
 
-Args:
-    args: Command arguments with optional ``width`` and ``height``."""
+        Args:
+            args: Command arguments with optional ``width`` and ``height``."""
 
         self.save_window_state(
             args.get("width", 500),

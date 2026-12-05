@@ -30,6 +30,7 @@ from core.health_monitor import get_health_monitor
 
 class Severity(Enum):
     """Severity level attached to a parser or validator diagnostic."""
+
     ERROR = "ERROR"
     WARNING = "WARNING"
     INFO = "INFO"
@@ -39,13 +40,13 @@ class Severity(Enum):
 class Diagnostic:
     """A single diagnostic emitted by the .mca parser or validator.
 
-Attributes:
-    line: One-based line number.
-    start_char: Start column of the highlighted range.
-    end_char: End column of the highlighted range.
-    message: Human-readable problem description.
-    severity: Severity level of the diagnostic.
-    code: Optional stable error code."""
+    Attributes:
+        line: One-based line number.
+        start_char: Start column of the highlighted range.
+        end_char: End column of the highlighted range.
+        message: Human-readable problem description.
+        severity: Severity level of the diagnostic.
+        code: Optional stable error code."""
 
     line: int
     start_char: int

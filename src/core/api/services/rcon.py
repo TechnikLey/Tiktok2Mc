@@ -33,7 +33,7 @@ class RconService:
     def configure(self, host: str, port: int, password: str) -> None:
         """Set the connection parameters used by the next :meth:`connect`.
 
-An existing connection is not affected until it is reconnected."""
+        An existing connection is not affected until it is reconnected."""
 
         self._host = host
         self._port = port
@@ -42,8 +42,8 @@ An existing connection is not affected until it is reconnected."""
     async def connect(self) -> bool:
         """Connect under the service lock and report success.
 
-Uses the parameters from the last :meth:`configure` call and never
-raises for network failures; inspect :attr:`last_error` for the reason."""
+        Uses the parameters from the last :meth:`configure` call and never
+        raises for network failures; inspect :attr:`last_error` for the reason."""
 
         async with self._lock:
             return await self._connect()
@@ -51,9 +51,9 @@ raises for network failures; inspect :attr:`last_error` for the reason."""
     async def _connect(self) -> bool:
         """Replace any existing connection with a fresh one.
 
-The constructor and the connect handshake are each limited to five
-seconds and run in worker threads because ``mcrcon`` is blocking. On
-failure the connection is cleared and ``False`` is returned."""
+        The constructor and the connect handshake are each limited to five
+        seconds and run in worker threads because ``mcrcon`` is blocking. On
+        failure the connection is cleared and ``False`` is returned."""
 
         if self._conn:
             try:
@@ -107,12 +107,12 @@ failure the connection is cleared and ``False`` is returned."""
     async def command(self, cmd: str) -> str:
         """Execute a console command and return its response.
 
-Runs the blocking ``mcrcon`` call in a worker thread.
+        Runs the blocking ``mcrcon`` call in a worker thread.
 
-Raises:
-    ConnectionError: When no connection is open, or when the command
-        fails; in the latter case the broken connection is discarded so the
-        next call can reconnect."""
+        Raises:
+            ConnectionError: When no connection is open, or when the command
+                fails; in the latter case the broken connection is discarded so the
+                next call can reconnect."""
 
         async with self._lock:
             if not self._conn:

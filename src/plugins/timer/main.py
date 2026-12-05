@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 
 class TimerPlugin(BasePlugin):
     """Configurable count-up/count-down timer driven by the plugin tick loop."""
+
     PLUGIN_NAME = "timer"
 
     def __init__(self):
@@ -81,25 +82,25 @@ class TimerPlugin(BasePlugin):
     def _should_reset(self, trigger: str) -> bool:
         """Return whether reaching ``trigger`` resets the timer.
 
-Args:
-    trigger: Trigger name such as ``zero``."""
+        Args:
+            trigger: Trigger name such as ``zero``."""
 
         return trigger in self._reset_on
 
     def _should_signal(self, trigger: str) -> bool:
         """Return whether ``trigger`` should publish an event.
 
-Args:
-    trigger: Event name without the ``timer.`` prefix."""
+        Args:
+            trigger: Event name without the ``timer.`` prefix."""
 
         return trigger in self._signal_on
 
     def _maybe_signal(self, trigger: str, extra: dict | None = None):
         """Publish ``timer.<trigger>`` if that signal is enabled.
 
-Args:
-    trigger: Signal name such as ``started`` or ``zero``.
-    extra: Optional fields merged into the timer snapshot."""
+        Args:
+            trigger: Signal name such as ``started`` or ``zero``.
+            extra: Optional fields merged into the timer snapshot."""
 
         if self._should_signal(trigger):
             data = {
@@ -159,8 +160,8 @@ Args:
     def _on_add_time(self, args: dict):
         """Add ``seconds`` to the current value, clamping at zero.
 
-Args:
-    args: Command arguments; ``seconds`` defaults to ``0``."""
+        Args:
+            args: Command arguments; ``seconds`` defaults to ``0``."""
 
         secs = int(args.get("seconds", 0))
         if self._direction == "up":
@@ -172,8 +173,8 @@ Args:
     def _on_set_time(self, args: dict):
         """Set the current value, clamping at zero.
 
-Args:
-    args: Command arguments; ``seconds`` defaults to the configured start time."""
+        Args:
+            args: Command arguments; ``seconds`` defaults to the configured start time."""
 
         secs = int(args.get("seconds", self._start_time))
         self._current = max(0, secs)
@@ -182,8 +183,8 @@ Args:
     def _on_save_dims(self, args: dict):
         """Persist the overlay window size reported by the browser.
 
-Args:
-    args: Command arguments with optional ``width`` and ``height``."""
+        Args:
+            args: Command arguments with optional ``width`` and ``height``."""
 
         width = args.get("width", 400)
         height = args.get("height", 200)
@@ -196,8 +197,8 @@ Args:
     def on_tick(self):
         """Advance the timer, emit tick/milestone events and handle reaching zero.
 
-When the count-down reaches zero it emits ``timer.zero`` and either loops
-back to the start time or pauses, depending on ``reset_on`` and ``loop``."""
+        When the count-down reaches zero it emits ``timer.zero`` and either loops
+        back to the start time or pauses, depending on ``reset_on`` and ``loop``."""
 
         if self._is_paused or self._is_waiting:
             self._update_state()

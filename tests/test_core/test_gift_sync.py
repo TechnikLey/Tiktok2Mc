@@ -113,7 +113,10 @@ class TestFetchFallback:
         resp = type("R", (), {})()
         resp.raise_for_status = lambda: None
         resp.json = lambda: {"data": {"gifts": []}}
-        with patch("core.gift_sync.requests.get", return_value=resp), pytest.raises(GiftSyncError):
+        with (
+            patch("core.gift_sync.requests.get", return_value=resp),
+            pytest.raises(GiftSyncError),
+        ):
             fetch_fallback_gifts()
 
 

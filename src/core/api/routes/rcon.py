@@ -68,16 +68,19 @@ def _config_error() -> HTTPException:
 
 class CommandRequest(BaseModel):
     """Request body containing one RCON command."""
+
     command: str
 
 
 class CommandResponse(BaseModel):
     """Response containing the RCON command output."""
+
     response: str
 
 
 class StatusResponse(BaseModel):
     """Response describing the current RCON connection state."""
+
     connected: bool
     host: str
     port: int
@@ -133,7 +136,7 @@ async def disconnect():
 async def send_command(req: CommandRequest):
     """Execute a command when the HTTP command API is enabled (``POST /rcon/command``).
 
-Raises 403 when ``rcon.http_command_api`` is disabled."""
+    Raises 403 when ``rcon.http_command_api`` is disabled."""
 
     if not _command_api_enabled():
         log.warning(

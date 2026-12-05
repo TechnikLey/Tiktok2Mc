@@ -23,8 +23,8 @@ class RevenueService:
     def __init__(self, path: Path | None = None) -> None:
         """Create the service for an optional explicit log path.
 
-When ``path`` is omitted, ``data/revenue_log.jsonl`` under the project
-root is used on first access."""
+        When ``path`` is omitted, ``data/revenue_log.jsonl`` under the project
+        root is used on first access."""
 
         self._revenue_path: Path | None = path
 
@@ -32,8 +32,8 @@ root is used on first access."""
     def revenue_path(self) -> Path:
         """Return the resolved revenue log path, resolving it once.
 
-The default is ``<root>/data/revenue_log.jsonl``; an injected path is used
-unchanged."""
+        The default is ``<root>/data/revenue_log.jsonl``; an injected path is used
+        unchanged."""
 
         if self._revenue_path is None:
             self._revenue_path = (
@@ -139,8 +139,8 @@ unchanged."""
 def _in_range(date: str, start_date: str | None, end_date: str | None) -> bool:
     """Return whether an ISO date falls within the optional bounds.
 
-Both bounds are inclusive and compared lexicographically, which is valid
-for ``YYYY-MM-DD`` dates. ``None`` disables the respective bound."""
+    Both bounds are inclusive and compared lexicographically, which is valid
+    for ``YYYY-MM-DD`` dates. ``None`` disables the respective bound."""
 
     if start_date and date < start_date:
         return False

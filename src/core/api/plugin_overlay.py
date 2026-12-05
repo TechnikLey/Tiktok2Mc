@@ -27,8 +27,8 @@ class PluginStateStore:
     def set_state(self, name: str, state: dict[str, Any]) -> None:
         """Replace the stored state for *name*.
 
-The dictionary is stored by reference; the whole previous state is
-discarded rather than merged."""
+        The dictionary is stored by reference; the whole previous state is
+        discarded rather than merged."""
 
         with self._lock:
             self._states[name] = state
@@ -36,7 +36,7 @@ discarded rather than merged."""
     def get_state(self, name: str) -> dict[str, Any] | None:
         """Return the stored state for *name*, or ``None`` if unknown.
 
-The returned dictionary is the internal object, not a copy."""
+        The returned dictionary is the internal object, not a copy."""
 
         with self._lock:
             return self._states.get(name)
@@ -71,17 +71,17 @@ class CommandQueue:
     def set_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         """Set the event loop used to wake long-polling plugin requests.
 
-Without a loop commands are still queued, but waiting plugins are not
-notified immediately."""
+        Without a loop commands are still queued, but waiting plugins are not
+        notified immediately."""
 
         self._loop = loop
 
     def enqueue(self, plugin_name: str, command: str, **kwargs: Any) -> str:
         """Append a command for *plugin_name* and return its correlation id.
 
-When the queue is full the oldest command is dropped and a warning is
-logged. A waiting long-poll request is woken through the configured loop,
-which makes this method safe to call from other threads."""
+        When the queue is full the oldest command is dropped and a warning is
+        logged. A waiting long-poll request is woken through the configured loop,
+        which makes this method safe to call from other threads."""
 
         cmd_id = str(uuid.uuid4())
         entry: dict[str, Any] = {
@@ -107,7 +107,7 @@ which makes this method safe to call from other threads."""
     def dequeue_all(self, plugin_name: str) -> list[dict[str, Any]]:
         """Remove and return all pending commands for *plugin_name*.
 
-The wake-up event is cleared so the next long poll waits for new work."""
+        The wake-up event is cleared so the next long poll waits for new work."""
 
         with self._lock:
             cmds = self._queues.pop(plugin_name, [])
@@ -159,8 +159,8 @@ class QueryStore:
     def register(self, query_id: str, plugin_name: str, future: asyncio.Future) -> None:
         """Track *future* as pending under *query_id*.
 
-The plugin name is stored alongside the future; an existing entry with the
-same id is overwritten."""
+        The plugin name is stored alongside the future; an existing entry with the
+        same id is overwritten."""
 
         with self._lock:
             self._pending[query_id] = (plugin_name, future)
@@ -181,9 +181,9 @@ same id is overwritten."""
     def _settle(self, query_id: str, outcome: dict[str, Any]) -> bool:
         """Resolve a pending query with *outcome* and stop tracking it.
 
-Returns ``False`` for unknown ids and for futures that are already done
-(for example after a timeout). Delivery is scheduled on the future's loop
-when it is running, which allows responses from any thread."""
+        Returns ``False`` for unknown ids and for futures that are already done
+        (for example after a timeout). Delivery is scheduled on the future's loop
+        when it is running, which allows responses from any thread."""
 
         with self._lock:
             entry = self._pending.pop(query_id, None)

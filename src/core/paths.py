@@ -188,8 +188,8 @@ def get_plugin_data_dir() -> Path:
 def get_plugin_dir() -> Path:
     """Return the directory of the currently loaded plugin or hook entry point.
 
-Frozen builds use the executable directory; source runs inspect ``__main__``
-and fall back to the interpreter directory when no file path is available."""
+    Frozen builds use the executable directory; source runs inspect ``__main__``
+    and fall back to the interpreter directory when no file path is available."""
 
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent

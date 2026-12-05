@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 def _read_server_properties(instance_dir: Path) -> dict[str, str]:
     """Parse ``server.properties`` into a key/value dictionary.
 
-Missing files yield an empty dictionary; malformed lines are skipped."""
+    Missing files yield an empty dictionary; malformed lines are skipped."""
 
     props: dict[str, str] = {}
     props_file = instance_dir / "server.properties"
@@ -51,8 +51,8 @@ def make_minecraft_readiness_check(instance_dir: Path) -> Callable[[], Awaitable
         # Primary: RCON readiness (server accepting commands)
         """Return whether the server currently accepts RCON commands.
 
-Falls back to the caller-provided check when RCON is disabled or not yet
-reachable."""
+        Falls back to the caller-provided check when RCON is disabled or not yet
+        reachable."""
 
         if rcon_enabled and rcon_password:
             try:

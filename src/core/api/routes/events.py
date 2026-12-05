@@ -72,8 +72,8 @@ def _validate_payload(event_type: str, data: dict) -> None:
 def _validate_event_type(event_type: str) -> None:
     """Reject event types that are not namespaced as ``<source>.<event>``.
 
-Raises:
-    HTTPException: 422 if the name does not match the allowed pattern."""
+    Raises:
+        HTTPException: 422 if the name does not match the allowed pattern."""
 
     if not _EVENT_TYPE_RE.match(event_type):
         raise HTTPException(
@@ -104,9 +104,9 @@ async def event_stream(
     async def generate():
         """Yield server-sent events for the subscribed event types.
 
-Sends an initial comment when connected, a keepalive comment after 30 s
-without events, and always unsubscribes from the bus when the client
-disconnects or the generator is cancelled."""
+        Sends an initial comment when connected, a keepalive comment after 30 s
+        without events, and always unsubscribes from the bus when the client
+        disconnects or the generator is cancelled."""
 
         q = event_bus.subscribe(*filter_types)
         try:

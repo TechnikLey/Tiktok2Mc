@@ -20,9 +20,9 @@ DATA_CONFIG_PATH = Path("data/event_commands.yaml")
 def _config_path() -> Path:
     """Resolve the event-command file, preferring the user copy.
 
-Returns:
-    ``data/event_commands.yaml`` when it exists, otherwise the default
-    file, otherwise the (not yet created) data path."""
+    Returns:
+        ``data/event_commands.yaml`` when it exists, otherwise the default
+        file, otherwise the (not yet created) data path."""
 
     root = core.paths.get_root_dir()
     data_path = root / DATA_CONFIG_PATH
@@ -52,8 +52,8 @@ def _ensure_data_config() -> Path:
 async def get_event_commands():
     """Return the event-command mapping and the file it came from.
 
-When no file exists, an empty mapping is returned without creating
-anything. Any unexpected error is reported as HTTP 500."""
+    When no file exists, an empty mapping is returned without creating
+    anything. Any unexpected error is reported as HTTP 500."""
 
     try:
         path = _config_path()
@@ -73,9 +73,9 @@ anything. Any unexpected error is reported as HTTP 500."""
 async def update_event_commands(body: EventCommandsUpdateRequest):
     """Persist a new event-command mapping to the data directory.
 
-The file is created from the defaults on first write and the previous
-version is backed up. Returns the written mapping and its path; unexpected
-errors are reported as HTTP 500."""
+    The file is created from the defaults on first write and the previous
+    version is backed up. Returns the written mapping and its path; unexpected
+    errors are reported as HTTP 500."""
 
     try:
         path = _ensure_data_config()

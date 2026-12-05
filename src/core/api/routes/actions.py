@@ -34,8 +34,8 @@ def _get_service() -> ActionsService:
 def _normalize_name(name: str) -> str:
     """Normalise a display name for gift-image matching.
 
-Lowercases, treats underscores and punctuation as spaces, and collapses
-repeated whitespace."""
+    Lowercases, treats underscores and punctuation as spaces, and collapses
+    repeated whitespace."""
 
     name = name.lower().strip()
     name = name.replace("_", " ")
@@ -47,11 +47,12 @@ repeated whitespace."""
 def _build_gift_image_map() -> dict[str, str]:
     """Map normalised gift names to served image URLs.
 
-Checks the active versioned app directory first, then the install root.
-Missing directories simply produce an empty map."""
+    Checks the active versioned app directory first, then the install root.
+    Missing directories simply produce an empty map."""
 
     try:
         from core.paths import get_active_app_dir
+
         active = get_active_app_dir()
     except Exception:
         active = None
@@ -88,8 +89,8 @@ async def get_actions():
 async def update_actions(body: ActionsUpdateRequest):
     """Validate, serialise and persist structured triggers (``PUT /actions``).
 
-Raises 422 when validation reports errors; a backup is written before the
-file is replaced."""
+    Raises 422 when validation reports errors; a backup is written before the
+    file is replaced."""
 
     try:
         validation_diags = _get_service().validate_triggers(
@@ -127,7 +128,7 @@ async def get_actions_raw():
 async def update_actions_raw(body: RawActionsUpdateRequest):
     """Validate and persist raw ``.mca`` content (``PUT /actions/raw``).
 
-Content with error-severity diagnostics is rejected with 422."""
+    Content with error-severity diagnostics is rejected with 422."""
 
     try:
         diagnostics = _get_service().validate(body.content)
@@ -194,7 +195,7 @@ def _load_gifts() -> list[dict]:
 async def get_gifts():
     """Return the gift catalog enriched with image URLs (``GET /gifts``).
 
-Entries are sorted by coin value and then name for stable display order."""
+    Entries are sorted by coin value and then name for stable display order."""
 
     try:
         gifts = _load_gifts()
@@ -225,8 +226,8 @@ def sync_gifts_catalog(body: GiftSyncRequest | None = None):
 async def get_registered_scripts():
     """List script actions registered by hooks (``GET /actions/scripts``).
 
-Lazily loads event hooks when the in-process registry is still empty, so the
-actions editor can offer script completions before a live connection starts."""
+    Lazily loads event hooks when the in-process registry is still empty, so the
+    actions editor can offer script completions before a live connection starts."""
 
     try:
         from core.hook_api import HOOK_ACTIONS

@@ -113,14 +113,14 @@ class ShutdownRequest:
     ) -> None:
         """Capture one shutdown request with forensic metadata.
 
-The request id, process, thread, timestamp and caller stack are recorded
-at creation time.
+        The request id, process, thread, timestamp and caller stack are recorded
+        at creation time.
 
-Args:
-    reason: Classified reason for the shutdown.
-    source: Component or endpoint that requested it.
-    stack: Formatted caller stack trace.
-    requester: Optional structured requester details."""
+        Args:
+            reason: Classified reason for the shutdown.
+            source: Component or endpoint that requested it.
+            stack: Formatted caller stack trace.
+            requester: Optional structured requester details."""
 
         self.id = _make_shutdown_id()
         self.reason = reason
@@ -176,8 +176,8 @@ class ShutdownController:
     def __init__(self, diagnostics_dir: Path | None = None) -> None:
         """Create a controller in the ``RUNNING`` state.
 
-Args:
-    diagnostics_dir: Optional directory for forensic state files."""
+        Args:
+            diagnostics_dir: Optional directory for forensic state files."""
 
         self._lock = threading.Lock()
         self._state = ShutdownState.RUNNING

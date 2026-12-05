@@ -71,10 +71,10 @@ def normalize_config_version(value: Any) -> str:
 def load_config(config: str | Path) -> dict:
     """Load a YAML config file and return its parsed contents.
 
-Raises:
-    FileNotFoundError: If the file does not exist.
-    ValueError: If the file contains invalid YAML.
-    RuntimeError: For other I/O or YAML parser failures."""
+    Raises:
+        FileNotFoundError: If the file does not exist.
+        ValueError: If the file contains invalid YAML.
+        RuntimeError: For other I/O or YAML parser failures."""
 
     path = Path(config)
     try:

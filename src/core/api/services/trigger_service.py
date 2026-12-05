@@ -40,9 +40,9 @@ class TriggerService:
     def __init__(self, engine: TriggerEngine | None = None) -> None:
         """Create the service around a trigger engine.
 
-Args:
-    engine: Engine to delegate execution to. When omitted, a new engine is
-        built with the bridge port resolved from the current configuration."""
+        Args:
+            engine: Engine to delegate execution to. When omitted, a new engine is
+                built with the bridge port resolved from the current configuration."""
 
         if engine is None:
             bridge_port = _resolve_bridge_port()
@@ -63,8 +63,8 @@ Args:
     def get_trigger_definitions(self) -> list[dict[str, Any]]:
         """Return API-friendly trigger definitions.
 
-Each mapping exposes the display name, description, and whether the
-corresponding trigger needs a gift selection or comment input."""
+        Each mapping exposes the display name, description, and whether the
+        corresponding trigger needs a gift selection or comment input."""
 
         return [
             {
@@ -81,8 +81,8 @@ corresponding trigger needs a gift selection or comment input."""
     def get_history(self) -> list[dict[str, Any]]:
         """Return recorded executions, newest first.
 
-Each entry contains the completion timestamp, duration, trigger name,
-payload, status, error message, and success flag."""
+        Each entry contains the completion timestamp, duration, trigger name,
+        payload, status, error message, and success flag."""
 
         return [
             {
@@ -100,9 +100,9 @@ payload, status, error message, and success flag."""
     def can_execute(self) -> tuple[bool, str]:
         """Check whether the shared event-tester cooldown has elapsed.
 
-Returns:
-    ``(True, "")`` when execution is allowed, otherwise ``(False, reason)``
-    with a message containing the remaining wait time."""
+        Returns:
+            ``(True, "")`` when execution is allowed, otherwise ``(False, reason)``
+            with a message containing the remaining wait time."""
 
         now = time.time()
         elapsed = now - self._last_execution
@@ -116,9 +116,9 @@ Returns:
     ) -> dict[str, Any]:
         """Execute a trigger through the event-tester path.
 
-The call is rejected while the 1.5-second cooldown is active. Accepted
-calls update the cooldown, delegate to the engine, record the result in
-history, and return the API representation."""
+        The call is rejected while the 1.5-second cooldown is active. Accepted
+        calls update the cooldown, delegate to the engine, record the result in
+        history, and return the API representation."""
 
         ok, msg = self.can_execute()
         if not ok:
@@ -159,9 +159,9 @@ history, and return the API representation."""
     def toggle_tiktok_connection(self) -> dict[str, Any]:
         """Toggle the TikTok connection using the ``tiktok`` trigger.
 
-The call uses the same cooldown and history as other event-tester actions.
-The returned ``connected`` flag prefers the bridge's structured response;
-for older bridges it is inferred from the message text."""
+        The call uses the same cooldown and history as other event-tester actions.
+        The returned ``connected`` flag prefers the bridge's structured response;
+        for older bridges it is inferred from the message text."""
 
         ok, msg = self.can_execute()
         if not ok:
@@ -204,8 +204,8 @@ for older bridges it is inferred from the message text."""
     ) -> dict[str, Any]:
         """Simulate a comment through the trigger engine.
 
-The call uses the shared cooldown, passes the moderation flags through, and
-records the result in history."""
+        The call uses the shared cooldown, passes the moderation flags through, and
+        records the result in history."""
 
         ok, msg = self.can_execute()
         if not ok:
@@ -239,8 +239,8 @@ records the result in history."""
     ) -> dict[str, Any]:
         """Convert an engine result into the event-tester response shape.
 
-A successful result reports the engine status value; a failed result is
-normalized to ``"error"``. The message is always a string."""
+        A successful result reports the engine status value; a failed result is
+        normalized to ``"error"``. The message is always a string."""
 
         return {
             "status": result.status.value if result.success else "error",

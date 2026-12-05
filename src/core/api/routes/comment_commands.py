@@ -20,9 +20,9 @@ DATA_CONFIG_PATH = Path("data/comment_commands.yaml")
 def _config_path() -> Path:
     """Resolve the comment-command file, preferring the user copy.
 
-Returns:
-    ``data/comment_commands.yaml`` when it exists, otherwise the default
-    file, otherwise the (not yet created) data path."""
+    Returns:
+        ``data/comment_commands.yaml`` when it exists, otherwise the default
+        file, otherwise the (not yet created) data path."""
 
     root = core.paths.get_root_dir()
     data_path = root / DATA_CONFIG_PATH
@@ -62,8 +62,8 @@ def _ensure_data_config() -> Path:
 async def get_comment_commands():
     """Return the comment-command mapping and the file it came from.
 
-When no file exists, an empty disabled mapping is returned without
-creating anything. Any unexpected error is reported as HTTP 500."""
+    When no file exists, an empty disabled mapping is returned without
+    creating anything. Any unexpected error is reported as HTTP 500."""
 
     try:
         path = _config_path()
@@ -87,9 +87,9 @@ creating anything. Any unexpected error is reported as HTTP 500."""
 async def update_comment_commands(body: CommentCommandsUpdateRequest):
     """Persist a new comment-command mapping to the data directory.
 
-The file is created from the defaults on first write and the previous
-version is backed up. Returns the written mapping and its path; unexpected
-errors are reported as HTTP 500."""
+    The file is created from the defaults on first write and the previous
+    version is backed up. Returns the written mapping and its path; unexpected
+    errors are reported as HTTP 500."""
 
     try:
         path = _ensure_data_config()

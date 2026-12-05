@@ -93,8 +93,8 @@ class HookContext(dict):
     def __getattr__(self, key: str) -> object:
         """Expose context keys as attributes.
 
-Raises:
-    AttributeError: If the key is not present, so typos fail fast."""
+        Raises:
+            AttributeError: If the key is not present, so typos fail fast."""
 
         try:
             return self[key]
@@ -125,13 +125,13 @@ class HookAPI:
     ) -> None:
         """Create the shared runtime API for event hooks.
 
-Args:
-    rcon_queue: Queue consumed by the bridge's RCON worker.
-    trigger_queue: Queue consumed by the bridge's trigger worker.
-    main_loop: Bridge event loop used for thread-safe enqueues.
-    config: Loaded global configuration.
-    valid_functions: Names of actions currently allowed to run.
-    hook_configs: Per-hook configuration mappings keyed by hook name."""
+        Args:
+            rcon_queue: Queue consumed by the bridge's RCON worker.
+            trigger_queue: Queue consumed by the bridge's trigger worker.
+            main_loop: Bridge event loop used for thread-safe enqueues.
+            config: Loaded global configuration.
+            valid_functions: Names of actions currently allowed to run.
+            hook_configs: Per-hook configuration mappings keyed by hook name."""
 
         self._rcon_queue = rcon_queue
         self._trigger_queue = trigger_queue
@@ -418,7 +418,7 @@ Args:
     ) -> None:
         """Enqueue an item from any thread onto the bridge loop.
 
-Failures caused by a stopped loop are logged and drop the item."""
+        Failures caused by a stopped loop are logged and drop the item."""
 
         try:
             self._main_loop.call_soon_threadsafe(
@@ -430,7 +430,7 @@ Failures caused by a stopped loop are logged and drop the item."""
     def rcon_enqueue(self, commands: list[str]) -> None:
         """Queue RCON commands for execution by the bridge.
 
-Requires the ``rcon`` permission; empty command lists are ignored."""
+        Requires the ``rcon`` permission; empty command lists are ignored."""
 
         if not commands:
             return
@@ -491,9 +491,9 @@ Requires the ``rcon`` permission; empty command lists are ignored."""
     ) -> bool:
         """Display text on an overlay.
 
-Requires the ``overlay`` permission. ``None`` duration/name values fall
-back to 3 seconds and the ``default`` overlay. Returns ``False`` when the
-permission is missing or the overlay call fails."""
+        Requires the ``overlay`` permission. ``None`` duration/name values fall
+        back to 3 seconds and the ``default`` overlay. Returns ``False`` when the
+        permission is missing or the overlay call fails."""
 
         if not self._allow("overlay", "send_overlay_text"):
             return False
@@ -567,8 +567,8 @@ permission is missing or the overlay call fails."""
     def _require_namespace(self) -> str:
         """Return this view's hook namespace.
 
-Raises:
-    ValueError: If the API is not bound to a valid hook name."""
+        Raises:
+            ValueError: If the API is not bound to a valid hook name."""
 
         if not self._name or not _NAMESPACE_OK.match(self._name):
             raise ValueError(

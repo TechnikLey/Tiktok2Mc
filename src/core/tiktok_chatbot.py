@@ -110,8 +110,8 @@ class ChatbotConfig:
     def from_dict(cls, data: dict[str, Any] | None) -> ChatbotConfig:
         """Build a configuration from stored data with safe defaults.
 
-Invalid numeric values are ignored, unknown reply events and empty
-messages are dropped, and missing sections keep their defaults."""
+        Invalid numeric values are ignored, unknown reply events and empty
+        messages are dropped, and missing sections keep their defaults."""
 
         cfg = cls()
         if not isinstance(data, dict):
@@ -189,9 +189,9 @@ class TikTokChatbot:
     ) -> None:
         """Create the chatbot and load the persisted configuration.
 
-Args:
-    config_path: Optional override for ``config/chatbot.yaml``.
-    status_sink: Optional callback receiving every status snapshot."""
+        Args:
+            config_path: Optional override for ``config/chatbot.yaml``.
+            status_sink: Optional callback receiving every status snapshot."""
 
         self._config_path = config_path or core.paths.get_chatbot_config_file()
         self._status_sink = status_sink
@@ -347,7 +347,7 @@ Args:
     async def _consume_events(self) -> None:
         """Forward subscribed bus events to the synchronous handler.
 
-Marks each bus message as done even when handling fails."""
+        Marks each bus message as done even when handling fails."""
 
         assert self._sub_queue is not None
         while True:
@@ -360,8 +360,8 @@ Marks each bus message as done even when handling fails."""
     def _handle_event(self, msg: dict[str, Any]) -> None:
         """Submit the first matching reply for one TikTok event.
 
-Does nothing while disabled or auto-disabled, and ignores events without
-a user name."""
+        Does nothing while disabled or auto-disabled, and ignores events without
+        a user name."""
 
         if not self.config.enabled or self._auto_disabled:
             return
@@ -431,8 +431,8 @@ a user name."""
     async def _send_with_protection(self, text: str) -> None:
         """Apply spam protection and send one queued message.
 
-Enforces the per-minute window, duplicate suppression and minimum
-interval. Repeated failures auto-disable the bot and report an error."""
+        Enforces the per-minute window, duplicate suppression and minimum
+        interval. Repeated failures auto-disable the bot and report an error."""
 
         now = time.monotonic()
 
@@ -476,9 +476,9 @@ interval. Repeated failures auto-disable the bot and report an error."""
     async def _send(self, text: str) -> bool:
         """Send text through the bound TikTok client.
 
-Returns:
-    ``True`` on success. Failures are recorded in ``last_error`` and
-    reported to the crash manager without stopping the worker."""
+        Returns:
+            ``True`` on success. Failures are recorded in ``last_error`` and
+            reported to the crash manager without stopping the worker."""
 
         client = self._client
         loop = self._client_loop

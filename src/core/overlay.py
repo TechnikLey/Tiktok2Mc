@@ -279,8 +279,8 @@ def set_event_loop(loop: asyncio.AbstractEventLoop) -> None:
 def _get_event_loop() -> asyncio.AbstractEventLoop:
     """Return the loop used for overlay event-bus publishing.
 
-Prefers the loop registered by the API server, then the running loop,
-and finally the policy's current loop."""
+    Prefers the loop registered by the API server, then the running loop,
+    and finally the policy's current loop."""
 
     if _loop is not None:
         return _loop

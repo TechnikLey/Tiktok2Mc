@@ -43,10 +43,10 @@ def _get_key_file() -> Path:
 def _load_or_create_key() -> bytes:
     """Read the encryption key, creating it on first use.
 
-Returns:
-    A URL-safe base64 encoded 32-byte Fernet key. The file is written with
-owner-only permissions where the platform supports it; permission errors
-are ignored."""
+    Returns:
+        A URL-safe base64 encoded 32-byte Fernet key. The file is written with
+    owner-only permissions where the platform supports it; permission errors
+    are ignored."""
 
     key_file = _get_key_file()
     if key_file.exists():
@@ -92,7 +92,7 @@ class SecureStorage:
     def _init(self) -> None:
         """Initialise the cipher from the persisted key.
 
-Falls back to XOR obfuscation when the ``cryptography`` package is absent."""
+        Falls back to XOR obfuscation when the ``cryptography`` package is absent."""
 
         key = _load_or_create_key()
         if _HAS_CRYPTOGRAPHY:
@@ -104,12 +104,12 @@ Falls back to XOR obfuscation when the ``cryptography`` package is absent."""
     def encrypt(self, value: str | None) -> str | None:
         """Encrypt a string, returning ``None``/empty input unchanged.
 
-Args:
-    value: Plaintext value.
+        Args:
+            value: Plaintext value.
 
-Returns:
-    A Fernet token when cryptography is available, otherwise a
-base64-encoded XOR obfuscation of the plaintext."""
+        Returns:
+            A Fernet token when cryptography is available, otherwise a
+        base64-encoded XOR obfuscation of the plaintext."""
 
         if not value:
             return value
@@ -124,8 +124,8 @@ base64-encoded XOR obfuscation of the plaintext."""
     def decrypt(self, value: str | None) -> str | None:
         """Decrypt a value produced by `encrypt`.
 
-Values that cannot be decrypted (for example plaintext written before
-encryption was enabled) are returned unchanged for backward compatibility."""
+        Values that cannot be decrypted (for example plaintext written before
+        encryption was enabled) are returned unchanged for backward compatibility."""
 
         if not value:
             return value

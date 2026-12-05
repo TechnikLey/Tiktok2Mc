@@ -49,8 +49,8 @@ def _validate_instance_exists(instance_id: str) -> None:
 def _sanitize_plugin_name(name: str) -> str:
     """Normalise a plugin filename to a single safe path segment.
 
-Strips ``.jar``/``.disabled`` suffixes and removes everything outside
-``A-Za-z0-9._-`` so the result cannot escape the plugins directory."""
+    Strips ``.jar``/``.disabled`` suffixes and removes everything outside
+    ``A-Za-z0-9._-`` so the result cannot escape the plugins directory."""
 
     name = re.sub(r"\.(jar|disabled)$", "", name, flags=re.IGNORECASE)
     return re.sub(r"[^A-Za-z0-9._-]", "", name)
@@ -61,6 +61,7 @@ Strips ``.jar``/``.disabled`` suffixes and removes everything outside
 
 class McPluginInfo(BaseModel):
     """Metadata for one server-side Minecraft plugin file."""
+
     name: str
     filename: str
     enabled: bool
@@ -68,11 +69,13 @@ class McPluginInfo(BaseModel):
 
 class McPluginsListResponse(BaseModel):
     """Response listing the plugins installed for an instance."""
+
     plugins: list[McPluginInfo]
 
 
 class McPluginActionResponse(BaseModel):
     """Response for enabling or disabling a server-side plugin."""
+
     status: str
     plugin: str
     enabled: bool
@@ -81,6 +84,7 @@ class McPluginActionResponse(BaseModel):
 
 class McPluginDeleteResponse(BaseModel):
     """Response for deleting a server-side plugin."""
+
     status: str
     plugin: str
     message: str
@@ -88,6 +92,7 @@ class McPluginDeleteResponse(BaseModel):
 
 class McPluginUploadResponse(BaseModel):
     """Response for uploading a server-side plugin jar."""
+
     status: str
     plugin: str
     filename: str
@@ -280,8 +285,8 @@ async def upload_mc_plugin(
 ):
     """Stream an uploaded ``.jar`` into the instance's plugins directory.
 
-Only the filename extension is checked; the file is written directly to its
-target name and the server must be restarted to pick it up."""
+    Only the filename extension is checked; the file is written directly to its
+    target name and the server must be restarted to pick it up."""
 
     _validate_instance_exists(instance_id)
 

@@ -64,10 +64,10 @@ class OverlayClient:
     def __init__(self, name: str, max_fails: int, cooldown: int) -> None:
         """Create a circuit breaker for one named overlay.
 
-Args:
-    name: Overlay name used in logs and lookups.
-    max_fails: Consecutive failures before the overlay enters cooldown.
-    cooldown: Cooldown duration in seconds."""
+        Args:
+            name: Overlay name used in logs and lookups.
+            max_fails: Consecutive failures before the overlay enters cooldown.
+            cooldown: Cooldown duration in seconds."""
 
         self.name = name
         self.max_fails = max_fails
@@ -78,7 +78,7 @@ Args:
     def get_cooldown_status(self) -> tuple[bool, int]:
         """Return whether the overlay is cooling down and the remaining seconds.
 
-A completed cooldown resets the failure count."""
+        A completed cooldown resets the failure count."""
 
         if self._fail_count >= self.max_fails:
             elapsed = time.time() - self._last_fail_time
@@ -120,8 +120,8 @@ class OverlayManagerBase:
     def _init_clients(self) -> None:
         """Rebuild the circuit-breaker clients from configuration.
 
-Missing names are skipped and a ``default`` client is always created so
-dispatch never fails just because the config is incomplete."""
+        Missing names are skipped and a ``default`` client is always created so
+        dispatch never fails just because the config is incomplete."""
 
         cfg = self._load_config()
         def_fails = cfg.get("max_fails", 3)
@@ -161,8 +161,8 @@ dispatch never fails just because the config is incomplete."""
     def check_cooldown(self, name: str) -> tuple[bool, int]:
         """Return the cooldown state for an overlay.
 
-Unknown overlays report no cooldown so the caller can surface a
-not-found error separately."""
+        Unknown overlays report no cooldown so the caller can surface a
+        not-found error separately."""
 
         client = self.clients.get(name)
         if not client:
