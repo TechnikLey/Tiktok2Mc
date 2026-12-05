@@ -138,16 +138,33 @@ class ActionsService:
     # ── Script/Overlay validation ──────────────────────────────────────
 
     def _get_registered_scripts(self) -> set[str]:
-        """Get the set of registered script names from the hook registry."""
+        """Get the set of registered script names from hooks and builtins.
+
+        Includes live hook-registered actions (when available in this process)
+        and statically known built-in actions so GUI/API validation does not
+        warn about valid builtins like ``$random``.
+        """
+        names: set[str] = set()
         try:
             from core.hook_api import HOOK_ACTIONS
 
-            return set(HOOK_ACTIONS.keys())
+            names.update(HOOK_ACTIONS.keys())
         except (
             Exception
         ) as e:  # script validation must not fail because hooks are unavailable
-            log.warning(f"Failed to get registered scripts: {e}")
-            return set()
+            log.warning(f"Failed to get registered hook scripts: {e}")
+
+        try:
+            from core.builtin_actions import list_builtins
+
+            names.update(
+                str(item.get("name", "")).strip()
+                for item in list_builtins()
+                if str(item.get("name", "")).strip()
+            )
+        except Exception as e:  # builtins are static but keep validation resilient
+            log.warning(f"Failed to get built-in scripts: {e}")
+        return names
 
     def validate_triggers(self, triggers: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Validate trigger configuration and return diagnostics.

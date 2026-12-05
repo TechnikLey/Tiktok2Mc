@@ -187,6 +187,34 @@ class TestValidateTriggers:
         diags = svc.validate_triggers(triggers)
         assert not any(d["code"] == "PLACEHOLDER_IN_SHELL" for d in diags)
 
+    def test_builtin_random_script_not_unregistered(self):
+        svc = ActionsService()
+        triggers = [
+            {
+                "name": "gift",
+                "enabled": True,
+                "type": "Event",
+                "commands": [{"type": "script", "command": "random", "multiplier": 1}],
+            }
+        ]
+        diags = svc.validate_triggers(triggers)
+        assert not any(d["code"] == "UNREGISTERED_SCRIPT" for d in diags)
+
+    def test_unknown_script_still_warns(self):
+        svc = ActionsService()
+        triggers = [
+            {
+                "name": "gift",
+                "enabled": True,
+                "type": "Event",
+                "commands": [
+                    {"type": "script", "command": "not_a_real_script", "multiplier": 1}
+                ],
+            }
+        ]
+        diags = svc.validate_triggers(triggers)
+        assert any(d["code"] == "UNREGISTERED_SCRIPT" for d in diags)
+
     def test_serializes_shell_with_multiplier(self):
         svc = ActionsService()
         raw = svc.serialize(
