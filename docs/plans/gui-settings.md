@@ -10,7 +10,7 @@ Ziel: GUI-Einstellungen sauber einbauen (lokal in `localStorage`), ohne Backend-
 - [x] 4. **Tabs ausblenden** – Tabs per Checkbox aus-/einblendbar; `Status` und `Settings` sind geschützt; versteckte aktive Tabs fallen sauber auf Startseite zurück.
 - [x] 5. **Tabs neu anordnen** – Drag & Drop in der Sidebar; Reihenfolge wird gespeichert und beim Start angewendet; Reset stellt Standardreihenfolge wieder her.
 - [x] 6. **Startverhalten** – Standard-Startseite auswählbar + Option „letzten Tab merken“; Boot respektiert Prefs.
-- [ ] 7. **Tests/Polish** – Vitest-Tests für Prefs/Navigation, i18n-Keys DE/EN, kleine CSS/UX-Verbesserungen, Docs/Changelog aktualisieren.
+- [x] 7. **Tests/Polish** – Vitest-Tests für Prefs/Navigation, i18n-Keys DE/EN, kleine CSS/UX-Verbesserungen, Docs/Changelog aktualisieren.
 
 ## Commit-Strategie
 

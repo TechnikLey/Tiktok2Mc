@@ -4840,6 +4840,8 @@ html.reduce-motion *::after {
   gap: 8px;
   margin-bottom: 8px;
 }
+.sidebar.icons .gui-settings-btn span { display: none; }
+.sidebar.icons .gui-settings-btn { justify-content: center; padding-left: 0; padding-right: 0; }
 .gui-settings-modal {
   max-width: 980px;
   width: min(980px, calc(100vw - 32px));

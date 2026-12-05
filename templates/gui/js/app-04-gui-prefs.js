@@ -42,7 +42,7 @@ function _guiPrefsDefaults() {
 function normalizeGuiPrefs(raw) {
   const d = _guiPrefsDefaults();
   const p = (raw && typeof raw === 'object') ? raw : {};
-  const out = Object.assign(d, p);
+  const out = Object.assign({}, d, p);
   out.version = 1;
   out.theme = ['system', 'dark', 'light'].includes(p.theme) ? p.theme : d.theme;
   out.accent = GUI_ACCENTS[p.accent] ? p.accent : d.accent;
