@@ -24,7 +24,13 @@ class TestParseEntry:
         entry = revenue_service._parse_entry(
             '{"date": "2026-08-01", "estimated_revenue_usd": 12.34}'
         )
-        assert entry == {"date": "2026-08-01", "estimated_revenue_usd": 12.34}
+        assert entry == {
+            "date": "2026-08-01",
+            "estimated_revenue_usd": 12.34,
+            "gift_count": 0,
+            "diamonds": 0,
+            "unique_gifters": 0,
+        }
 
     def test_rounds_value(self, revenue_service):
         entry = revenue_service._parse_entry(
@@ -157,8 +163,20 @@ class TestRevenueApi:
         assert resp.status_code == 200
         data = resp.json()
         assert data["entries"] == [
-            {"date": "2026-08-01", "estimated_revenue_usd": 10.0},
-            {"date": "2026-08-02", "estimated_revenue_usd": 20.0},
+            {
+                "date": "2026-08-01",
+                "estimated_revenue_usd": 10.0,
+                "gift_count": 0,
+                "diamonds": 0,
+                "unique_gifters": 0,
+            },
+            {
+                "date": "2026-08-02",
+                "estimated_revenue_usd": 20.0,
+                "gift_count": 0,
+                "diamonds": 0,
+                "unique_gifters": 0,
+            },
         ]
         assert data["file"]["exists"] is True
         assert data["file"]["path"] == str(mocked_service.revenue_path)

@@ -279,6 +279,11 @@ class BotContext:
         # Gift tracking
         self.gift_value_usd: float = 0.0
         self.gift_day_start_value: float = 0.0
+        self.gift_diamonds_total: int = 0
+        self.gift_day_start_diamonds: int = 0
+        self.gift_count_total: int = 0
+        self.gift_day_start_gift_count: int = 0
+        self.gift_day_unique_gifters: set[str] = set()
         self.gift_current_log_date: str | None = None
         self.diamond_value_usd = 0.004
 
@@ -3091,6 +3096,16 @@ def create_client(user):
                 ctx.gift_value_usd += value_usd
                 ctx.session_gift_value_usd += value_usd
                 ctx.session_gifts += count
+                ctx.gift_count_total += count
+                ctx.gift_diamonds_total += int(diamonds)
+                gifter_key = str(
+                    getattr(getattr(event, "user", None), "unique_id", None)
+                    or getattr(getattr(event, "user", None), "id", None)
+                    or username
+                    or "unknown"
+                )
+                if gifter_key:
+                    ctx.gift_day_unique_gifters.add(gifter_key)
 
             username = username_from_event_safe(event)
             _analytics_record(
@@ -3443,13 +3458,22 @@ def update_daily_revenue():
     with ctx.gift_lock:
         if ctx.gift_current_log_date != today:
             ctx.gift_day_start_value = ctx.gift_value_usd
+            ctx.gift_day_start_diamonds = ctx.gift_diamonds_total
+            ctx.gift_day_start_gift_count = ctx.gift_count_total
+            ctx.gift_day_unique_gifters = set()
             ctx.gift_current_log_date = today
 
         daily_value = ctx.gift_value_usd - ctx.gift_day_start_value
+        daily_gifts = ctx.gift_count_total - ctx.gift_day_start_gift_count
+        daily_diamonds = ctx.gift_diamonds_total - ctx.gift_day_start_diamonds
+        daily_unique_gifters = len(ctx.gift_day_unique_gifters)
 
         new_entry = {
             "date": today,
             "estimated_revenue_usd": round(daily_value, 2),
+            "gift_count": int(max(0, daily_gifts)),
+            "diamonds": int(max(0, daily_diamonds)),
+            "unique_gifters": int(max(0, daily_unique_gifters)),
         }
 
         entries = []

@@ -231,3 +231,37 @@ class TestRetentionAndImport:
                 (agg.session_id,),
             ).fetchall()
         assert rows == [("comment", "hello world")]
+
+
+class TestBurst:
+    def test_burst_many_events_and_viewers(self, tmp_path):
+        """Many events/unique viewers should aggregate correctly without blowing up."""
+        agg, store = _aggregator(tmp_path)
+        started_wall = time.time()
+        agg.start_session(started_wall)
+        for i in range(2000):
+            user = _user(str(i), f"user{i}", f"User {i}")
+            agg.record_like(user, raw_delta=2, counted_delta=1)
+            if i % 2 == 0:
+                agg.record_gift(user, 1, "Rose", 1, 1, 0.01)
+            if i % 5 == 0:
+                agg.record_comment(user, "hi")
+        elapsed = time.time() - started_wall
+        assert elapsed < 10.0
+        assert agg.finalize_session(started_wall + 10) is True
+
+        summary = store.summary()
+        assert summary["total"] == 1
+        assert summary["total_gift_events"] == 1000
+        assert summary["total_gift_units"] == 1000
+        assert summary["total_gift_diamonds"] == 1000
+        assert summary["total_likes_raw"] == 4000
+        assert summary["total_likes_counted"] == 2000
+        assert summary["total_comments"] == 400
+        assert summary["total_unique_viewers"] == 2000
+
+        assert agg.session_id is not None
+        detail = store.get_session(agg.session_id)
+        assert detail is not None
+        assert detail["unique_viewers"] == 2000
+        assert len(detail["viewers"]) == 2000

@@ -57,7 +57,19 @@ class RevenueService:
         value = data.get("estimated_revenue_usd")
         if not isinstance(date, str) or not isinstance(value, (int, float)):
             return None
-        return {"date": date, "estimated_revenue_usd": round(float(value), 2)}
+
+        def _int(v: Any) -> int:
+            return (
+                int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+            )
+
+        return {
+            "date": date,
+            "estimated_revenue_usd": round(float(value), 2),
+            "gift_count": max(0, _int(data.get("gift_count"))),
+            "diamonds": max(0, _int(data.get("diamonds"))),
+            "unique_gifters": max(0, _int(data.get("unique_gifters"))),
+        }
 
     def read_entries(self) -> list[dict[str, Any]]:
         """Return all valid revenue entries, oldest first."""
@@ -107,8 +119,13 @@ class RevenueService:
         filtered = [e for e in entries if _in_range(e["date"], start_date, end_date)]
         filtered.sort(key=lambda e: e["date"])
         values = [e["estimated_revenue_usd"] for e in filtered]
+        gifts = [int(e.get("gift_count", 0) or 0) for e in filtered]
+        diamonds = [int(e.get("diamonds", 0) or 0) for e in filtered]
+        unique_gifters = [int(e.get("unique_gifters", 0) or 0) for e in filtered]
 
         total = round(sum(values), 2)
+        total_gifts = int(sum(gifts))
+        total_diamonds = int(sum(diamonds))
         count = len(values)
         result: dict[str, Any] = {
             "count": count,
@@ -119,6 +136,12 @@ class RevenueService:
             "min_day": min(e["date"] for e in filtered) if values else None,
             "max_day": max(e["date"] for e in filtered) if values else None,
             "days_with_revenue": sum(1 for v in values if v > 0),
+            "total_gifts": total_gifts,
+            "total_diamonds": total_diamonds,
+            # Best-effort: sum of per-day unique gifters (not deduped across days).
+            "unique_gifters_total": int(sum(unique_gifters)),
+            "average_gifts": round(total_gifts / count, 2) if count else 0.0,
+            "average_diamonds": round(total_diamonds / count, 2) if count else 0.0,
         }
 
         # Day-over-day change between the two most recent days in range.

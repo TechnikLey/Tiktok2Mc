@@ -60,6 +60,9 @@ function revenueEnrichEntry(e) {
     netUsd: _revenueRound2(net),
     grossUsd: gross,
     tiktokUsd: _revenueRound2(gross - net),
+    giftCount: Math.max(0, Number(e && e.gift_count) || 0),
+    diamonds: Math.max(0, Number(e && e.diamonds) || 0),
+    uniqueGifters: Math.max(0, Number(e && e.unique_gifters) || 0),
   };
 }
 
@@ -132,7 +135,10 @@ function filterRevenueEntries(entries, from, to) {
 
 /** Compute revenue totals, averages, best/worst days and week-over-week change. */
 function computeRevenueStats(entries) {
-  const values = (entries || []).map(e => e.estimated_revenue_usd);
+  const values = (entries || []).map(e => Number(e.estimated_revenue_usd) || 0);
+  const giftCounts = (entries || []).map(e => Math.max(0, Number(e.gift_count) || 0));
+  const diamonds = (entries || []).map(e => Math.max(0, Number(e.diamonds) || 0));
+  const uniqueGifters = (entries || []).map(e => Math.max(0, Number(e.unique_gifters) || 0));
   const count = values.length;
   if (!count) {
     return {
@@ -149,6 +155,11 @@ function computeRevenueStats(entries) {
       last7Usd: 0,
       prev7Usd: 0,
       delta7Usd: 0,
+      totalGifts: 0,
+      totalDiamonds: 0,
+      uniqueGiftersTotal: 0,
+      averageGifts: 0,
+      averageDiamonds: 0,
     };
   }
   let best = null;
@@ -159,6 +170,9 @@ function computeRevenueStats(entries) {
   }
   const total = values.reduce((s, v) => s + v, 0);
   const totalGross = values.reduce((s, v) => s + revenueGrossFromNet(v), 0);
+  const totalGifts = giftCounts.reduce((s, v) => s + v, 0);
+  const totalDiamonds = diamonds.reduce((s, v) => s + v, 0);
+  const uniqueGiftersTotal = uniqueGifters.reduce((s, v) => s + v, 0);
   const last = values[count - 1];
   const prev = values[count - 2];
   const last7 = values.slice(-7).reduce((s, v) => s + v, 0);
@@ -177,6 +191,11 @@ function computeRevenueStats(entries) {
     last7Usd: _revenueRound2(last7),
     prev7Usd: _revenueRound2(prev7),
     delta7Usd: _revenueRound2(last7 - prev7),
+    totalGifts,
+    totalDiamonds,
+    uniqueGiftersTotal,
+    averageGifts: _revenueRound2(totalGifts / count),
+    averageDiamonds: _revenueRound2(totalDiamonds / count),
   };
 }
 
@@ -291,6 +310,9 @@ function renderRevenueSummary(entries) {
       '≈ ' + feePct + '%',
       'warning'
     ),
+    _revenueHighlight(I18N.t('revenue.giftCount'), String(stats.totalGifts), I18N.t('revenue.averageGiftsPerDay') + ': ' + stats.averageGifts),
+    _revenueHighlight(I18N.t('revenue.diamonds'), String(stats.totalDiamonds), I18N.t('revenue.averageDiamondsPerDay') + ': ' + stats.averageDiamonds),
+    _revenueHighlight(I18N.t('revenue.uniqueGifters'), String(stats.uniqueGiftersTotal)),
     _revenueHighlight(I18N.t('revenue.daysWithRevenue'), String(stats.count)),
     _revenueHighlight(I18N.t('revenue.averagePerDay'), formatCurrency(stats.averageUsd)),
     _revenueHighlight(
@@ -379,9 +401,12 @@ function renderRevenueTable(entries) {
         '<td data-label="' + escapeHtml(I18N.t('revenue.gross')) + '">' + formatCurrency(item.grossUsd) + '</td>' +
         '<td data-label="' + escapeHtml(I18N.t('revenue.net')) + '" class="revenue-table__net">' + formatCurrency(item.netUsd) + '</td>' +
         '<td data-label="' + escapeHtml(I18N.t('revenue.tiktokShare')) + '">' + formatCurrency(item.tiktokUsd) + '</td>' +
+        '<td data-label="' + escapeHtml(I18N.t('revenue.giftCount')) + '">' + String(item.giftCount) + '</td>' +
+        '<td data-label="' + escapeHtml(I18N.t('revenue.diamonds')) + '">' + String(item.diamonds) + '</td>' +
+        '<td data-label="' + escapeHtml(I18N.t('revenue.uniqueGifters')) + '">' + String(item.uniqueGifters) + '</td>' +
         '<td data-label="' + escapeHtml(I18N.t('revenue.change')) + '">' +
           (delta == null
-            ? '—'
+            ? '-'
             : '<span class="revenue-delta' + deltaClass + '">' + formatCurrencyDelta(delta) + '</span>') +
         '</td>' +
       '</tr>'
@@ -396,6 +421,9 @@ function renderRevenueTable(entries) {
         '<th>' + escapeHtml(I18N.t('revenue.gross')) + '</th>' +
         '<th>' + escapeHtml(I18N.t('revenue.net')) + '</th>' +
         '<th>' + escapeHtml(I18N.t('revenue.tiktokShare')) + '</th>' +
+        '<th>' + escapeHtml(I18N.t('revenue.giftCount')) + '</th>' +
+        '<th>' + escapeHtml(I18N.t('revenue.diamonds')) + '</th>' +
+        '<th>' + escapeHtml(I18N.t('revenue.uniqueGifters')) + '</th>' +
         '<th>' + escapeHtml(I18N.t('revenue.change')) + '</th>' +
       '</tr></thead>' +
       '<tbody>' + rows.join('') + '</tbody>' +

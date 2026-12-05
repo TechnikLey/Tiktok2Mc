@@ -13,6 +13,7 @@ const SECTION_ORDER = [
   'console','overlay','theme',
   'update','shutdown','auto_update_config','show_sudo_warning','gui',
   'plugin_sandbox',
+  'analytics',
   'port_policy','api_key',
   'outbound',
   'like_triggers',
@@ -22,7 +23,7 @@ const SECTION_ORDER = [
 const CATEGORIES = {
   'Connection': ['tiktok','rcon','server_host','control_method','api'],
   'Minecraft': ['java','mc_version','minecraft_server_api'],
-  'System': ['console','overlay','theme','update','shutdown','auto_update_config','show_sudo_warning','gui','plugin_sandbox','port_policy','api_key','gifts'],
+  'System': ['console','overlay','theme','update','shutdown','auto_update_config','show_sudo_warning','gui','plugin_sandbox','analytics','port_policy','api_key','gifts'],
   'Integration': ['outbound'],
   'Chat & Commands': ['like_triggers']
 };
@@ -49,6 +50,7 @@ const SECTION_META = {
   port_policy: { title: 'Port Policy', desc: 'Controls what happens when a required port is already in use. Can auto-resolve to the next free port.', category: 'System' },
   api_key: { title: 'API Key', desc: 'Optional API key for authentication when the server is exposed beyond localhost.', category: 'System' },
   plugin_sandbox: { title: 'Plugin Sandbox', desc: 'Restricts plugin subprocess resources to limit the impact of misbehaving or compromised plugins.', category: 'System' },
+  analytics: { title: 'Stream Analytics', desc: 'Controls the local SQLite analytics store for stream sessions, viewer/gift details, top lists, aggregates and retention.', category: 'System' },
   gifts: { title: 'Gifts', desc: 'Gift synchronization settings.', category: 'System' },
 };
 
@@ -74,6 +76,7 @@ const SECTION_META_DE = {
   port_policy: { title: 'Port-Richtlinie', desc: 'Steuert, was passiert, wenn ein benötigter Port bereits belegt ist. Kann automatisch zum nächsten freien Port wechseln.' },
   api_key: { title: 'API-Schlüssel', desc: 'Optionaler API-Schlüssel für die Authentifizierung, wenn der Server über localhost hinaus erreichbar ist.' },
   plugin_sandbox: { title: 'Plugin-Sandbox', desc: 'Beschränkt Ressourcen von Plugin-Subprozessen, um die Auswirkungen fehlerhafter oder kompromittierter Plugins zu begrenzen.' },
+  analytics: { title: 'Stream-Analytics', desc: 'Steuert den lokalen SQLite-Analytics-Speicher für Stream-Sessions, Viewer-/Geschenk-Details, Top-Listen, Aggregate und Aufbewahrung.' },
   gifts: { title: 'Geschenke', desc: 'Einstellungen zur Geschenk-Synchronisierung.' },
 };
 
@@ -86,6 +89,20 @@ const CATEGORY_LABELS_DE = {
 };
 
 const HELP_TEXT = {
+  'analytics.enabled': 'Master switch for local analytics storage. When disabled, no analytics data is written to SQLite.',
+  'analytics.store.viewer_details': 'Store per-viewer rows (gifts, likes, comments, follows, shares, joins) for each session.',
+  'analytics.store.gift_details': 'Store per-gift rows (events, units, diamonds, value, unique gifters) for each session.',
+  'analytics.store.top_lists': 'Store top lists such as top gifters, likers, commenters and gifts.',
+  'analytics.store.lifetime_aggregates': 'Store all-time viewer/gift totals and daily rollups.',
+  'analytics.store.comment_text': 'Store comment text in analytics. Disabled by default for privacy.',
+  'analytics.store.raw_events': 'Store a raw event log. Disabled by default; can grow quickly on busy streams.',
+  'analytics.top_n': 'Number of entries kept per top list.',
+  'analytics.max_tracked_viewers': 'Maximum distinct viewers tracked per session before extra viewers are merged into "__other__".',
+  'analytics.flush_interval_seconds': 'Seconds between background SQLite flushes (15-60 is a good range).',
+  'analytics.retention.details_days': 'Days to keep per-viewer/per-gift detail rows and top lists. 0 = unlimited.',
+  'analytics.retention.summaries_days': 'Days to keep session summary rows. 0 = unlimited.',
+  'analytics.retention.raw_events_days': 'Days to keep the optional raw event log. 0 = unlimited.',
+  'analytics.retention.aggregates_days': 'Days to keep lifetime aggregates and daily rollups. 0 = unlimited.',
   'auto_update_config': 'When enabled (recommended), new configuration options introduced by updates are automatically merged into your existing config.yaml. Your existing values are preserved.',
   'show_sudo_warning': 'On Linux, running without sudo can cause update and permission issues. Set to false only if you have configured your system to handle permissions properly without sudo.',
   'server_host': 'Controls which network interfaces the servers listen on. "127.0.0.1" means local access only (default, safe). "0.0.0.0" allows access from other devices on your network. The central API always runs on port 29185.',
@@ -156,7 +173,21 @@ const HELP_TEXT = {
 const HELP_TEXT_DE = {
   'auto_update_config': 'Wenn aktiviert (empfohlen), werden neue Konfigurationsoptionen, die durch Updates eingeführt werden, automatisch in deine bestehende config.yaml eingefügt. Deine vorhandenen Werte bleiben erhalten.',
   'show_sudo_warning': 'Unter Linux kann das Ausführen ohne sudo Update- und Berechtigungsprobleme verursachen. Setze dies nur auf false, wenn dein System die Berechtigungen auch ohne sudo korrekt handhabt.',
-  'server_host': 'Steuert, an welchen Netzwerkschnittstellen die Server lauschen. „127.0.0.1" bedeutet nur lokaler Zugriff (Standard, sicher). „0.0.0.0" erlaubt Zugriff von anderen Geräten in deinem Netzwerk. Der zentrale API-Server läuft immer auf Port 29185.',
+  'analytics.enabled': 'Hauptschalter für die lokale Analytics-Speicherung. Wenn deaktiviert, werden keine Analytics-Daten in SQLite geschrieben.',
+  'analytics.store.viewer_details': 'Speichert pro Viewer und Session Details (Geschenke, Likes, Kommentare, Follows, Shares, Joins).',
+  'analytics.store.gift_details': 'Speichert pro Geschenk und Session Details (Events, Einheiten, Diamanten, Wert, eindeutige Gifter).',
+  'analytics.store.top_lists': 'Speichert Top-Listen wie Top-Gifter, Top-Liker, Top-Kommentierer und Top-Geschenke.',
+  'analytics.store.lifetime_aggregates': 'Speichert Allzeit-Viewer-/Geschenk-Summen und tägliche Rollups.',
+  'analytics.store.comment_text': 'Speichert Kommentartext in Analytics. Standardmäßig aus Datenschutzgründen deaktiviert.',
+  'analytics.store.raw_events': 'Speichert ein Roh-Event-Log. Standardmäßig deaktiviert; kann bei aktiven Streams schnell wachsen.',
+  'analytics.top_n': 'Anzahl der Einträge pro Top-Liste.',
+  'analytics.max_tracked_viewers': 'Maximale Anzahl unterschiedlicher Viewer pro Session, bevor weitere in "__other__" zusammengefasst werden.',
+  'analytics.flush_interval_seconds': 'Sekunden zwischen Hintergrund-Flushes nach SQLite (15-60 ist ein guter Bereich).',
+  'analytics.retention.details_days': 'Tage, wie lange Viewer-/Geschenk-Details und Top-Listen behalten werden. 0 = unbegrenzt.',
+  'analytics.retention.summaries_days': 'Tage, wie lange Session-Zusammenfassungen behalten werden. 0 = unbegrenzt.',
+  'analytics.retention.raw_events_days': 'Tage, wie lange das optionale Roh-Event-Log behalten wird. 0 = unbegrenzt.',
+  'analytics.retention.aggregates_days': 'Tage, wie lange Lifetime-Aggregate und Tages-Rollups behalten werden. 0 = unbegrenzt.',
+  'server_host': 'Steuert, an welchen Netzwerkschnittstellen die Server lauschen. "127.0.0.1" bedeutet nur lokaler Zugriff (Standard, sicher). "0.0.0.0" erlaubt Zugriff von anderen Geräten in deinem Netzwerk. Der zentrale API-Server läuft immer auf Port 29185.',
   'control_method': 'Wie das Tool mit deiner Streaming-Software kommuniziert. DCS (Direct Control System) wird für OBS Studio, vMix und Streamlabs Desktop empfohlen. ICS (Interface Control System) ist für TikTok Live Studio und Twitch Studio erforderlich.',
   'shutdown.enabled': 'Wenn aktiviert, fährt sich das Tool automatisch herunter, nachdem dein Live-Stream endet.',
   'shutdown.delay_seconds': 'Sekunden bis zum Herunterfahren. Ein Countdown gibt dir Zeit zum Abbrechen, indem du „stop" in die Konsole tippst.',

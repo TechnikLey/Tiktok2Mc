@@ -783,6 +783,9 @@ class RevenueEntry(BaseModel):
 
     date: str
     estimated_revenue_usd: float
+    gift_count: int = 0
+    diamonds: int = 0
+    unique_gifters: int = 0
 
 
 class RevenueSummary(BaseModel):
@@ -801,6 +804,11 @@ class RevenueSummary(BaseModel):
     last7_usd: float
     prev7_usd: float
     last7_delta_usd: float
+    total_gifts: int = 0
+    total_diamonds: int = 0
+    unique_gifters_total: int = 0
+    average_gifts: float = 0.0
+    average_diamonds: float = 0.0
 
 
 class RevenueFileInfo(BaseModel):

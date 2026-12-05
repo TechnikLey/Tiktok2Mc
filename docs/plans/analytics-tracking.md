@@ -1,6 +1,6 @@
-# Analytics-Tracking — Planung
+# Analytics-Tracking
 
-> **Status:** Planung, festgehalten am 2026-11-12.
+> **Status:** Implementiert (Kern umgesetzt am 2026-12-05; Burst-Test/GUI-Erweiterungen nachgezogen). Ursprüngliche Planung festgehalten am 2026-11-12.
 >
 > **Entscheidung:** Kein Minuten-Zeitverlauf und keine abgeleiteten Kennzahlen
 > (Durchschnittswerte, Quoten, Umsatz pro Zuschauer usw.).

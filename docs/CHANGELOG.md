@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Built-ins tab** - Add a new Built-ins tab in the GUI to manage functions that are built into the tool (e.g. Random hook)
+- **Stream analytics (SQLite)** - live stream sessions are tracked in a local SQLite store (`data/analytics.sqlite3`) with session summaries, per-viewer/per-gift details, top lists, lifetime aggregates and retention. The dashboard includes Sessions/leaderboards, the Revenue view shows gifts/diamonds/unique gifters, and analytics storage/retention can be configured in Settings.
 - **Automatic gift catalog sync** - the gift database behind the Actions editor now refreshes itself at every app start from TikTok's official gift endpoint, with the [tiktok-trending-data](https://github.com/antiops/tiktok-trending-data) mirror from [antiops](https://github.com/antiops) as a fallback. A new **Sync gifts** button in the Actions editor refreshes it on demand, and a **Gifts** section in the settings editor controls auto-sync and the source.
 - **Update-ready banner** - after an update has been installed, the launcher shows "Update X is ready — active after the next restart", so you know a restart is needed before the new version is live.
 - **Configurable diamond payout rate** - the Revenue view now reads the payout per diamond from the new `tiktok.diamond_value_usd` setting (default `0.004`) and converts USD→EUR with the current exchange rate instead of a fixed value.
