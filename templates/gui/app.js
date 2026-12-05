@@ -8,6 +8,7 @@
 /** Initialize the dashboard: theme, language, navigation, data loaders, SSE, updates and the first-run wizard. */
 async function init() {
   _initTheme();
+  _initSidebarMode();
   _syncLangButtons();
   _initEditorVisibilityObserver();
   _initSidebarReveal();

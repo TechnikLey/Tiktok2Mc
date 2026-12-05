@@ -4809,4 +4809,27 @@ textarea:focus-visible,
   white-space: nowrap;
   user-select: none;
 }
-.form-group--last { margin-bottom: 0; }
+.form-group--last { margin-bottom: 0; 
+/* === GUI Preferences (theme/scale/density) === */
+:root {
+  --gui-scale: 1;
+  --density-pad-y: 10px;
+  --density-pad-x: 14px;
+  --density-gap: 12px;
+}
+html[data-density="compact"] {
+  --density-pad-y: 6px;
+  --density-pad-x: 10px;
+  --density-gap: 8px;
+}
+body {
+  zoom: var(--gui-scale);
+}
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+}

@@ -7,13 +7,19 @@
 /* ─── Sidebar ─── */
 let _sidebarMode = 0;
 const SIDEBAR_MODES = ['full', 'icons', 'hide'];
+const SIDEBAR_MODE_NAMES = { full: 0, icons: 1, hidden: 2, hide: 2 };
 /** Apply a sidebar display mode and persist it. */
-function _setSidebarMode(mode) {
+function _setSidebarMode(mode, persist = true) {
   _sidebarMode = mode;
   const sidebar = document.querySelector('.sidebar');
+  if (!sidebar) return;
   sidebar.classList.remove('full', 'icons', 'hide');
   sidebar.classList.add(SIDEBAR_MODES[_sidebarMode]);
-  document.querySelector('.app-layout').classList.toggle('sidebar-hidden', _sidebarMode === 2);
+  document.querySelector('.app-layout')?.classList.toggle('sidebar-hidden', _sidebarMode === 2);
+  if (persist && typeof saveGuiPrefs === 'function' && typeof guiPrefs !== 'undefined') {
+    guiPrefs.sidebarDefaultMode = SIDEBAR_MODES[_sidebarMode] === 'hide' ? 'hidden' : SIDEBAR_MODES[_sidebarMode];
+    saveGuiPrefs(guiPrefs);
+  }
 }
 /** Cycle through the sidebar display modes. */
 function cycleSidebar() {
@@ -23,6 +29,12 @@ function cycleSidebar() {
 /** Hide the sidebar completely. */
 function hideSidebar() {
   _setSidebarMode(2);
+}
+/** Apply the persisted/default sidebar mode from GUI prefs. */
+function _initSidebarMode() {
+  const modeName = (typeof guiPrefs !== 'undefined' && guiPrefs.sidebarDefaultMode) || 'full';
+  const mode = SIDEBAR_MODE_NAMES[modeName] ?? 0;
+  _setSidebarMode(mode, false);
 }
 /** Install the edge-reveal behaviour for a hidden sidebar. */
 function _initSidebarReveal() {
@@ -209,30 +221,38 @@ function switchToEditorNow(viewId, openFn) {
 }
 
 /* ─── Theme Toggle ─── */
-/** Apply the persisted theme, defaulting to dark. */
+/** Apply the persisted theme, defaulting to GUI prefs (system/dark/light). */
 function _initTheme() {
-  const saved = localStorage.getItem('theme');
-  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const theme = saved || (prefersDark ? 'dark' : 'dark'); // default to dark for this app
-  document.documentElement.setAttribute('data-theme', theme);
-  _updateThemeLabel(theme);
+  const effective = (typeof applyGuiPrefs === 'function') ? applyGuiPrefs(guiPrefs) : (document.documentElement.getAttribute('data-theme') || 'dark');
+  if (typeof _initGuiPrefsSystemThemeListener === 'function') _initGuiPrefsSystemThemeListener();
+  _updateThemeLabel(effective);
 }
 
-/** Toggle between the dark and light themes. */
+/** Toggle between dark and light themes (explicit preference). */
 function toggleTheme() {
-  const current = document.documentElement.getAttribute('data-theme') || 'dark';
+  const current = (typeof resolveGuiTheme === 'function') ? resolveGuiTheme(guiPrefs) : (document.documentElement.getAttribute('data-theme') || 'dark');
   const next = current === 'dark' ? 'light' : 'dark';
-  document.documentElement.setAttribute('data-theme', next);
-  localStorage.setItem('theme', next);
-  _updateThemeLabel(next);
-  _retargetPluginFrames(next);
+  if (typeof guiPrefs !== 'undefined') {
+    guiPrefs.theme = next;
+    if (typeof saveGuiPrefs === 'function') saveGuiPrefs(guiPrefs);
+  }
+  const effective = (typeof applyGuiTheme === 'function') ? applyGuiTheme(guiPrefs) : next;
+  _updateThemeLabel(effective);
+  if (typeof _retargetPluginFrames === 'function') _retargetPluginFrames(effective);
 }
 
-/** Update the theme toggle label for the active theme. */
+/** Update the theme toggle label for the active/effective theme. */
 function _updateThemeLabel(theme) {
   const label = document.getElementById('theme-label');
   if (!label) return;
-  label.textContent = I18N.t(theme === 'dark' ? 'nav.themeLight' : 'nav.themeDark');
+  const effective = theme || ((typeof resolveGuiTheme === 'function') ? resolveGuiTheme(guiPrefs) : 'dark');
+  const mode = (typeof guiPrefs !== 'undefined' && guiPrefs.theme) ? guiPrefs.theme : effective;
+  // Label indicates action: show target mode name when explicit, otherwise show effective toggle.
+  if (mode === 'system') {
+    label.textContent = I18N.t(effective === 'dark' ? 'nav.themeLight' : 'nav.themeDark');
+  } else {
+    label.textContent = I18N.t(effective === 'dark' ? 'nav.themeLight' : 'nav.themeDark');
+  }
 }
 
 /* ─── Language Switcher ─── */
