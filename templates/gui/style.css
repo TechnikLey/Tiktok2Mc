@@ -4939,7 +4939,9 @@ html.reduce-motion *::after {
 .gui-tab-order-item.dragging { opacity: 0.5; }
 .gui-tab-order-item.drag-over { border-color: var(--color-accent); }
 .gui-tab-drag-handle { cursor: grab; color: var(--color-text-muted); user-select: none; font-size: 18px; }
-.gui-tab-order-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text); }
+.gui-tab-order-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text); display:flex; align-items:center; gap:8px; }
+.gui-tab-icon { display:inline-flex; width:20px; height:20px; flex:0 0 20px; }
+.gui-tab-icon .nav-icon { width:20px; height:20px; opacity: 1; }
 .gui-tab-hide-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9em; white-space: nowrap; color: var(--color-text-muted); }
 .gui-settings-footer {
   display: flex;

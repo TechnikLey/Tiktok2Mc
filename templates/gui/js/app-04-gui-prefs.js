@@ -196,26 +196,48 @@ function _initGuiPrefsSystemThemeListener() {
 
 /* ---------- GUI Settings modal / UI ---------- */
 
+const GUI_TAB_ICON_SVGS = {
+  status: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" fill="currentColor"/></svg>',
+  revenue: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z" fill="currentColor"/></svg>',
+  sessions: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z" fill="currentColor"/></svg>',
+  log: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zM6 20V4h7v5h5v11H6z" fill="currentColor"/></svg>',
+  settings: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M19.43 12.98c.04-.32.07-.64.07-.98s-.03-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46c-.12-.22-.39-.3-.61-.22l-2.49 1c-.52-.4-1.08-.73-1.69-.98l-.38-2.65A.488.488 0 0014 2h-4c-.25 0-.46.18-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1c-.23-.09-.49 0-.61.22l-2 3.46c-.13.22-.07.49.12.64l2.11 1.65c-.04.32-.07.65-.07.98s.03.66.07.98l-2.11 1.65c-.19.15-.24.42-.12.64l2 3.46c.12.22.39.3.61.22l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.23.09.49 0 .61-.22l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.65zM12 15.6A3.6 3.6 0 1115.6 12 3.611 3.611 0 0112 15.6z" fill="currentColor"/></svg>',
+  servers: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M20 13H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 1-1v-6c0-.55-.45-1-1-1zM7 19H5v-2h2v2zM20 3H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 1-1V4c0-.55-.45-1-1-1zM7 9H5V7h2v2z" fill="currentColor"/></svg>',
+  console: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM4 18V6h16v12H4zm7.5-5.18l-1.41 1.41L12 15.59l3.5-3.5-1.41-1.41L12 12.82l-2.09-2.09-1.41 1.41L11.5 12.82zM7.5 14h4v1.5h-4V14z" fill="currentColor"/></svg>',
+  triggers: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" fill="currentColor"/></svg>',
+  actions: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M14.06 9.02l.92.92L5.92 19H5v-.92l9.06-9.06M17.66 3c-.25 0-.51.1-.7.29l-1.83 1.83 3.75 3.75 1.83-1.83a.996.996 0 000-1.41l-2.34-2.34c-.2-.2-.45-.29-.71-.29zm-3.6 3.19L3 17.25V21h3.75L17.81 9.94l-3.75-3.75z" fill="currentColor"/></svg>',
+  reactions: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z" fill="currentColor"/></svg>',
+  commands: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z" fill="currentColor"/></svg>',
+  chatbot: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M12 2a2 2 0 0 1 2 2c0 .36-.1.7-.27 1H18a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4.27A2 2 0 0 1 10 4a2 2 0 0 1 2-2zM8.5 10a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM8 15h8v1.5H8V15z" fill="currentColor"/></svg>',
+  plugins: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.488.488 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.61-.25 1.17-.59 1.69-.98l2.49 1c.23.09.49 0 .61-.22l2-3.46c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1115.6 12 3.611 3.611 0 0112 15.6z" fill="currentColor"/></svg>',
+  hooks: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M17 1H7c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-2-2-2zm0 17H7V6h10v12zM9 8h6v2H9V8zm0 4h6v2H9v-2z" fill="currentColor"/></svg>',
+  builtins: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z" fill="currentColor"/></svg>',
+  overlays: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM12 6c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm0 10c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4z" fill="currentColor"/></svg>',
+  backups: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z" fill="currentColor"/></svg>',
+  updates: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" fill="currentColor"/></svg>',
+  diagnostics: '<svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20"><path d="M3 12h4l2-6 4 12 2-6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+
 const GUI_TAB_DEFS = [
-  { id: 'status',      icon: '📊', labelKey: 'nav.status' },
-  { id: 'revenue',     icon: '💰', labelKey: 'nav.revenue' },
-  { id: 'sessions',    icon: '📈', labelKey: 'nav.sessions' },
-  { id: 'log',         icon: '📋', labelKey: 'nav.log' },
-  { id: 'settings',    icon: '⚙️', labelKey: 'nav.settings' },
-  { id: 'servers',     icon: '🖥️', labelKey: 'nav.servers' },
-  { id: 'console',     icon: '💻', labelKey: 'nav.console' },
-  { id: 'triggers',    icon: '⚡', labelKey: 'nav.triggers' },
-  { id: 'actions',     icon: '📝', labelKey: 'nav.actions' },
-  { id: 'reactions',   icon: '⚡', labelKey: 'nav.reactions' },
-  { id: 'commands',    icon: '💬', labelKey: 'nav.commands' },
-  { id: 'chatbot',     icon: '🤖', labelKey: 'nav.chatbot' },
-  { id: 'plugins',     icon: '🔌', labelKey: 'nav.plugins' },
-  { id: 'hooks',       icon: '🪝', labelKey: 'nav.hooks' },
-  { id: 'builtins',    icon: '🧩', labelKey: 'nav.builtins' },
-  { id: 'overlays',    icon: '📺', labelKey: 'nav.overlays' },
-  { id: 'backups',     icon: '💾', labelKey: 'nav.backups' },
-  { id: 'updates',     icon: '🔄', labelKey: 'nav.updates' },
-  { id: 'diagnostics', icon: '🔍', labelKey: 'nav.diagnostics' },
+  { id: 'status',      labelKey: 'nav.status' },
+  { id: 'revenue',     labelKey: 'nav.revenue' },
+  { id: 'sessions',    labelKey: 'nav.sessions' },
+  { id: 'log',         labelKey: 'nav.log' },
+  { id: 'settings',    labelKey: 'nav.settings' },
+  { id: 'servers',     labelKey: 'nav.servers' },
+  { id: 'console',     labelKey: 'nav.console' },
+  { id: 'triggers',    labelKey: 'nav.triggers' },
+  { id: 'actions',     labelKey: 'nav.actions' },
+  { id: 'reactions',   labelKey: 'nav.reactions' },
+  { id: 'commands',    labelKey: 'nav.commands' },
+  { id: 'chatbot',     labelKey: 'nav.chatbot' },
+  { id: 'plugins',     labelKey: 'nav.plugins' },
+  { id: 'hooks',       labelKey: 'nav.hooks' },
+  { id: 'builtins',    labelKey: 'nav.builtins' },
+  { id: 'overlays',    labelKey: 'nav.overlays' },
+  { id: 'backups',     labelKey: 'nav.backups' },
+  { id: 'updates',     labelKey: 'nav.updates' },
+  { id: 'diagnostics', labelKey: 'nav.diagnostics' },
 ];
 
 function _guiTabLabel(def) {
@@ -299,7 +321,7 @@ function _renderGuiStartViewSelect() {
     if (guiPrefs.hiddenTabs.includes(def.id)) continue;
     const opt = document.createElement('option');
     opt.value = def.id;
-    opt.textContent = `${def.icon} ${_guiTabLabel(def)}`;
+    opt.textContent = _guiTabLabel(def);
     if (def.id === current) opt.selected = true;
     sel.appendChild(opt);
   }
@@ -327,7 +349,12 @@ function _renderGuiTabOrderList() {
 
     const label = document.createElement('span');
     label.className = 'gui-tab-order-label';
-    label.textContent = `${def.icon} ${_guiTabLabel(def)}`;
+    const icon = document.createElement('span');
+    icon.className = 'gui-tab-icon';
+    icon.innerHTML = GUI_TAB_ICON_SVGS[def.id] || '';
+    const text = document.createElement('span');
+    text.textContent = _guiTabLabel(def);
+    label.append(icon, text);
 
     const hiddenWrap = document.createElement('label');
     hiddenWrap.className = 'gui-tab-hide-toggle';
