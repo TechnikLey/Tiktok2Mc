@@ -116,6 +116,7 @@ function applyGuiTheme(prefs) {
   const effective = resolveGuiTheme(p);
   document.documentElement.setAttribute('data-theme', effective);
   document.documentElement.setAttribute('data-theme-pref', p.theme);
+  document.documentElement.style.colorScheme = effective === 'light' ? 'light' : 'dark';
   return effective;
 }
 

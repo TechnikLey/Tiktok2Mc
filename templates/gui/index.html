@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TikTok2Mc Dashboard</title>
     <link rel="stylesheet" href="./design-system.css?v=3">
-    <link rel="stylesheet" href="./style.css?v=8">
+    <link rel="stylesheet" href="./style.css?v=9">
 </head>
 <body>
     <div class="app-layout">
@@ -1444,8 +1444,8 @@
     <script src="./vendor/marked.min.js?v=1"></script>
 
     <!-- GUI Settings Modal -->
-    <div id="gui-settings-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="gui-settings-title">
-      <div class="modal-content gui-settings-modal">
+    <div id="gui-settings-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gui-settings-title" onclick="if(event.target===this)closeGuiSettings()">
+      <div class="modal-card gui-settings-modal">
         <div class="gui-settings-header">
           <div>
             <h2 id="gui-settings-title" data-i18n="guiSettings.title">GUI settings</h2>
@@ -1459,7 +1459,7 @@
             <h3 data-i18n="guiSettings.appearance">Appearance</h3>
             <label class="gui-settings-field">
               <span data-i18n="guiSettings.theme">Theme</span>
-              <select id="gui-pref-theme" onchange="setGuiPref('theme', this.value)">
+              <select id="gui-pref-theme" class="form-select" onchange="setGuiPref('theme', this.value)">
                 <option value="system" data-i18n="guiSettings.themeSystem">System</option>
                 <option value="dark" data-i18n="guiSettings.themeDark">Dark</option>
                 <option value="light" data-i18n="guiSettings.themeLight">Light</option>
@@ -1477,7 +1477,7 @@
             </label>
             <label class="gui-settings-field">
               <span data-i18n="guiSettings.uiScale">UI size</span>
-              <select id="gui-pref-scale" onchange="setGuiPref('uiScale', Number(this.value))">
+              <select id="gui-pref-scale" class="form-select" onchange="setGuiPref('uiScale', Number(this.value))">
                 <option value="90">90%</option>
                 <option value="100">100%</option>
                 <option value="110">110%</option>
@@ -1486,7 +1486,7 @@
             </label>
             <label class="gui-settings-field">
               <span data-i18n="guiSettings.density">Density</span>
-              <select id="gui-pref-density" onchange="setGuiPref('density', this.value)">
+              <select id="gui-pref-density" class="form-select" onchange="setGuiPref('density', this.value)">
                 <option value="comfortable" data-i18n="guiSettings.densityComfortable">Comfortable</option>
                 <option value="compact" data-i18n="guiSettings.densityCompact">Compact</option>
               </select>
@@ -1501,7 +1501,7 @@
             <h3 data-i18n="guiSettings.navigation">Navigation</h3>
             <label class="gui-settings-field">
               <span data-i18n="guiSettings.sidebarDefault">Default sidebar mode</span>
-              <select id="gui-pref-sidebar-mode" onchange="setGuiPref('sidebarDefaultMode', this.value)">
+              <select id="gui-pref-sidebar-mode" class="form-select" onchange="setGuiPref('sidebarDefaultMode', this.value)">
                 <option value="full" data-i18n="guiSettings.sidebarFull">Full</option>
                 <option value="icons" data-i18n="guiSettings.sidebarIcons">Icons only</option>
                 <option value="hidden" data-i18n="guiSettings.sidebarHidden">Hidden</option>
@@ -1509,7 +1509,7 @@
             </label>
             <label class="gui-settings-field">
               <span data-i18n="guiSettings.startView">Start page</span>
-              <select id="gui-pref-start-view" onchange="setGuiPref('startView', this.value)"></select>
+              <select id="gui-pref-start-view" class="form-select" onchange="setGuiPref('startView', this.value)"></select>
             </label>
             <label class="gui-settings-toggle">
               <input type="checkbox" id="gui-pref-remember-last-view" onchange="setGuiPref('rememberLastView', this.checked)">
