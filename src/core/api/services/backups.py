@@ -239,9 +239,9 @@ class BackupService:
         if category == "actions":
             return _actions_path()
         if category == "event_commands":
-            return core.paths.get_root_dir() / "data" / "event_commands.yaml"
+            return core.paths.get_event_commands_file()
         if category == "comment_commands":
-            return core.paths.get_root_dir() / "data" / "comment_commands.yaml"
+            return core.paths.get_comment_commands_file()
         if category.startswith("plugins/"):
             name = category[len("plugins/") :]
             if not name or not name.isidentifier():

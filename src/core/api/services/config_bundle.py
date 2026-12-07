@@ -128,11 +128,11 @@ class ConfigBundleService:
         if actions_path.exists():
             files["data/actions.mca"] = actions_path
 
-        event_commands = core.paths.get_root_dir() / "data" / "event_commands.yaml"
+        event_commands = core.paths.get_event_commands_file()
         if event_commands.exists():
             files["data/event_commands.yaml"] = event_commands
 
-        comment_commands = core.paths.get_root_dir() / "data" / "comment_commands.yaml"
+        comment_commands = core.paths.get_comment_commands_file()
         if comment_commands.exists():
             files["data/comment_commands.yaml"] = comment_commands
 
@@ -190,6 +190,34 @@ class ConfigBundleService:
     # Import
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _validate_manifest(raw: bytes) -> None:
+        """Validate the ``bundle.json`` manifest format version.
+
+        Legacy bundles without a manifest, or without a ``format_version``,
+        are treated as format 1 so existing exports keep importing. Bundles
+        from a newer, unsupported format are rejected instead of being
+        applied partially.
+        """
+        try:
+            manifest = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Invalid {BUNDLE_MANIFEST}: {exc}") from exc
+        if not isinstance(manifest, dict):
+            # Malformed bundle content, not a caller type error: keep
+            # ValueError so the import route maps it to HTTP 422.
+            raise ValueError(  # noqa: TRY004
+                f"Invalid {BUNDLE_MANIFEST}: expected a JSON object"
+            )
+        version = manifest.get("format_version", 1)
+        if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+            raise ValueError(f"Invalid {BUNDLE_MANIFEST} format_version: {version!r}")
+        if version > BUNDLE_FORMAT_VERSION:
+            raise ValueError(
+                f"Bundle format {version} is newer than supported "
+                f"format {BUNDLE_FORMAT_VERSION}; update the tool first"
+            )
+
     def import_bundle(self, content: bytes) -> dict[str, Any]:
         """Validate *content* and apply it with safety backups.
 
@@ -208,6 +236,13 @@ class ConfigBundleService:
                     continue
                 name = info.filename
                 if name == BUNDLE_MANIFEST:
+                    try:
+                        raw_manifest = archive.read(name)
+                    except (zipfile.BadZipFile, OSError) as exc:
+                        raise ValueError(
+                            f"Cannot read {BUNDLE_MANIFEST}: {exc}"
+                        ) from exc
+                    self._validate_manifest(raw_manifest)
                     continue
                 if self._target_for(name) is None:
                     raise ValueError(f"Unsupported file in bundle: {name}")
@@ -257,9 +292,9 @@ class ConfigBundleService:
         if name == "data/actions.mca":
             return ActionsService().actions_path
         if name == "data/event_commands.yaml":
-            return core.paths.get_root_dir() / "data" / "event_commands.yaml"
+            return core.paths.get_event_commands_file()
         if name == "data/comment_commands.yaml":
-            return core.paths.get_root_dir() / "data" / "comment_commands.yaml"
+            return core.paths.get_comment_commands_file()
 
         m = _PLUGIN_RE.fullmatch(name)
         if m:

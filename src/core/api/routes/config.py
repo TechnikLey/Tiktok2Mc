@@ -55,7 +55,12 @@ async def update_config(body: ConfigUpdateRequest):
 
     svc = _get_service()
     try:
-        svc.write_config(body.config, backup=body.backup)
+        replace_keys = (
+            body.replace_keys
+            if body.replace_keys is not None
+            else list(body.config.keys())
+        )
+        svc.write_config(body.config, backup=body.backup, replace_keys=replace_keys)
     except Exception as e:  # any unexpected error becomes an HTTP 500
         log.exception("Failed to write config")
         raise HTTPException(status_code=500, detail=str(e))

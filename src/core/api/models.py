@@ -539,10 +539,17 @@ class ConfigResponse(BaseModel):
 class ConfigUpdateRequest(BaseModel):
     """Request body for replacing the main config.
 
-    ``backup`` controls whether a pre-write backup is created."""
+    ``backup`` controls whether a pre-write backup is created.
+
+    ``replace_keys`` names top-level sections that should replace the stored
+    section instead of being merged into it. When omitted, every top-level
+    section present in ``config`` is replaced, so keys deleted in the GUI are
+    actually removed from disk while YAML comments in untouched sections are
+    preserved."""
 
     config: dict[str, Any]
     backup: bool = True
+    replace_keys: list[str] | None = None
 
 
 class EventCommandsResponse(BaseModel):

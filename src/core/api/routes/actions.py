@@ -141,6 +141,8 @@ async def update_actions_raw(body: RawActionsUpdateRequest):
         _get_service().write_raw(body.content, backup=True)
         diagnostics = _get_service().validate(body.content)
         return RawActionsResponse(content=body.content, diagnostics=diagnostics)
+    except HTTPException:
+        raise
     except Exception as e:  # any unexpected error becomes an HTTP 500
         raise HTTPException(status_code=500, detail=str(e))
 

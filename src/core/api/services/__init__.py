@@ -186,11 +186,25 @@ class ApiService:
         Values equal to :data:`REDACTED_PLACEHOLDER` are removed before
         merging, so clients that echo back a redacted ``GET /config``
         response never overwrite the real secrets on disk.
+
+        In development the read fallback may point at
+        ``defaults/config.yaml``. Writing then targets the real user config
+        path instead, so the shipped template is never modified.
         """
         data = _strip_redacted(data)
         data["config_version"] = EXPECTED_CONFIG_VERSION
 
-        with config_transaction(self.config_path, backup=backup) as existing:
+        write_target = self.config_path
+        defaults_path = (
+            core.paths.get_root_dir() / "defaults" / "config.yaml"
+        ).resolve()
+        if write_target.resolve() == defaults_path:
+            # Reading falls back to the shipped template in dev mode; writing
+            # must create the user's own config rather than edit that template.
+            write_target = core.paths.get_config_file()
+            write_target.parent.mkdir(parents=True, exist_ok=True)
+
+        with config_transaction(write_target, backup=backup) as existing:
             # For keys marked as replace, remove nested keys in existing
             # that are not in data.
             if replace_keys:
@@ -202,13 +216,21 @@ class ApiService:
                             new_val, dict
                         ):
                             for old_nested_key in list(old_val.keys()):
-                                if old_nested_key not in new_val:
+                                if (
+                                    old_nested_key not in new_val
+                                    # Redacted GET responses strip secret leaves;
+                                    # deleting them here would erase the stored
+                                    # password/token instead of preserving it.
+                                    and not _is_secret_key(old_nested_key)
+                                ):
                                     del old_val[old_nested_key]
 
             deep_update_rt(existing, data)
             validate_config_schema(existing)
 
-        log.info("Config written: %s", self.config_path)
+        # Keep subsequent reads/writes on the path we actually wrote.
+        self.config_path = write_target
+        log.info("Config written: %s", write_target)
 
     def get_config_status(self) -> bool:
         """Return whether the resolved config file currently exists."""

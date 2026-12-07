@@ -61,6 +61,9 @@ class TestPlugin(BasePlugin):
 
         cfg = self.config
         self._milestone_step = max(1, int(cfg.get("milestone", 10)))
+        # _update_state() below reads the next milestone, so seed it before
+        # any state push; otherwise the first push raises AttributeError.
+        self._next_milestone = self._milestone_step
 
         # ---- runtime state -------------------------------------------------
         self._counter = 0

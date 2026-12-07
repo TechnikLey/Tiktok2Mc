@@ -245,6 +245,18 @@ class TestTriggerEngine:
         assert result.success is False
         assert result.status == ExecutionStatus.CONNECTION_ERROR
 
+    def test_execute_trigger_payload_includes_gift_name(self):
+        result = self.engine.execute_trigger(
+            "gift", user="Alice", gift_id="5655", gift_name="Rose"
+        )
+        # The bridge connection fails in this test, but the payload is built
+        # before dispatch and must keep the display name.
+        assert result.payload["gift_name"] == "Rose"
+
+    def test_execute_trigger_payload_omits_missing_gift_name(self):
+        result = self.engine.execute_trigger("gift", user="Alice", gift_id="5655")
+        assert "gift_name" not in result.payload
+
     def test_execute_trigger_with_invalid_gift_id(self):
         result = self.engine.execute_trigger("gift", user="TestUser", gift_id="abc")
         assert result.success is False

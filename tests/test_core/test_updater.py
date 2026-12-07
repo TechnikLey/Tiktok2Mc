@@ -395,6 +395,13 @@ class TestInstallUpdateIntegrity:
 
         return PluginUpdateChecker()
 
+    def test_non_string_update_url_is_rejected(self, tmp_path: Path):
+        checker = self._make_checker()
+        assert (
+            checker.install_update({"name": "demo", "update_url": 123}, tmp_path)
+            is False
+        )
+
     def test_aborts_when_no_checksum_available(self, tmp_path: Path, monkeypatch):
         from core.api import updater
 

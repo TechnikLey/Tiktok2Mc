@@ -168,6 +168,8 @@ def _patch_paths(project_dir):
     _orig = {
         "get_root_dir": core.paths.get_root_dir,
         "get_config_file": core.paths.get_config_file,
+        "get_event_commands_file": core.paths.get_event_commands_file,
+        "get_comment_commands_file": core.paths.get_comment_commands_file,
         "get_runtime_dir": core.paths.get_runtime_dir,
         "get_base_dir": core.paths.get_base_dir,
         "get_plugins_dir": core.paths.get_plugins_dir,
@@ -177,6 +179,12 @@ def _patch_paths(project_dir):
 
     core.paths.get_root_dir = lambda: project_dir
     core.paths.get_config_file = lambda: project_dir / "config.yaml"
+    core.paths.get_event_commands_file = lambda: (
+        project_dir / "data" / "event_commands.yaml"
+    )
+    core.paths.get_comment_commands_file = lambda: (
+        project_dir / "data" / "comment_commands.yaml"
+    )
     core.paths.get_runtime_dir = lambda: project_dir / "core" / "runtime"
     core.paths.get_base_dir = lambda: project_dir / "src"
     core.paths.get_plugins_dir = lambda: project_dir / "src" / "plugins"
@@ -192,6 +200,8 @@ def _patch_paths(project_dir):
         for n in (
             "get_root_dir",
             "get_config_file",
+            "get_event_commands_file",
+            "get_comment_commands_file",
             "get_runtime_dir",
             "get_base_dir",
             "get_plugins_dir",

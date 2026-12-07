@@ -38,6 +38,51 @@ class TestConfigEndpoints:
         )
         assert resp.status_code == 500
 
+    def test_update_config_removes_deleted_nested_keys(self, client):
+        cfg = client.get("/api/v1/config").json()["config"]
+        cfg.setdefault("tiktok", {})["_delete_me"] = "temporary"
+        resp = client.put("/api/v1/config", json={"config": cfg, "backup": False})
+        assert resp.status_code == 200
+        assert (
+            client.get("/api/v1/config").json()["config"]["tiktok"]["_delete_me"]
+            == "temporary"
+        )
+
+        # Sending the full config without the key must remove it on disk.
+        cfg["tiktok"].pop("_delete_me")
+        resp = client.put("/api/v1/config", json={"config": cfg, "backup": False})
+        assert resp.status_code == 200
+        assert (
+            "_delete_me" not in client.get("/api/v1/config").json()["config"]["tiktok"]
+        )
+
+    def test_write_config_creates_user_config_in_dev_fallback(
+        self, tmp_path, monkeypatch
+    ):
+        import core.paths
+        from core.api.services import ApiService
+
+        user_cfg = tmp_path / "config.yaml"
+        defaults_cfg = tmp_path / "defaults" / "config.yaml"
+        defaults_cfg.parent.mkdir(parents=True)
+        defaults_cfg.write_text('config_version: "1.0"\n', encoding="utf-8")
+
+        monkeypatch.setattr(core.paths, "get_root_dir", lambda: tmp_path)
+        monkeypatch.setattr(core.paths, "get_config_file", lambda: user_cfg)
+
+        svc = ApiService()
+        assert svc.config_path == defaults_cfg
+
+        svc.write_config(
+            {"config_version": "1.0", "server_host": "127.0.0.1"}, backup=False
+        )
+
+        assert svc.config_path == user_cfg
+        assert user_cfg.is_file()
+        assert "server_host" in user_cfg.read_text(encoding="utf-8")
+        # The shipped template must never be modified by the write fallback.
+        assert "server_host" not in defaults_cfg.read_text(encoding="utf-8")
+
     def test_update_config_upgrades_version_on_write(self, client):
         current = client.get("/api/v1/config").json()
         cfg = current["config"].copy()

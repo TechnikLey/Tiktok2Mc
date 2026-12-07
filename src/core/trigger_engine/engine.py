@@ -165,10 +165,14 @@ class TriggerEngine:
             return TriggerResult.validation_failure(
                 trigger_name=trigger_name,
                 errors=errors,
-                payload=self._build_payload(trigger_name, user=user, gift_id=gift_id),
+                payload=self._build_payload(
+                    trigger_name, user=user, gift_id=gift_id, gift_name=gift_name
+                ),
             )
 
-        payload = self._build_payload(trigger_name, user=user, gift_id=gift_id)
+        payload = self._build_payload(
+            trigger_name, user=user, gift_id=gift_id, gift_name=gift_name
+        )
         start = time.time()
 
         log.info(
@@ -297,9 +301,15 @@ class TriggerEngine:
         *,
         user: str = "System",
         gift_id: str | None = None,
+        gift_name: str | None = None,
     ) -> dict[str, Any]:
         trigger_value = gift_id if gift_id is not None else trigger_name
-        return {"trigger": trigger_value, "user": user}
+        payload: dict[str, Any] = {"trigger": trigger_value, "user": user}
+        # Gift-name triggers need the display name downstream; only include
+        # the key when a name is known so non-gift payloads stay unchanged.
+        if gift_name is not None:
+            payload["gift_name"] = gift_name
+        return payload
 
     @staticmethod
     def _build_comment_payload(

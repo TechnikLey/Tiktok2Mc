@@ -204,7 +204,7 @@ class BasePlugin:
 
     @property
     def state(self) -> dict[str, Any]:
-        """Thread-safe access to plugin state (used by ``_push_state``)."""
+        """Thread-safe access to plugin state (used by ``push_state``)."""
         with self._lock:
             return dict(self._state)
 
@@ -530,10 +530,32 @@ class BasePlugin:
             return None
         return self._request_json(path, payload=payload, method=method, timeout=timeout)
 
+    def get_state(self) -> dict[str, Any]:
+        """Return the state pushed to the API/overlay.
+
+        Subclasses may override this to expose state that is derived from
+        another object (for example a counter manager) instead of keeping a
+        duplicate copy in ``self.state``. The returned value must be a dict.
+        """
+        return self.state
+
     def push_state(self) -> None:
-        """Push current ``self.state`` to the API state endpoint."""
+        """Push the current state to the API state endpoint.
+
+        Uses :meth:`get_state` so subclasses can supply a derived state. A
+        non-dict result is rejected with a warning and the stored ``state`` is
+        pushed instead, keeping the API contract intact.
+        """
+        state = self.get_state()
+        if not isinstance(state, dict):
+            log.warning(
+                "[%s] get_state() returned %s, expected dict — falling back to self.state",
+                self.PLUGIN_NAME,
+                type(state).__name__,
+            )
+            state = self.state
         self._api_request(
-            "POST", f"/plugins/{self.PLUGIN_NAME}/state", {"state": self.state}
+            "POST", f"/plugins/{self.PLUGIN_NAME}/state", {"state": state}
         )
 
     def publish_event(

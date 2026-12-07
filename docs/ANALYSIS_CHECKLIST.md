@@ -42,61 +42,61 @@ Block ausgeführt.
 
 ## Block 1 — Korrektheit
 
-- [ ] **P0-03 — Test-Plugin: `_next_milestone` initialisieren**
+- [x] **P0-03 — Test-Plugin: `_next_milestone` initialisieren**
   - Bereich: `src/plugins/test/main.py` (`__init__`, `_update_state`, `_next_milestone`)
   - Maßnahme: Initialwert im Konstruktor setzen; Smoke-Test „Plugin startet“.
   - Abnahme: Plugin startet ohne `AttributeError`.
   - Prio: Hoch · Aufwand: S
 
-- [ ] **P0-04 — `push_state()`-Vertrag vereinheitlichen**
+- [x] **P0-04 — `push_state()`-Vertrag vereinheitlichen**
   - Bereich: `src/core/base_plugin.py:533–538`; `src/plugins/wincounter/main.py:134,142,220`; `src/plugins/spotify/main.py:710,730`
   - Maßnahme: `push_state()` nutzt `get_state()` (Fallback `self.state`) oder Plugins setzen `self.state`; Vertrag dokumentieren.
   - Abnahme: Wincounter-/Spotify-Overlays erhalten nicht-leeren State; Test deckt Vertrag ab.
   - Prio: Hoch · Aufwand: S
 
-- [ ] **P0-05 — `PUT /actions/raw`: 422 statt 500**
+- [x] **P0-05 — `PUT /actions/raw`: 422 statt 500**
   - Bereich: `src/core/api/routes/actions.py:128–145`
   - Maßnahme: `except HTTPException: raise` vor generischem Handler.
   - Abnahme: API-Test erwartet 422 bei Validierungsfehler.
   - Prio: Mittel · Aufwand: S
 
-- [ ] **P0-06 — `PUT /config`: verschachtelte Keys löschbar**
+- [x] **P0-06 — `PUT /config`: verschachtelte Keys löschbar**
   - Bereich: `src/core/api/routes/config.py:58`; `src/core/api/services/__init__.py` (`deep_update_rt`, `replace_keys`)
   - Maßnahme: `replace_keys` im Request akzeptieren/durchreichen.
   - Abnahme: Entfernen eines Channels bleibt nach Reload entfernt.
   - Prio: Mittel · Aufwand: S
 
-- [ ] **P0-07 — Dev-Fallback darf nicht `defaults/config.yaml` beschreiben**
+- [x] **P0-07 — Dev-Fallback darf nicht `defaults/config.yaml` beschreiben**
   - Bereich: `src/core/api/services/__init__.py:85–89,193`
   - Maßnahme: Beim Schreiben auf `get_config_file()` wechseln und Verzeichnis anlegen.
   - Abnahme: Test bestätigt Schreiben in `config/config.yaml`, nicht in `defaults/`.
   - Prio: Mittel · Aufwand: S
 
-- [ ] **P0-08 — `gift_name` im Trigger-Payload erhalten**
+- [x] **P0-08 — `gift_name` im Trigger-Payload erhalten**
   - Bereich: `src/core/trigger_engine/engine.py:162–171,295–303`
   - Maßnahme: `gift_name` in `_build_payload` aufnehmen.
   - Abnahme: Engine-Test prüft Payload-Inhalt.
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **P0-09 — Docstring `_as_hook_context` korrigieren**
+- [x] **P0-09 — Docstring `_as_hook_context` korrigieren**
   - Bereich: `src/python/main.py` (ca. 557–565)
   - Maßnahme: Parameter `value` → `context`.
   - Abnahme: Docstring stimmt mit Signatur überein.
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **P0-10 — Config-Bundle: data-home-aware Ziele + Formatversion prüfen**
+- [x] **P0-10 — Config-Bundle: data-home-aware Ziele + Formatversion prüfen**
   - Bereich: `src/core/api/services/config_bundle.py` (`_target_for`, Import)
   - Maßnahme: Pfade über bestehende Helper; `bundle.json`-Version validieren.
   - Abnahme: Test mit alternativem Datenhome; unbekannte Version wird abgelehnt.
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **P0-11 — Updater: `update_url` validieren, Variablen initialisieren**
+- [x] **P0-11 — Updater: `update_url` validieren, Variablen initialisieren**
   - Bereich: `src/core/api/updater.py:314,370`
   - Maßnahme: `update_url` auf `str` prüfen; `assets`/`target_asset` vor dem Zweig initialisieren.
   - Abnahme: Kein `TypeError` bei fehlender URL; Test.
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **P0-12 — Stille `except`-Fänge bereinigen**
+- [x] **P0-12 — Stille `except`-Fänge bereinigen**
   - Bereich: `src/core/api/routes/updater.py:94` u. ä. (`get_auto_install`)
   - Maßnahme: Gezielt fangen und loggen bzw. Fehlerzustand zurückgeben.
   - Abnahme: Kein stilles Verschlucken mehr an den identifizierten Stellen.
@@ -384,7 +384,7 @@ Block ausgeführt.
 | Block | Inhalt | Status |
 |---|---|---|
 | 0 | K-01…K-04 (F821, CI, Ruff-Pin, Regressionstest) | erledigt |
-| 1 | P0-03…P0-12 (Korrektheit) | offen |
+| 1 | P0-03…P0-12 (Korrektheit) | erledigt |
 | 2 | R-01…R-14, P1-01…P1-08 (Sicherheit/Robustheit) | offen |
 | 3 | P1-04…P1-06, PERF-01…PERF-05 | offen |
 | 4 | T-02…T-06, DEP-01 | offen |

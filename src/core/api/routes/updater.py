@@ -91,7 +91,11 @@ async def get_auto_install():
     try:
         svc = ApiService()
         cfg = svc.read_config()
-    except (FileNotFoundError, Exception):
+    except FileNotFoundError:
+        log.warning("Config file missing — auto-install defaults to enabled")
+        cfg = {}
+    except Exception:
+        log.exception("Failed to read config — auto-install defaults to enabled")
         cfg = {}
     return {"auto_install": cfg.get("update", {}).get("auto_install", True)}
 

@@ -558,7 +558,7 @@ def _unpack_trigger_item(item: tuple) -> tuple[str, str, int, HookContext]:
         """Normalise a trigger context to a ``HookContext``.
 
         Args:
-            value: A ``HookContext``, a mapping, or ``None``.
+            context: A ``HookContext``, a mapping, or ``None``.
 
         Returns:
             The existing context, a context built from the mapping, or an empty

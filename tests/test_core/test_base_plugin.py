@@ -329,6 +329,34 @@ class TestBasePluginAPIHelpers:
         p.push_state()
         assert posted["data"]["state"]["x"] == 1
 
+    def test_push_state_uses_get_state_override(self, tmp_path, monkeypatch):
+        p = self._make_plugin(tmp_path, monkeypatch)
+        p.state = {"stored": 1}
+        monkeypatch.setattr(p, "get_state", lambda: {"derived": 2})
+
+        posted = {}
+        monkeypatch.setattr(
+            p,
+            "_api_request",
+            lambda method, path, data: posted.update(path=path, data=data) or True,
+        )
+        p.push_state()
+        assert posted["data"]["state"] == {"derived": 2}
+
+    def test_push_state_falls_back_when_get_state_invalid(self, tmp_path, monkeypatch):
+        p = self._make_plugin(tmp_path, monkeypatch)
+        p.state = {"stored": 1}
+        monkeypatch.setattr(p, "get_state", lambda: None)
+
+        posted = {}
+        monkeypatch.setattr(
+            p,
+            "_api_request",
+            lambda method, path, data: posted.update(path=path, data=data) or True,
+        )
+        p.push_state()
+        assert posted["data"]["state"] == {"stored": 1}
+
 
 class TestBasePluginCommandPolling:
     """Command dispatch without actual HTTP calls."""

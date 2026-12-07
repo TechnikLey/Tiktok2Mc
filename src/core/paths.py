@@ -169,6 +169,18 @@ def get_chatbot_session_file() -> Path:
     return (root / "data" / "chatbot_session.json").resolve()
 
 
+def get_event_commands_file() -> Path:
+    """Return the event-command mapping (data/event_commands.yaml)."""
+    root = get_data_home_base()
+    return (root / "data" / "event_commands.yaml").resolve()
+
+
+def get_comment_commands_file() -> Path:
+    """Return the comment-command mapping (data/comment_commands.yaml)."""
+    root = get_data_home_base()
+    return (root / "data" / "comment_commands.yaml").resolve()
+
+
 def get_runtime_dir() -> Path:
     """Return the runtime IPC directory (core/runtime, data-home aware)."""
     root = get_data_home_base()

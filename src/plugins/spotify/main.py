@@ -707,6 +707,9 @@ class SpotifyControlPlugin(BasePlugin):
         if track_data is None:
             if self._last_track_id:
                 return
+            # Publish an explicit empty state so the overlay clears instead of
+            # keeping the previous track (push_state no longer guesses it).
+            self.state = {}
             self.push_state()
             return
         with self._last_track_lock:
@@ -727,6 +730,7 @@ class SpotifyControlPlugin(BasePlugin):
                 if pct < 90:
                     track_data["progress_ms"] = progress_ms
                     track_data["progress_sec"] = progress_ms // 1000
+        self.state = track_data
         self.push_state()
 
     def _get_current_track_data(self):

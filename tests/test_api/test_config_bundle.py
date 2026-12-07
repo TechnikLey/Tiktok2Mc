@@ -199,6 +199,38 @@ class TestImport:
         )
         assert resp.status_code == 422
 
+    def test_import_rejects_newer_bundle_format(self, client, project_dir):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as zf:
+            zf.writestr("bundle.json", json.dumps({"format_version": 999}))
+            zf.writestr("config/config.yaml", 'config_version: "1.0"\n')
+        resp = client.post(
+            "/api/v1/config-bundle/import",
+            files={"file": ("bundle.zip", buffer.getvalue(), "application/zip")},
+        )
+        assert resp.status_code == 422
+        assert "newer" in resp.json()["detail"]
+
+    def test_import_rejects_invalid_manifest_version(self, client, project_dir):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as zf:
+            zf.writestr("bundle.json", json.dumps({"format_version": "one"}))
+            zf.writestr("config/config.yaml", 'config_version: "1.0"\n')
+        resp = client.post(
+            "/api/v1/config-bundle/import",
+            files={"file": ("bundle.zip", buffer.getvalue(), "application/zip")},
+        )
+        assert resp.status_code == 422
+        assert "format_version" in resp.json()["detail"]
+
+    def test_target_for_event_commands_uses_paths_helper(self, monkeypatch, tmp_path):
+        import core.paths
+        from core.api.services.config_bundle import ConfigBundleService
+
+        target = tmp_path / "alt" / "data" / "event_commands.yaml"
+        monkeypatch.setattr(core.paths, "get_event_commands_file", lambda: target)
+        assert ConfigBundleService._target_for("data/event_commands.yaml") == target
+
     def test_import_roundtrip_export(self, client, project_dir):
         _seed_project(project_dir)
         exported = client.get("/api/v1/config-bundle").content

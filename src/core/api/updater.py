@@ -302,14 +302,19 @@ class PackageUpdateChecker:
         name = pkg.get("name", "")
         update_url = pkg.get("update_url", "")
 
-        if not update_url:
-            log.warning("No update_url for '%s'", name)
+        if not isinstance(update_url, str) or not update_url.strip():
+            log.warning("No valid update_url for '%s'", name)
             return False
+        update_url = update_url.strip()
 
         # The package lives directly under *base_dir*.
         pkg_dir = base_dir / name
 
-        # Fetch latest release info
+        # Fetch latest release info. ``assets``/``target_asset`` only exist for
+        # the GitHub branch; initialise them so later checksum logic can rely
+        # on defined values regardless of the update source type.
+        assets: list[dict[str, Any]] = []
+        target_asset: dict[str, Any] | None = None
         headers = {"User-Agent": _USER_AGENT}
         if "api.github.com" in update_url:
             headers["Accept"] = "application/vnd.github+json"
@@ -327,7 +332,8 @@ class PackageUpdateChecker:
 
             # Find platform-specific asset
             assets = release.get("assets", [])
-            target_asset = None
+            if not isinstance(assets, list):
+                assets = []
             for asset in assets:
                 aname = asset.get("name", "")
                 if (
@@ -365,9 +371,11 @@ class PackageUpdateChecker:
 
         # ── Integrity verification ──────────────────────────────────
         expected_hash = None
-        if "api.github.com" in update_url:
+        if "api.github.com" in update_url and target_asset is not None:
             # Try to find a companion .sha256 asset in the release
-            checksum_url = find_checksum_asset_url(assets, target_asset["name"])
+            checksum_url = find_checksum_asset_url(
+                assets, str(target_asset.get("name", ""))
+            )
             if checksum_url:
                 try:
                     req = urllib.request.Request(
