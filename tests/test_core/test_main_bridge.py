@@ -161,6 +161,81 @@ class TestUsernameFromEventSafe:
         assert username_from_event_safe(event) == "gooduser"
 
 
+class _RecordingTikTokClient:
+    """Minimal TikTokLive client double that keeps the registered handlers."""
+
+    def __init__(self, unique_id=None):
+        self.unique_id = unique_id
+        self.handlers = []
+        self.listeners = {}
+
+    def on(self, _event_type):
+        def _register(fn):
+            self.handlers.append(fn)
+            return fn
+
+        return _register
+
+    def add_listener(self, event_name, fn):
+        self.listeners[event_name] = fn
+
+
+class TestGiftHandler:
+    def test_gift_without_user_id_keeps_processing(self, monkeypatch):
+        """A gift whose user exposes neither unique_id nor id must still be
+        recorded and published.
+
+        Regression for the unbound ``username`` read in the gift handler: the
+        NameError was caught by the broad handler guard, silently skipping
+        analytics, event publishing and trigger queueing.
+        """
+        import src.python.main as main_mod
+        from src.python.main import ctx
+
+        fake_client = _RecordingTikTokClient(unique_id="tester")
+        monkeypatch.setattr(main_mod, "TikTokLiveClient", lambda unique_id: fake_client)
+
+        monkeypatch.setattr(ctx, "gift_lock", threading.Lock())
+        monkeypatch.setattr(ctx, "gift_value_usd", 0.0)
+        monkeypatch.setattr(ctx, "session_gift_value_usd", 0.0)
+        monkeypatch.setattr(ctx, "session_gifts", 0)
+        monkeypatch.setattr(ctx, "gift_count_total", 0)
+        monkeypatch.setattr(ctx, "gift_diamonds_total", 0)
+        monkeypatch.setattr(ctx, "gift_day_unique_gifters", set())
+        monkeypatch.setattr(ctx, "valid_functions", set())
+        monkeypatch.setattr(ctx, "_tiktok_event_counters", {})
+
+        recorded = []
+        monkeypatch.setattr(
+            main_mod,
+            "_analytics_record",
+            lambda *args, **kwargs: recorded.append(("analytics", args, kwargs)),
+        )
+        monkeypatch.setattr(
+            main_mod,
+            "_publish_tiktok_event",
+            lambda *args, **kwargs: recorded.append(("publish", args, kwargs)),
+        )
+
+        main_mod.create_client("tester")
+        on_gift = next(
+            handler for handler in fake_client.handlers if handler.__name__ == "on_gift"
+        )
+        event = SimpleNamespace(
+            gift=SimpleNamespace(combo=False, name="Rose", id=5655, diamond_count=1),
+            repeat_count=1,
+            streaking=False,
+            value=0.0,
+            user=SimpleNamespace(nickname="NoIdUser"),
+        )
+
+        on_gift(event)
+
+        assert [entry[0] for entry in recorded] == ["analytics", "publish"]
+        assert ctx.session_gifts == 1
+        assert ctx.gift_day_unique_gifters == {"NoIdUser"}
+
+
 # =========================================================================
 # Webhook handling
 # =========================================================================

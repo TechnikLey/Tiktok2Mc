@@ -1,0 +1,397 @@
+# Analyse-Checkliste — TikTok2Mc
+
+Arbeitsdatei zur Abarbeitung des Analyseberichts. Jeder Punkt wird nach
+Umsetzung und Prüfung abgehakt. Commits erfolgen blockweise (siehe
+„Commit-Blöcke“ am Ende).
+
+**Status:** `[ ]` offen · `[x]` erledigt · `[~]` teilweise/verifiziert · `[-]` bewusst nicht umgesetzt (Begründung)
+
+**Regeln:** Keine unbelegten Änderungen. Bei Unsicherheit wird der Punkt
+zunächst nur dokumentiert oder als Frage markiert. Tests/Prüfungen werden pro
+Block ausgeführt.
+
+---
+
+## Block 0 — Kritisch (Release-Blocker)
+
+- [x] **K-01 — F821 `username` vor Zuweisung beheben**
+  - Bereich: `src/python/main.py`, `on_gift` (ca. 3061–3150)
+  - Maßnahme: `username = username_from_event_safe(event)` vor den `gift_lock`-Block ziehen; `gifter_key` nutzt den bereits berechneten Wert.
+  - Abnahme: `ruff check .` ohne F821; Gift-Event ohne `unique_id`/`id` bricht die Verarbeitung nicht ab.
+  - Prio: Kritisch · Aufwand: S
+
+- [x] **K-02 — CI-Lint wieder grün**
+  - Bereich: `.github/workflows/test.yml` (Job `lint`)
+  - Maßnahme: Ursache aus K-01 beheben; `ruff format --check .` und `ruff check .` lokal bestätigen.
+  - Abnahme: beide Befehle ohne Findings.
+  - Prio: Kritisch · Aufwand: S
+
+- [x] **K-03 — Ruff in CI pinnen**
+  - Bereich: `.github/workflows/test.yml`
+  - Maßnahme: `pip install ruff` → `pip install ruff==0.16.2` (lokal verifizierte Version); Kommentar „pinned“ wird damit wahr.
+  - Abnahme: Workflow-Diff zeigt feste Version.
+  - Prio: Kritisch · Aufwand: S
+
+- [x] **K-04 — Regressionstest für Gift ohne User-ID**
+  - Bereich: `tests/test_core/test_main_bridge.py`
+  - Maßnahme: `create_client` mit aufzeichnendem Fake-Client; `on_gift` mit `user` ohne `unique_id`/`id` aufrufen; Analytics/Publish und Zähler prüfen.
+  - Abnahme: Test schlägt ohne K-01 fehl, läuft mit K-01 grün.
+  - Prio: Kritisch · Aufwand: S
+
+---
+
+## Block 1 — Korrektheit
+
+- [ ] **P0-03 — Test-Plugin: `_next_milestone` initialisieren**
+  - Bereich: `src/plugins/test/main.py` (`__init__`, `_update_state`, `_next_milestone`)
+  - Maßnahme: Initialwert im Konstruktor setzen; Smoke-Test „Plugin startet“.
+  - Abnahme: Plugin startet ohne `AttributeError`.
+  - Prio: Hoch · Aufwand: S
+
+- [ ] **P0-04 — `push_state()`-Vertrag vereinheitlichen**
+  - Bereich: `src/core/base_plugin.py:533–538`; `src/plugins/wincounter/main.py:134,142,220`; `src/plugins/spotify/main.py:710,730`
+  - Maßnahme: `push_state()` nutzt `get_state()` (Fallback `self.state`) oder Plugins setzen `self.state`; Vertrag dokumentieren.
+  - Abnahme: Wincounter-/Spotify-Overlays erhalten nicht-leeren State; Test deckt Vertrag ab.
+  - Prio: Hoch · Aufwand: S
+
+- [ ] **P0-05 — `PUT /actions/raw`: 422 statt 500**
+  - Bereich: `src/core/api/routes/actions.py:128–145`
+  - Maßnahme: `except HTTPException: raise` vor generischem Handler.
+  - Abnahme: API-Test erwartet 422 bei Validierungsfehler.
+  - Prio: Mittel · Aufwand: S
+
+- [ ] **P0-06 — `PUT /config`: verschachtelte Keys löschbar**
+  - Bereich: `src/core/api/routes/config.py:58`; `src/core/api/services/__init__.py` (`deep_update_rt`, `replace_keys`)
+  - Maßnahme: `replace_keys` im Request akzeptieren/durchreichen.
+  - Abnahme: Entfernen eines Channels bleibt nach Reload entfernt.
+  - Prio: Mittel · Aufwand: S
+
+- [ ] **P0-07 — Dev-Fallback darf nicht `defaults/config.yaml` beschreiben**
+  - Bereich: `src/core/api/services/__init__.py:85–89,193`
+  - Maßnahme: Beim Schreiben auf `get_config_file()` wechseln und Verzeichnis anlegen.
+  - Abnahme: Test bestätigt Schreiben in `config/config.yaml`, nicht in `defaults/`.
+  - Prio: Mittel · Aufwand: S
+
+- [ ] **P0-08 — `gift_name` im Trigger-Payload erhalten**
+  - Bereich: `src/core/trigger_engine/engine.py:162–171,295–303`
+  - Maßnahme: `gift_name` in `_build_payload` aufnehmen.
+  - Abnahme: Engine-Test prüft Payload-Inhalt.
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **P0-09 — Docstring `_as_hook_context` korrigieren**
+  - Bereich: `src/python/main.py` (ca. 557–565)
+  - Maßnahme: Parameter `value` → `context`.
+  - Abnahme: Docstring stimmt mit Signatur überein.
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **P0-10 — Config-Bundle: data-home-aware Ziele + Formatversion prüfen**
+  - Bereich: `src/core/api/services/config_bundle.py` (`_target_for`, Import)
+  - Maßnahme: Pfade über bestehende Helper; `bundle.json`-Version validieren.
+  - Abnahme: Test mit alternativem Datenhome; unbekannte Version wird abgelehnt.
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **P0-11 — Updater: `update_url` validieren, Variablen initialisieren**
+  - Bereich: `src/core/api/updater.py:314,370`
+  - Maßnahme: `update_url` auf `str` prüfen; `assets`/`target_asset` vor dem Zweig initialisieren.
+  - Abnahme: Kein `TypeError` bei fehlender URL; Test.
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **P0-12 — Stille `except`-Fänge bereinigen**
+  - Bereich: `src/core/api/routes/updater.py:94` u. ä. (`get_auto_install`)
+  - Maßnahme: Gezielt fangen und loggen bzw. Fehlerzustand zurückgeben.
+  - Abnahme: Kein stilles Verschlucken mehr an den identifizierten Stellen.
+  - Prio: Niedrig · Aufwand: S
+
+---
+
+## Block 2 — Sicherheit & Robustheit
+
+- [ ] **R-01 — Lokalhost-Vertrauensmodell dokumentieren/härten**
+  - Bereich: `src/core/api/server.py:506–538`; `src/python/main.py:329–374`; `start.py:825–843`
+  - Maßnahme: Threat-Model dokumentieren; optional Start verweigern bei `0.0.0.0` ohne Key.
+  - Prio: Hoch (nur bei Exposition) · Aufwand: S
+
+- [ ] **R-02 — Bridge-Events signieren/absichern**
+  - Bereich: `src/core/api/routes/events.py:30–53`
+  - Maßnahme: Bridge-Secret oder signierter Source-Header; Doku der Vertrauensgrenze.
+  - Prio: Mittel · Aufwand: M
+
+- [ ] **R-03 — `POST /restart` absichern**
+  - Bereich: `src/core/api/routes/system.py:65–87`
+  - Maßnahme: Gleiche Signatur-/Loopback-Prüfung wie `/shutdown/now`.
+  - Prio: Niedrig–Mittel · Aufwand: S
+
+- [ ] **R-04 — Plugin-/Instanznamen als Pfade validieren**
+  - Bereich: `src/core/api/updater.py:302–310,356–359,423–452`; `src/core/api/models.py:300,377`; `routes/mc_plugins.py:30–46`
+  - Maßnahme: Namens-Regex, `resolve().is_relative_to(base)`, `instance_id` gegen Registry prüfen.
+  - Prio: Mittel · Aufwand: S
+
+- [ ] **R-05 — Secret-Redaction für URL-Tokens**
+  - Bereich: `src/core/api/services/__init__.py:26–37`
+  - Maßnahme: Webhook-URLs mit Credential-Anteil redigieren.
+  - Prio: Niedrig–Mittel · Aufwand: S
+
+- [ ] **R-06 — Overlay-Theme-Werte escapen**
+  - Bereich: `src/core/overlay.py` (`render_html`)
+  - Maßnahme: `fade_in`/`fade_out`/`theme_style` validieren/escapen.
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **R-07 — GUI: Inline-Handler durch Listener ersetzen**
+  - Bereich: `templates/gui/js/app-20-servers.js:226–260`
+  - Maßnahme: `addEventListener` + `dataset`, `inst.port` escapen.
+  - Abnahme: DOM-Test mit Sonderzeichen-ID.
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **R-08 — Upload-Größenlimits**
+  - Bereich: `routes/config_bundle.py:48`; `routes/mc_plugins.py:304–307`
+  - Maßnahme: Größen-Cap/Streaming, 413.
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **R-09 — Zip-Extraktion: `is_relative_to` + Symlink-Schutz**
+  - Bereich: `src/core/api/updater.py:36–50`
+  - Maßnahme: Pro Member prüfen.
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **R-10 — Hook-Trust-Boundary + Lade-Timeout**
+  - Bereich: `src/core/hook_loader.py:316–356,520–544`
+  - Maßnahme: Doku „vertrauenswürdiger Code“; Laden/Entladen mit Timeout; Test mit hängendem Hook.
+  - Prio: Mittel · Aufwand: M
+
+- [ ] **R-11 — EventBus-Drop-Policy sichtbar machen**
+  - Bereich: `src/core/api/eventbus.py:44,78–89`
+  - Maßnahme: Drop-Zähler/Health sichtbar, ggf. separater Puffer für kritische Familien.
+  - Prio: Mittel · Aufwand: M
+
+- [ ] **R-12 — Shell-Actions: Windows-Argumente dokumentieren/verbessern**
+  - Bereich: `src/python/main.py:2878–2912`
+  - Maßnahme: `posix`-Verhalten dokumentieren, optional Windows-Konvention.
+  - Prio: Mittel (Usability) · Aufwand: S
+
+- [ ] **R-13 — WebSocket: Geschwister-Task bei Fehler abbrechen**
+  - Bereich: `src/core/api/routes/ws.py:99–105`
+  - Maßnahme: `TaskGroup`/`cancel()` im `finally`.
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **R-14 — Config-Bundle-Import atomar/rollbackfähig**
+  - Bereich: `src/core/api/services/config_bundle.py:228–244`
+  - Maßnahme: Staging + atomarer Tausch oder Rollback.
+  - Prio: Niedrig · Aufwand: M
+
+- [ ] **P1-01 — Spotify-OAuth-State zwingend prüfen**
+  - Bereich: `src/plugins/spotify/main.py:551–567`
+  - Maßnahme: State nicht-leer, konstantzeitlich, einmalig, mit Ablauf.
+  - Prio: Mittel · Aufwand: S
+
+- [ ] **P1-02 — Hook-Laden ohne Timeout (siehe R-10)**
+  - Prio: Mittel · Aufwand: M
+
+- [ ] **P1-03 — Plugin-Polling: Backoff statt 100 ms**
+  - Bereich: `src/core/base_plugin.py:624–676`
+  - Maßnahme: Exponentielles Backoff mit Jitter.
+  - Prio: Mittel · Aufwand: M
+
+- [ ] **P1-07 — Restore bei fehlgeschlagenem Pre-Snapshot abbrechen**
+  - Bereich: `src/core/api/services/backups.py:166–171`
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **P1-08 — `_open_with_check` mit Timeout**
+  - Bereich: `src/core/api/routes/servers.py:792–798`
+  - Prio: Niedrig · Aufwand: S
+
+---
+
+## Block 3 — Zuverlässigkeit & Performance
+
+- [ ] **P1-04 — Blockierende Datei-I/O aus Async-Routen entfernen**
+  - Bereich: `routes/config.py`, `routes/actions.py`, `routes/backups.py`, `routes/plugin_config.py`
+  - Maßnahme: `asyncio.to_thread` oder synchrone Handler.
+  - Prio: Mittel · Aufwand: M
+
+- [ ] **P1-05 — Fire-and-forget-Tasks absichern**
+  - Bereich: `routes/triggers.py:110,157,193,233`; `routes/system.py:82`
+  - Maßnahme: `await` bzw. `CrashManager.observe_task`/Done-Callback.
+  - Prio: Mittel · Aufwand: S
+
+- [ ] **P1-06 — Temp-Dateien eindeutig + Lock**
+  - Bereich: `src/core/api/services/actions.py:87–102`; `persistence_service.py:164`
+  - Maßnahme: `tempfile` + `os.replace`; Actions-Schreibvorgang locken.
+  - Prio: Mittel · Aufwand: S
+
+- [ ] **PERF-01 — Event-Loop-Lag messen**
+  - Maßnahme: Instrumentierung während großer Actions-/Backup-Schreibvorgänge.
+  - Prio: Mittel · Aufwand: S (Messung)
+
+- [ ] **PERF-02 — RCON-/Trigger-Throughput messen**
+  - Maßnahme: Queue-Länge, Time-in-Queue, RCON-Roundtrip bei Gift-Burst.
+  - Prio: Mittel · Aufwand: M
+
+- [ ] **PERF-03 — Shell-Action-Timeout/Executor**
+  - Bereich: `src/python/main.py:2878–2912`
+  - Maßnahme: Timeout konfigurierbar, begrenzte Parallelität.
+  - Prio: Mittel · Aufwand: M
+
+- [ ] **PERF-04 — GUI-Kaltstart messen**
+  - Maßnahme: Navigation-Timing/First Paint im WebView.
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **PERF-05 — EventBus-Burst/Drops messen**
+  - Maßnahme: 10k-Events-Burst, Drop-Zähler.
+  - Prio: Mittel · Aufwand: S
+
+---
+
+## Block 4 — Tests & CI
+
+- [ ] **T-02 — Windows-Pytest-Matrix**
+  - Bereich: `.github/workflows/test.yml`
+  - Maßnahme: `ubuntu-latest` + `windows-latest` (Core/API).
+  - Prio: Mittel · Aufwand: M
+
+- [ ] **T-03 — Regressionstests zu allen Befunden**
+  - Fälle: Gift ohne ID (K-04), Test-Plugin (P0-03), `push_state` (P0-04), 422 (P0-05), Config-Löschen (P0-06), Dev-Fallback (P0-07), Pfad `..` (R-04), Bridge-Header (R-02), Restart-Signatur (R-03), Bundle-Pfade (P0-10).
+  - Prio: Hoch · Aufwand: M
+
+- [ ] **T-04 — Pyright-Config + echte Fehler beheben**
+  - Bereich: Projekt-Root (`pyrightconfig.json`), `gui.py:1183/1277`, `crash_manager.py:167`, `routes/actions.py:83/109/285`
+  - Maßnahme: optionale Imports ausnehmen, echte Fehler fixen; optional CI non-blocking.
+  - Prio: Mittel · Aufwand: M
+
+- [ ] **T-05 — GUI-Test für Sonderzeichen-IDs**
+  - Bereich: `templates/gui/tests/server-manager.test.js`
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **T-06 — Hook-Hänge-Test**
+  - Bereich: `tests/test_core/test_hook_*`
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **DEP-01 — Node 22/24 in CI**
+  - Bereich: `.github/workflows/test.yml` (Node 20 ist EOL)
+  - Prio: Mittel · Aufwand: S
+
+---
+
+## Block 5 — Dokumentation
+
+- [ ] **D-01 — `docs/ARCHITECTURE.md` Versionsangaben korrigieren**
+  - Maßnahme: v1.0.0/v2.0.0 → v1.1.0/v2.1.0 bzw. Verweis auf `version.py`.
+  - Prio: Mittel · Aufwand: S
+
+- [ ] **D-02 — `docs/TODO.md` an Realität anpassen**
+  - Maßnahme: Offene Punkte/Verweis auf diese Checkliste.
+  - Prio: Mittel · Aufwand: S
+
+- [ ] **D-03 — AGENTS.md CI-Beschreibung korrigieren**
+  - Maßnahme: ruff/pyright/eslint-Status an Workflows angleichen.
+  - Prio: Mittel · Aufwand: S
+
+- [ ] **D-04 — `ruff.toml`-Kommentar aktuell halten**
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **D-05 — Docstring `_as_hook_context` (siehe P0-09)**
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **DEP-05 — GitHub-Actions-Versionen prüfen/aktualisieren**
+  - Prio: Optional · Aufwand: S
+
+---
+
+## Block 6 — Hygiene
+
+- [ ] **C-01 — Gift-PNGs: Git LFS oder Asset-Paket**
+  - Bereich: `assets/gifts_picture/` (1360 PNGs, ~59,6 MB)
+  - Maßnahme: LFS evaluieren oder Auslagerung; Bedarf prüfen.
+  - Prio: Niedrig · Aufwand: M
+
+- [ ] **C-02 — Lokale Artefakte bereinigen (dokumentiert)**
+  - Bereich: `build/` 4,5 GB, `tools/Java`, `logs/`, `docs/api-html/`, `node_modules`
+  - Maßnahme: Cleanup-Anleitung/`build.py clean` nutzen; keine Repo-Änderung.
+  - Prio: Optional · Aufwand: S
+
+- [ ] **C-03 — Leeres Root-Verzeichnis `server/` entfernen**
+  - Prio: Optional · Aufwand: S
+
+- [ ] **C-04 — Gift-Asset-Konsistenzvalidator**
+  - Maßnahme: Skript für fehlende/orphaned Bilder; optional CI.
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **DEP-03 — Python 3.12 beibehalten (kein Handlungsbedarf)**
+  - Prio: Optional · Aufwand: —
+
+- [ ] **DEP-04 — Abhängigkeiten auditieren**
+  - Maßnahme: `pip-audit`/Dependabot im Wartungsfenster; Pins nicht leichtfertig lösen.
+  - Prio: Optional · Aufwand: S
+
+- [ ] **DEP-06 — Qt/pywebview-Smoke-Test unter Windows**
+  - Prio: Niedrig · Aufwand: M
+
+---
+
+## Block 7 — Features
+
+- [ ] **F-01 — Event-Trace „Warum hat mein Trigger nicht gefeuert?“**
+  - Prio: Hoch (nach Block 0) · Aufwand: M
+
+- [ ] **F-02 — Signierte Plugin-/Hook-Manifeste**
+  - Prio: Mittel · Aufwand: M–L
+
+- [ ] **F-03 — Config-Diff + Ein-Klick-Rollback**
+  - Prio: Mittel · Aufwand: S–M
+
+- [ ] **F-04 — Laufzeit-Metriken im Diagnostics-Tab**
+  - Prio: Mittel · Aufwand: S–M
+
+- [ ] **F-05 — Overlay-Isolation (eigene Origin/CSP)**
+  - Prio: Mittel · Aufwand: M
+
+- [ ] **F-06 — Plugin-State-/Manifest-Validator**
+  - Prio: Mittel · Aufwand: S
+
+- [ ] **F-07 — Trigger-Dry-Run mit Vorschau**
+  - Prio: Niedrig–Mittel · Aufwand: M
+
+- [ ] **F-08 — Backup-Integritätsprüfung**
+  - Prio: Niedrig · Aufwand: S
+
+---
+
+## Block 8 — Codequalität / Architektur (mittelfristig)
+
+- [ ] **Q-01/A-1 — `create_client` und weitere Großfunktionen schneiden**
+  - Bereich: `main.py:create_client` (444 Zeilen), `_process_comment_command` (220), `updater.py:install_update` (219), `lifecycle.py:_do_start` (199)
+  - Prio: Mittel · Aufwand: L
+
+- [ ] **Q-02 — `except Exception`-Kultur: loggen + Fehlercode**
+  - Prio: Mittel · Aufwand: M
+
+- [ ] **Q-03/A-3 — Duplizierte Helper/Boilerplate konsolidieren**
+  - Prio: Niedrig · Aufwand: M
+
+- [ ] **Q-04 — Toten/No-op-Code entfernen**
+  - Bereich: `routes/plugins.py:188–190`; `plugin_config.py:_inject_framework_fields`
+  - Prio: Niedrig · Aufwand: S
+
+- [ ] **Q-05 — API-Konventionen vereinheitlichen**
+  - Prio: Niedrig · Aufwand: M
+
+- [ ] **A-2 — „Thin routes“ herstellen**
+  - Bereich: `routes/servers.py`, `routes/plugins.py`
+  - Prio: Niedrig · Aufwand: M
+
+---
+
+## Commit-Blöcke
+
+| Block | Inhalt | Status |
+|---|---|---|
+| 0 | K-01…K-04 (F821, CI, Ruff-Pin, Regressionstest) | erledigt |
+| 1 | P0-03…P0-12 (Korrektheit) | offen |
+| 2 | R-01…R-14, P1-01…P1-08 (Sicherheit/Robustheit) | offen |
+| 3 | P1-04…P1-06, PERF-01…PERF-05 | offen |
+| 4 | T-02…T-06, DEP-01 | offen |
+| 5 | D-01…D-05, DEP-05 | offen |
+| 6 | C-01…C-04, DEP-03/04/06 | offen |
+| 7 | F-01…F-08 | offen |
+| 8 | Q/A-Punkte | offen |
+
+**Hinweis:** Punkte, die sich als nicht belegbar oder als bewusstes Design
+erweisen, werden mit `[-]` und Begründung markiert statt „blind“ geändert.

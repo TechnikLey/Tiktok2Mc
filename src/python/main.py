@@ -3085,6 +3085,11 @@ def create_client(user):
             gift_name = sanitize_filename(gift.name)
             gift_id = str(gift.id)
 
+            # Resolve the display name before the gift lock: the gifter key
+            # below falls back to it, and reading it earlier would raise
+            # UnboundLocalError when the event user has no usable id.
+            username = username_from_event_safe(event)
+
             with ctx.gift_lock:
                 diamonds = getattr(event, "repeat_count", 1) * getattr(
                     gift, "diamond_count", 0
@@ -3107,7 +3112,6 @@ def create_client(user):
                 if gifter_key:
                     ctx.gift_day_unique_gifters.add(gifter_key)
 
-            username = username_from_event_safe(event)
             _analytics_record(
                 "record_gift",
                 event_user_or_none(event),

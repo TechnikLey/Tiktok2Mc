@@ -58,7 +58,7 @@ jobs:
       - name: Install ruff
         # ruff is a local-only dev tool (not in requirements.txt); pinned for
         # reproducible CI runs. Config lives in ruff.toml.
-        run: pip install ruff
+        run: pip install ruff==0.16.2
 
       - name: ruff format --check
         run: ruff format --check .
