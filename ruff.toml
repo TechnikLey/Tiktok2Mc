@@ -1,8 +1,8 @@
 # ruff configuration
 #
 # Curated rule set: `ruff check .` is clean on this config (0 findings).
-# To tighten step by step: fix a rule's findings, then move it from the
-# "deferred" comment block below into `select`.
+# To tighten step by step: fix a rule's findings, then add the rule to
+# `select` and, if it was listed as deferred in a comment, remove that note.
 
 # ── Formatter ───────────────────────────────────────────────────────────
 # `ruff format` is the project's Python formatter (see AGENTS.md §7.1).
@@ -99,6 +99,8 @@ select = [
 
 # ── Deferred rules (fix findings first, then add to `select`) ─────────
 #   E501 (line length) is intentionally not enforced.
+#   No other rule is currently deferred: every rule that was evaluated
+#   either passes cleanly (see `select`) or is excluded above/below.
 
 # F841: unused local variables — kept off because several sites are
 # deliberate side-effect calls (overlay singleton init in overlay.py,

@@ -565,12 +565,21 @@ def _unpack_trigger_item(item: tuple) -> tuple[str, str, int, HookContext]:
     def _as_hook_context(context: object) -> HookContext:
         """Normalise a trigger context to a ``HookContext``.
 
+        Queue items come from several producers, so the context field may
+        already be a ``HookContext``, a plain mapping copied from JSON, or
+        missing entirely. This helper accepts all three shapes without
+        raising: anything that is neither a ``HookContext`` nor a ``dict``
+        is replaced by an empty context instead of failing the dispatch.
+
         Args:
-            context: A ``HookContext``, a mapping, or ``None``.
+            context: A ``HookContext``, a mapping, or any other value
+                (including ``None``).
 
         Returns:
-            The existing context, a context built from the mapping, or an empty
-            context when no usable value was supplied."""
+            The same ``HookContext`` instance when one was passed, a new
+            ``HookContext`` built from a mapping, or an empty ``HookContext``
+            for unsupported values.
+        """
 
         if isinstance(context, HookContext):
             return context

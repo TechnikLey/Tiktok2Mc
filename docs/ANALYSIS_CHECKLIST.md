@@ -291,25 +291,31 @@ Block ausgeführt.
 
 ## Block 5 — Dokumentation
 
-- [ ] **D-01 — `docs/ARCHITECTURE.md` Versionsangaben korrigieren**
+- [x] **D-01 — `docs/ARCHITECTURE.md` Versionsangaben korrigieren**
   - Maßnahme: v1.0.0/v2.0.0 → v1.1.0/v2.1.0 bzw. Verweis auf `version.py`.
+  - Umsetzung: Versionstabelle auf `v1.1.0` / `1.0.0` / `v2.1.0` / `1.2` aktualisiert; Einleitung, Release-Dateinamen (`v<tool-version>`) und Fußzeile verweisen jetzt auf `src/core/version.py` statt auf ein festes v1.0.0.
   - Prio: Mittel · Aufwand: S
 
-- [ ] **D-02 — `docs/TODO.md` an Realität anpassen**
+- [x] **D-02 — `docs/TODO.md` an Realität anpassen**
   - Maßnahme: Offene Punkte/Verweis auf diese Checkliste.
+  - Umsetzung: `docs/TODO.md` verweist für offene Wartungsarbeit auf diese Checkliste (Blöcke 5–8); veraltete Überschrift „Release TODO (v1.0.0)“ entfernt.
   - Prio: Mittel · Aufwand: S
 
-- [ ] **D-03 — AGENTS.md CI-Beschreibung korrigieren**
+- [x] **D-03 — AGENTS.md CI-Beschreibung korrigieren**
   - Maßnahme: ruff/pyright/eslint-Status an Workflows angleichen.
+  - Umsetzung: `AGENTS.md` §7.1 beschreibt `pyrightconfig.json` und den non-blocking CI-Schritt; §7.5 nennt die Ubuntu/Windows-Matrix, Node 22, Spec-Check und pyright; Kommandokommentar `pyright` entsprechend aktualisiert.
   - Prio: Mittel · Aufwand: S
 
-- [ ] **D-04 — `ruff.toml`-Kommentar aktuell halten**
+- [x] **D-04 — `ruff.toml`-Kommentar aktuell halten**
+  - Umsetzung: Header beschreibt den Ablauf ohne „deferred comment block“, der Deferred-Abschnitt stellt klar, dass außer E501 und dem bewusst ignorierten F841 aktuell keine Regel zurückgestellt ist.
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **D-05 — Docstring `_as_hook_context` (siehe P0-09)**
+- [x] **D-05 — Docstring `_as_hook_context` (siehe P0-09)**
+  - Umsetzung: Docstring in `src/python/main.py` dokumentiert jetzt alle drei Eingabeformen (`HookContext`, Mapping, sonstige inkl. `None`), das fehlerfreie Fallback-Verhalten und den Rückgabewert.
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **DEP-05 — GitHub-Actions-Versionen prüfen/aktualisieren**
+- [x] **DEP-05 — GitHub-Actions-Versionen prüfen/aktualisieren**
+  - Umsetzung: Am 2026-12-08 gegen die GitHub-Releases geprüft und aktualisiert: `actions/checkout@v7`, `actions/setup-python@v7`, `actions/setup-node@v7`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`, `softprops/action-gh-release@v3`. Die Inputs (`name`, `path`, `cache`, `files`) bleiben unverändert; die Workflows selbst laufen erst beim nächsten Push.
   - Prio: Optional · Aufwand: S
 
 ---
@@ -407,7 +413,7 @@ Block ausgeführt.
 | 2 | R-01…R-14, P1-01…P1-08 (Sicherheit/Robustheit) | erledigt |
 | 3 | P1-04…P1-06, PERF-01…PERF-05 | erledigt |
 | 4 | T-02…T-06, DEP-01 | erledigt |
-| 5 | D-01…D-05, DEP-05 | offen |
+| 5 | D-01…D-05, DEP-05 | erledigt |
 | 6 | C-01…C-04, DEP-03/04/06 | offen |
 | 7 | F-01…F-08 | offen |
 | 8 | Q/A-Punkte | offen |

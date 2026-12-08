@@ -18,10 +18,10 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: "pip"
@@ -52,7 +52,7 @@ jobs:
 
       - name: Upload Windows Installer
         if: matrix.os == 'windows-latest'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TikTok2Mc-Windows-Installer
           path: build/TikTok2MC-Setup.exe
@@ -60,7 +60,7 @@ jobs:
 
       - name: Upload Linux Installer
         if: matrix.os == 'ubuntu-latest'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TikTok2Mc-Linux-Installer
           path: build/TikTok2Mc-Linux-Setup.sh
@@ -75,13 +75,13 @@ jobs:
 
     steps:
       - name: Download Windows Installer
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: TikTok2Mc-Windows-Installer
           path: installer-win/
 
       - name: Download Linux Installer
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: TikTok2Mc-Linux-Installer
           path: installer-linux/
@@ -96,7 +96,7 @@ jobs:
           ls -la
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             TikTok2MC-${{ github.ref_name }}-Windows-Setup.exe

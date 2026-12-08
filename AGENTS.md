@@ -66,7 +66,7 @@ Four layers: Python (pytest + static analysis), GUI (vitest + ESLint), MCA (JS L
 - **pytest** — test framework/runner. Config `pytest.ini`: asyncio auto-mode, markers `integration`/`unit`/`validator`, 40 s timeout. `tests/conftest.py` installs a **WriteGuard** — writes outside `tests/workspace/` raise `PermissionError`; never point tests at real `config/`/`data/`.
   - Commands: `pytest tests/` · `pytest tests/test_core/test_x.py -m unit` · `pytest tests/test_api/`
   - When: after any Python change — run the relevant `test_<module>.py`; full suite before merge/PR.
-- **pyright** — static type checker (optional; **not in CI, not in `requirements.txt`, no config file in repo**).
+- **pyright** — static type checker (optional; config in `pyrightconfig.json`; **not in `requirements.txt`**). CI runs it as a non-blocking step (`continue-on-error: true`), so type errors do not fail the build yet.
   - Commands: `pyright` or `pyright <path>`
   - When: after type-hint-sensitive changes (Pydantic models, API, `trigger_engine`); local check before committing.
 - **ruff (format)** — the project's **formatter** (Python only). All Python files are formatted with `ruff format`; scope is `[format]` in `ruff.toml` (restricted to `.py`/`.pyi` — non-Python files are never changed purely for formatting). `ruff format` is the one and only formatting style — don't replace it with hand-made formatting. Formatting is **required**, not optional.
@@ -105,7 +105,7 @@ Four layers: Python (pytest + static analysis), GUI (vitest + ESLint), MCA (JS L
 - `python build.py docs-html` — renders the same docstrings as a browsable static HTML site (pdoc) into `docs/api-html/`; open `docs/api-html/index.html`. Dev-only: requires `pdoc` (`pip install -r requirements-dev.txt`). The output is generated and gitignored — never hand-edit or commit it.
 - `python check_deps.py` — verifies Python packages + system tools (node/npm); `--install` installs everything, `--system-only` checks tools only.
 - **Utility tools:** `rg` (ripgrep) for fast code search, `fd` for fast file search, `jq` for JSON parsing/inspection (configs, manifests, API output). Not part of `check_deps.py`.
-- **CI:** `test.yml` runs `pytest tests/` (+ a warnings pass) on push/PR to `main`; `build.yml` runs `python build.py app` on version tags (Windows + Linux), publishes only the `.exe`/`.sh` installers (GitHub exposes the SHA-256 digest per asset), and creates the GitHub release.
+- **CI:** `test.yml` runs `pytest tests/` on a Ubuntu + Windows matrix (`python-version: 3.12`, Node 22) for push/PR to `main`, including a spec-up-to-date check; pyright runs as a non-blocking step. `build.yml` runs `python build.py app` on version tags (Windows + Linux), publishes only the `.exe`/`.sh` installers (GitHub exposes the SHA-256 digest per asset), and creates the GitHub release.
 
 ### 7.6 Test style & validation priority
 - One `test_<module>.py` per module in `tests/test_core/` or `tests/test_api/`.
@@ -133,7 +133,7 @@ python build.py test                  # MCA tests (--all adds pytest)
 # Validation
 ruff format --check .                  # format check (config: [format] in ruff.toml)
 ruff check .                          # lint (config: ruff.toml; local-only)
-pyright                               # type check (not in CI; local-only)
+pyright                               # type check (config: pyrightconfig.json; non-blocking in CI)
 cd templates/gui && npx eslint .      # GUI lint
 
 # Build

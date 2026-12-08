@@ -1,6 +1,6 @@
 # TikTok2Mc — Architecture Overview
 
-This document describes the current architecture of TikTok2Mc as of v1.0.0. It is intended as a central reference for developers and contributors.
+This document describes the current architecture of TikTok2Mc. It is intended as a central reference for developers and contributors. Version numbers are maintained in `src/core/version.py`; the tables below quote the values at the time of writing.
 
 ---
 
@@ -312,7 +312,7 @@ Targets: `timer`, `spotify-control`, `death-counter`, `win-counter`.
 - Windows: NSIS installer (`installer/install.nsi`) → `%LOCALAPPDATA%\Programs\TikTok2MC` (per-user, no admin)
 - Linux: Shell installer (`installer/install_linux.sh`) → `~/.local/share/TikTok2Mc`
 - Distribution is installer-only: no portable ZIP/TAR assets are produced or published.
-- CI builds versioned assets: `TikTok2MC-v1.0.0-Windows-Setup.exe`, `TikTok2Mc-v1.0.0-Linux-Setup.sh`
+- CI builds versioned assets: `TikTok2MC-v<tool-version>-Windows-Setup.exe`, `TikTok2Mc-v<tool-version>-Linux-Setup.sh`
 
 ---
 
@@ -366,9 +366,9 @@ Plugin Commands (HTTP POST /api/v1/plugins/{name}/command)
 
 | Constant | Value |
 |----------|-------|
-| `TOOL_VERSION` | `"v1.0.0"` |
+| `TOOL_VERSION` | `"v1.1.0"` |
 | `API_VERSION` | `"1.0.0"` |
-| `UPDATER_VERSION` | `"v2.0.0"` |
+| `UPDATER_VERSION` | `"v2.1.0"` |
 | `EXPECTED_CONFIG_VERSION` | `"1.2"` |
 
 ---
@@ -394,4 +394,4 @@ Available via `GET /api/v1/diagnostics/error-codes`.
 
 ---
 
-*Generated from code as of v1.0.0. Keep in sync with implementation.*
+*Generated from code; version values live in `src/core/version.py`. Keep in sync with implementation.*
