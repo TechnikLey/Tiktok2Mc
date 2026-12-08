@@ -389,8 +389,16 @@ Available via `GET /api/v1/diagnostics/error-codes`.
 | `send_trigger.py` | Manual trigger testing (`python send_trigger.py follow --user X`) |
 | `check_deps.py` | Verify/install Python + system dependencies |
 | `build.py` | Build binaries, installer, VSIX, run tests |
+| `build.py clean` | Delete `build/`, `upload.py` and all `__pycache__/` directories |
 | `tools/diff_test_mca.py` | Python↔JS validator parity test |
+| `tools/check_gift_assets.py` | Gift catalogue ↔ `assets/gifts_picture` consistency report (`--strict` fails on missing pictures) |
 | `tools/update_test/` | Updater E2E harness (mock GitHub Releases) |
+
+Local-only directories are gitignored and safe to delete; they are recreated
+on demand: `build/` (via `python build.py clean`), `logs/`,
+`docs/api-html/` (via `python build.py docs-html`), `node_modules/` and
+`templates/gui/node_modules/` (via `npm ci`), and `tools/Java/` (re-downloaded
+when a managed Java runtime is needed).
 
 ---
 

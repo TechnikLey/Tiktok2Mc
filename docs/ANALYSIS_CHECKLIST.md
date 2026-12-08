@@ -322,31 +322,35 @@ Block ausgeführt.
 
 ## Block 6 — Hygiene
 
-- [ ] **C-01 — Gift-PNGs: Git LFS oder Asset-Paket**
+- [-] **C-01 — Gift-PNGs: Git LFS oder Asset-Paket**
   - Bereich: `assets/gifts_picture/` (1360 PNGs, ~59,6 MB)
-  - Maßnahme: LFS evaluieren oder Auslagerung; Bedarf prüfen.
+  - Begründung: LFS wurde geprüft, aber bewusst nicht eingeführt. Die Bilder werden in die Installer gepackt und zur Laufzeit direkt aus dem Repo geliefert; LFS würde `git lfs` als Pflicht für Contributors und `lfs: true` in jedem CI-Checkout voraussetzen, sonst entstehen Pointer-Dateien und kaputte Installer. 60 MB sind für dieses Repo vertretbar; eine Auslagerung wäre eine Produktentscheidung (Download beim ersten Start) und ist hier nicht belegt nötig.
   - Prio: Niedrig · Aufwand: M
 
-- [ ] **C-02 — Lokale Artefakte bereinigen (dokumentiert)**
+- [x] **C-02 — Lokale Artefakte bereinigen (dokumentiert)**
   - Bereich: `build/` 4,5 GB, `tools/Java`, `logs/`, `docs/api-html/`, `node_modules`
-  - Maßnahme: Cleanup-Anleitung/`build.py clean` nutzen; keine Repo-Änderung.
+  - Umsetzung: `docs/ARCHITECTURE.md` §17 dokumentiert `python build.py clean` (entfernt `build/`, `upload.py`, `__pycache__/`) und listet die weiteren gitignorierten, gefahrlos löschbaren Verzeichnisse samt Wiederherstellung. Keine Repo-Dateien gelöscht.
   - Prio: Optional · Aufwand: S
 
-- [ ] **C-03 — Leeres Root-Verzeichnis `server/` entfernen**
+- [x] **C-03 — Leeres Root-Verzeichnis `server/` entfernen**
+  - Umsetzung: Das leere, gitignorierte `server/default/` im Arbeitsverzeichnis wurde entfernt; es wird zur Laufzeit bei Bedarf neu angelegt. Es war nie im Repository getrackt, daher keine Commit-Änderung.
   - Prio: Optional · Aufwand: S
 
-- [ ] **C-04 — Gift-Asset-Konsistenzvalidator**
+- [x] **C-04 — Gift-Asset-Konsistenzvalidator**
   - Maßnahme: Skript für fehlende/orphaned Bilder; optional CI.
+  - Umsetzung: Neues `tools/check_gift_assets.py` meldet fehlende Bilder, verwaiste Bilder und doppelte Anzeigenamen (Normalisierung identisch zur Actions-Route). `--strict` schlägt nur bei fehlenden Bildern fehl; CI-Step „Check gift assets“ im Test-Job. Tests: `tests/test_core/test_check_gift_assets.py`.
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **DEP-03 — Python 3.12 beibehalten (kein Handlungsbedarf)**
+- [x] **DEP-03 — Python 3.12 beibehalten (kein Handlungsbedarf)**
+  - Umsetzung: Keine Änderung; CI-Matrix und `pyrightconfig.json` bleiben auf Python 3.12.
   - Prio: Optional · Aufwand: —
 
-- [ ] **DEP-04 — Abhängigkeiten auditieren**
-  - Maßnahme: `pip-audit`/Dependabot im Wartungsfenster; Pins nicht leichtfertig lösen.
+- [-] **DEP-04 — Abhängigkeiten auditieren**
+  - Begründung: Bewusst nicht in diesem Block ausgeführt. `pip-audit` ist nicht installiert und ein vollständiger Audit braucht Netzwerkzugriff plus ein Wartungsfenster für etwaige Upgrades; die Pins wurden nicht angetastet. Empfehlung bleibt: `pip-audit`/Dependabot im Wartungsfenster einsetzen, Sicherheits-Pins nur mit Testlauf lösen.
   - Prio: Optional · Aufwand: S
 
-- [ ] **DEP-06 — Qt/pywebview-Smoke-Test unter Windows**
+- [-] **DEP-06 — Qt/pywebview-Smoke-Test unter Windows**
+  - Begründung: Ein echter Fenster-Smoke-Test braucht eine interaktive Windows-Desktop-Session (WebView2/Qt) und ist in dieser headless Umgebung nicht reproduzierbar. Die testbare Logik deckt `tests/test_core/test_gui_launcher.py` ab; der Fensterstart bleibt ein manueller Check im Release-Ablauf.
   - Prio: Niedrig · Aufwand: M
 
 ---
@@ -414,7 +418,7 @@ Block ausgeführt.
 | 3 | P1-04…P1-06, PERF-01…PERF-05 | erledigt |
 | 4 | T-02…T-06, DEP-01 | erledigt |
 | 5 | D-01…D-05, DEP-05 | erledigt |
-| 6 | C-01…C-04, DEP-03/04/06 | offen |
+| 6 | C-01…C-04, DEP-03/04/06 | erledigt |
 | 7 | F-01…F-08 | offen |
 | 8 | Q/A-Punkte | offen |
 

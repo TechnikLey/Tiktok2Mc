@@ -37,7 +37,10 @@ jobs:
         run: |
           python build.py spec
           git diff --exit-code mca-language-server/mca-spec.json ||
-            (echo "::error::mca-spec.json is stale — run 'python build.py spec' and commit the result." && exit 1)
+            (echo "::error::mca-spec.json is stale - run 'python build.py spec' and commit the result." && exit 1)
+
+      - name: Check gift assets
+        run: python tools/check_gift_assets.py --strict
 
       - name: Run Tests (with warnings)
         run: pytest tests/ -W error::UserWarning --tb=short
