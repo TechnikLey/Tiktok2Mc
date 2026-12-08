@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 from starlette.status import HTTP_401_UNAUTHORIZED
 
+from core.bridge_auth import ensure_bridge_secret
 from core.degraded import report_degraded
 from core.error_codes import CONFIG_0009
 from core.overlay import set_event_loop
@@ -448,6 +449,9 @@ def create_app(
         Ready-to-serve application.
     """
     set_api_key(api_key)
+    # Create the bridge token before any child process starts so the bridge
+    # can authenticate its reserved-event publishes from the first request.
+    ensure_bridge_secret()
     app = FastAPI(
         title=title,
         version=version,

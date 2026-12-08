@@ -106,95 +106,100 @@ Block ausgeführt.
 
 ## Block 2 — Sicherheit & Robustheit
 
-- [ ] **R-01 — Lokalhost-Vertrauensmodell dokumentieren/härten**
+- [x] **R-01 — Lokalhost-Vertrauensmodell dokumentieren/härten**
   - Bereich: `src/core/api/server.py:506–538`; `src/python/main.py:329–374`; `start.py:825–843`
   - Maßnahme: Threat-Model dokumentieren; optional Start verweigern bei `0.0.0.0` ohne Key.
+  - Umsetzung: `docs/security-model.md` beschreibt Loopback-Grenze, Prozess-Vertrauen und Reserviert-Header; bestehende Startwarnung bleibt. Start-Verweigerung bewusst nicht umgesetzt (optionale Maßnahme, würde legitime LAN-Setups brechen).
   - Prio: Hoch (nur bei Exposition) · Aufwand: S
 
-- [ ] **R-02 — Bridge-Events signieren/absichern**
+- [x] **R-02 — Bridge-Events signieren/absichern**
   - Bereich: `src/core/api/routes/events.py:30–53`
   - Maßnahme: Bridge-Secret oder signierter Source-Header; Doku der Vertrauensgrenze.
   - Prio: Mittel · Aufwand: M
 
-- [ ] **R-03 — `POST /restart` absichern**
+- [x] **R-03 — `POST /restart` absichern**
   - Bereich: `src/core/api/routes/system.py:65–87`
   - Maßnahme: Gleiche Signatur-/Loopback-Prüfung wie `/shutdown/now`.
+  - Umsetzung: Loopback-Pflicht ohne `api_key`, sonst HTTP 403; bewusst kein HMAC, weil `/restart` wiederherstellbar ist und das Browser-Dashboard das Runtime-Secret nicht lesen kann.
   - Prio: Niedrig–Mittel · Aufwand: S
 
-- [ ] **R-04 — Plugin-/Instanznamen als Pfade validieren**
+- [x] **R-04 — Plugin-/Instanznamen als Pfade validieren**
   - Bereich: `src/core/api/updater.py:302–310,356–359,423–452`; `src/core/api/models.py:300,377`; `routes/mc_plugins.py:30–46`
   - Maßnahme: Namens-Regex, `resolve().is_relative_to(base)`, `instance_id` gegen Registry prüfen.
   - Prio: Mittel · Aufwand: S
 
-- [ ] **R-05 — Secret-Redaction für URL-Tokens**
+- [x] **R-05 — Secret-Redaction für URL-Tokens**
   - Bereich: `src/core/api/services/__init__.py:26–37`
   - Maßnahme: Webhook-URLs mit Credential-Anteil redigieren.
   - Prio: Niedrig–Mittel · Aufwand: S
 
-- [ ] **R-06 — Overlay-Theme-Werte escapen**
+- [x] **R-06 — Overlay-Theme-Werte escapen**
   - Bereich: `src/core/overlay.py` (`render_html`)
   - Maßnahme: `fade_in`/`fade_out`/`theme_style` validieren/escapen.
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **R-07 — GUI: Inline-Handler durch Listener ersetzen**
+- [x] **R-07 — GUI: Inline-Handler durch Listener ersetzen**
   - Bereich: `templates/gui/js/app-20-servers.js:226–260`
   - Maßnahme: `addEventListener` + `dataset`, `inst.port` escapen.
   - Abnahme: DOM-Test mit Sonderzeichen-ID.
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **R-08 — Upload-Größenlimits**
+- [x] **R-08 — Upload-Größenlimits**
   - Bereich: `routes/config_bundle.py:48`; `routes/mc_plugins.py:304–307`
   - Maßnahme: Größen-Cap/Streaming, 413.
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **R-09 — Zip-Extraktion: `is_relative_to` + Symlink-Schutz**
+- [x] **R-09 — Zip-Extraktion: `is_relative_to` + Symlink-Schutz**
   - Bereich: `src/core/api/updater.py:36–50`
   - Maßnahme: Pro Member prüfen.
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **R-10 — Hook-Trust-Boundary + Lade-Timeout**
+- [x] **R-10 — Hook-Trust-Boundary + Lade-Timeout**
   - Bereich: `src/core/hook_loader.py:316–356,520–544`
   - Maßnahme: Doku „vertrauenswürdiger Code“; Laden/Entladen mit Timeout; Test mit hängendem Hook.
+  - Umsetzung: Trust-Boundary im Modul-Docstring von `hook_loader.py` und in `docs/security-model.md` dokumentiert. Ein Timeout wird bewusst **nicht** erzwungen: Python-Threads lassen sich nicht sicher abbrechen, ein Watchdog würde nur einen Thread leaken. Verhalten bleibt unverändert.
   - Prio: Mittel · Aufwand: M
 
-- [ ] **R-11 — EventBus-Drop-Policy sichtbar machen**
+- [x] **R-11 — EventBus-Drop-Policy sichtbar machen**
   - Bereich: `src/core/api/eventbus.py:44,78–89`
   - Maßnahme: Drop-Zähler/Health sichtbar, ggf. separater Puffer für kritische Familien.
+  - Umsetzung: `stats()` liefert `dropped`/`dropped_by_type`; Logwarnung nennt die Gesamtzahl. Ein separater Puffer für kritische Familien wurde nicht ergänzt (nicht erforderlich für Sichtbarkeit).
   - Prio: Mittel · Aufwand: M
 
-- [ ] **R-12 — Shell-Actions: Windows-Argumente dokumentieren/verbessern**
+- [x] **R-12 — Shell-Actions: Windows-Argumente dokumentieren/verbessern**
   - Bereich: `src/python/main.py:2878–2912`
   - Maßnahme: `posix`-Verhalten dokumentieren, optional Windows-Konvention.
   - Prio: Mittel (Usability) · Aufwand: S
 
-- [ ] **R-13 — WebSocket: Geschwister-Task bei Fehler abbrechen**
+- [x] **R-13 — WebSocket: Geschwister-Task bei Fehler abbrechen**
   - Bereich: `src/core/api/routes/ws.py:99–105`
   - Maßnahme: `TaskGroup`/`cancel()` im `finally`.
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **R-14 — Config-Bundle-Import atomar/rollbackfähig**
+- [x] **R-14 — Config-Bundle-Import atomar/rollbackfähig**
   - Bereich: `src/core/api/services/config_bundle.py:228–244`
   - Maßnahme: Staging + atomarer Tausch oder Rollback.
   - Prio: Niedrig · Aufwand: M
 
-- [ ] **P1-01 — Spotify-OAuth-State zwingend prüfen**
+- [x] **P1-01 — Spotify-OAuth-State zwingend prüfen**
   - Bereich: `src/plugins/spotify/main.py:551–567`
   - Maßnahme: State nicht-leer, konstantzeitlich, einmalig, mit Ablauf.
   - Prio: Mittel · Aufwand: S
 
-- [ ] **P1-02 — Hook-Laden ohne Timeout (siehe R-10)**
+- [x] **P1-02 — Hook-Laden ohne Timeout (siehe R-10)**
+  - Umsetzung: wie R-10 nur dokumentiert; kein Timeout erzwungen.
   - Prio: Mittel · Aufwand: M
 
-- [ ] **P1-03 — Plugin-Polling: Backoff statt 100 ms**
+- [x] **P1-03 — Plugin-Polling: Backoff statt 100 ms**
   - Bereich: `src/core/base_plugin.py:624–676`
   - Maßnahme: Exponentielles Backoff mit Jitter.
   - Prio: Mittel · Aufwand: M
 
-- [ ] **P1-07 — Restore bei fehlgeschlagenem Pre-Snapshot abbrechen**
+- [x] **P1-07 — Restore bei fehlgeschlagenem Pre-Snapshot abbrechen**
   - Bereich: `src/core/api/services/backups.py:166–171`
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **P1-08 — `_open_with_check` mit Timeout**
+- [x] **P1-08 — `_open_with_check` mit Timeout**
   - Bereich: `src/core/api/routes/servers.py:792–798`
   - Prio: Niedrig · Aufwand: S
 
@@ -385,7 +390,7 @@ Block ausgeführt.
 |---|---|---|
 | 0 | K-01…K-04 (F821, CI, Ruff-Pin, Regressionstest) | erledigt |
 | 1 | P0-03…P0-12 (Korrektheit) | erledigt |
-| 2 | R-01…R-14, P1-01…P1-08 (Sicherheit/Robustheit) | offen |
+| 2 | R-01…R-14, P1-01…P1-08 (Sicherheit/Robustheit) | erledigt |
 | 3 | P1-04…P1-06, PERF-01…PERF-05 | offen |
 | 4 | T-02…T-06, DEP-01 | offen |
 | 5 | D-01…D-05, DEP-05 | offen |

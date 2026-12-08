@@ -285,3 +285,54 @@ class TestSecretRedaction:
         restored = (project_dir / "config.yaml").read_text(encoding="utf-8")
         assert "stored-secret" in restored
         assert "__REDACTED__" not in restored
+
+    def test_import_rejects_oversized_bundle(self, client, monkeypatch):
+        from core.api.routes import config_bundle
+
+        monkeypatch.setattr(config_bundle, "_MAX_BUNDLE_IMPORT_BYTES", 8)
+        resp = client.post(
+            "/api/v1/config-bundle/import",
+            files={"file": ("bundle.zip", b"x" * 32, "application/zip")},
+        )
+        assert resp.status_code == 413
+
+    def test_import_rolls_back_when_write_fails(self, client, project_dir, monkeypatch):
+        from core.api.services.config_bundle import ConfigBundleService
+
+        event_commands = project_dir / "data" / "event_commands.yaml"
+        event_commands.parent.mkdir(parents=True, exist_ok=True)
+        event_commands.write_text("original: true\n", encoding="utf-8")
+        config_file = project_dir / "config.yaml"
+        config_before = config_file.read_bytes() if config_file.exists() else None
+
+        original_write = ConfigBundleService._atomic_write_bytes
+        calls = {"count": 0}
+
+        def flaky_write(path, data):
+            calls["count"] += 1
+            if calls["count"] == 2:
+                raise OSError("disk full")
+            original_write(path, data)
+
+        monkeypatch.setattr(
+            ConfigBundleService, "_atomic_write_bytes", staticmethod(flaky_write)
+        )
+
+        bundle = _make_bundle(
+            {
+                "config/config.yaml": 'config_version: "1.0"\n',
+                "data/event_commands.yaml": "new: true\n",
+            }
+        )
+        resp = client.post(
+            "/api/v1/config-bundle/import",
+            files={"file": ("bundle.zip", bundle, "application/zip")},
+        )
+
+        assert resp.status_code == 500
+        # The first file was rolled back to its pre-import content; the
+        # second still holds its original content.
+        assert (config_file.read_bytes() if config_file.exists() else None) == (
+            config_before
+        )
+        assert event_commands.read_text(encoding="utf-8") == "original: true\n"

@@ -51,6 +51,8 @@ share:/give @a minecraft:firework_rocket 3
 
 # 10. Shell command: Discord webhook on follow (PC-side)
 # Note: & shell commands do NOT substitute {user} — the payload is static.
+# Commands are split with POSIX quoting and run without a shell, so pipes and
+# redirections do not work. On Windows use forward slashes in paths.
 #follow:&curl -X POST -H "Content-Type: application/json" -d "{\"content\":\"New follower!\"}" https://discord.com/api/webhooks/YOUR_WEBHOOK
 
 # 11. Disabled with ## – kept as template, won't fire

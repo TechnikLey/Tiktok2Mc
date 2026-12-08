@@ -260,25 +260,54 @@ class ConfigBundleService:
             for name, data in sorted(entries.items()):
                 self._validate_entry(name, data)
 
-            # Apply with a safety snapshot per target.
+            # Apply with a safety snapshot per target.  The whole import is
+            # rolled back when one file cannot be written, so a bundle can
+            # never leave the installation in a half-imported state.
+            originals: dict[Path, bytes | None] = {}
             applied: list[str] = []
-            for name, data in sorted(entries.items()):
-                target = self._target_for(name)
-                assert target is not None
-                category = self._category_for(name)
-                if name == "config/config.yaml" and target.exists():
-                    # Exported bundles carry placeholders instead of secrets —
-                    # restore the values already stored on the target machine.
-                    data = self._restore_stored_secrets(target, data)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                try:
-                    get_backup_manager().create_backup(target, category=category)
-                except OSError as exc:
-                    log.warning("Safety backup failed for %s: %s", target, exc)
-                self._atomic_write_bytes(target, data)
-                applied.append(name)
+            try:
+                for name, data in sorted(entries.items()):
+                    target = self._target_for(name)
+                    assert target is not None
+                    category = self._category_for(name)
+                    if name == "config/config.yaml" and target.exists():
+                        # Exported bundles carry placeholders instead of secrets —
+                        # restore the values already stored on the target machine.
+                        data = self._restore_stored_secrets(target, data)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    if target not in originals:
+                        originals[target] = (
+                            target.read_bytes() if target.exists() else None
+                        )
+                    try:
+                        get_backup_manager().create_backup(target, category=category)
+                    except OSError as exc:
+                        log.warning("Safety backup failed for %s: %s", target, exc)
+                    self._atomic_write_bytes(target, data)
+                    applied.append(name)
+            except OSError as exc:
+                log.error("Config bundle import failed, rolling back: %s", exc)
+                self._rollback(originals)
+                raise
 
         return {"applied": applied, "count": len(applied)}
+
+    @staticmethod
+    def _rollback(originals: dict[Path, bytes | None]) -> None:
+        """Restore every target touched by a failed import.
+
+        ``None`` means the file did not exist before the import and is
+        removed again.  Rollback failures are logged but not raised so the
+        original write error stays visible to the caller.
+        """
+        for target, previous in originals.items():
+            try:
+                if previous is None:
+                    target.unlink(missing_ok=True)
+                else:
+                    ConfigBundleService._atomic_write_bytes(target, previous)
+            except OSError as exc:
+                log.error("Rollback failed for %s: %s", target, exc)
 
     # ------------------------------------------------------------------
     # Path mapping

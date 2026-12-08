@@ -5,6 +5,7 @@ command handlers, state logic, and overlay HTML without HTTP calls.
 """
 
 import sys
+import time
 
 import pytest
 
@@ -388,6 +389,49 @@ class TestSpotifyControlPlugin:
     def test_on_comment_no_command(self, tmp_path, monkeypatch):
         p = self._make_plugin(tmp_path, monkeypatch)
         p._on_comment({"text": "   "})  # whitespace only, should not raise
+
+    def test_oauth_callback_requires_matching_state(self, tmp_path, monkeypatch):
+        p = self._make_plugin(tmp_path, monkeypatch)
+        exchanged = []
+        monkeypatch.setattr(p._client, "exchange_code", exchanged.append)
+        monkeypatch.setattr(p, "_notify_overlay", lambda: None)
+
+        p._auth_state = "expected"
+        p._auth_state_expires = time.monotonic() + 60
+        p._on_oauth_callback({"code": "abc", "state": "wrong"})
+        p._on_oauth_callback({"code": "abc"})
+
+        assert exchanged == []
+        # The invalid attempt consumes the expected state, so a later replay
+        # with the correct value is rejected too.
+        p._on_oauth_callback({"code": "abc", "state": "expected"})
+        assert exchanged == []
+
+    def test_oauth_callback_exchanges_code_once(self, tmp_path, monkeypatch):
+        p = self._make_plugin(tmp_path, monkeypatch)
+        exchanged = []
+        monkeypatch.setattr(p._client, "exchange_code", exchanged.append)
+        monkeypatch.setattr(p, "_notify_overlay", lambda: None)
+
+        p._auth_state = "expected"
+        p._auth_state_expires = time.monotonic() + 60
+        p._on_oauth_callback({"code": "abc", "state": "expected"})
+        assert exchanged == ["abc"]
+
+        p._on_oauth_callback({"code": "abc", "state": "expected"})
+        assert exchanged == ["abc"]
+
+    def test_oauth_callback_rejects_expired_state(self, tmp_path, monkeypatch):
+        p = self._make_plugin(tmp_path, monkeypatch)
+        exchanged = []
+        monkeypatch.setattr(p._client, "exchange_code", exchanged.append)
+
+        p._auth_state = "expected"
+        p._auth_state_expires = time.monotonic() - 1
+        p._on_oauth_callback({"code": "abc", "state": "expected"})
+
+        assert exchanged == []
+        assert p._auth_state is None
 
     def test_search_and_play_empty(self, tmp_path, monkeypatch):
         p = self._make_plugin(tmp_path, monkeypatch)

@@ -396,6 +396,26 @@ class TestBasePluginCommandPolling:
         assert len(calls) == 1
         assert calls[0]["n"] == 1
 
+    def test_failed_polls_back_off_exponentially(self, tmp_path, monkeypatch):
+        p = self._make_plugin(tmp_path, monkeypatch)
+        sleeps = []
+        polls = [0]
+
+        def mock_get(path, timeout=None):
+            polls[0] += 1
+            if polls[0] <= 3:
+                return None
+            p._running = False
+            return {"commands": []}
+
+        monkeypatch.setattr(p, "_http_get", mock_get)
+        monkeypatch.setattr("core.base_plugin.time.sleep", sleeps.append)
+        monkeypatch.setattr("core.base_plugin.random.uniform", lambda _a, _b: 1.0)
+        p._running = True
+        p._command_polling_loop()
+
+        assert sleeps == [0.1, 0.2, 0.4]
+
     def test_unhandled_calls_on_command(self, tmp_path, monkeypatch):
         from core.base_plugin import BasePlugin
 

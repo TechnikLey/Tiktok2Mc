@@ -123,6 +123,23 @@ class TestEventBus:
         assert q.qsize() == 2000
 
     @pytest.mark.asyncio
+    async def test_queue_full_increments_drop_counters(self):
+        from core.api.eventbus import EventBus
+
+        bus = EventBus()
+        q = bus.subscribe()
+        for i in range(2000):
+            await q.put({"i": i})
+
+        await bus.publish("dropped", {})
+        await bus.publish("dropped", {})
+
+        stats = bus.stats()
+        assert stats["dropped"] == 2
+        assert stats["dropped_by_type"] == {"dropped": 2}
+        assert stats["subscriber_queues"] == 1
+
+    @pytest.mark.asyncio
     async def test_publish_no_subscribers(self):
         from core.api.eventbus import EventBus
 

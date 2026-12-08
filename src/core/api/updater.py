@@ -13,6 +13,7 @@ import json
 import logging
 import re
 import shutil
+import stat
 import time
 import urllib.error
 import urllib.request
@@ -21,6 +22,11 @@ from typing import Any
 
 from packaging import version as version_parse
 
+from core.api.path_safety import (
+    UnsafePathNameError,
+    resolve_under,
+    validate_path_segment,
+)
 from core.checksum import (
     fetch_checksum,
     find_checksum_asset_url,
@@ -32,21 +38,39 @@ log = logging.getLogger(__name__)
 _TIMEOUT = 10
 _USER_AGENT = "Tiktok2Mc-Updater/1.0"
 
+# Package archives are small; a bigger payload is treated as hostile.
+_MAX_EXTRACT_BYTES = 512 * 1024 * 1024
+
 
 def _safe_extract_zip(zip_path: Path, dest: Path) -> None:
-    """Extract *zip_path* into *dest*, rejecting path traversal members.
+    """Extract *zip_path* into *dest*, rejecting unsafe members.
 
     Zip slip protection, mirrors src/python/update.py — a crafted archive
-    must never be able to write outside the extraction directory.
+    must never be able to write outside the extraction directory.  Absolute
+    paths, drive letters, ``..`` segments, symlinks and archives that expand
+    beyond :data:`_MAX_EXTRACT_BYTES` are rejected.
+
+    Raises:
+        ValueError: If any member is unsafe or the expanded size is too large.
     """
     import zipfile
 
     with zipfile.ZipFile(zip_path, "r") as zf:
-        dest_resolved = str(dest.resolve())
+        dest_resolved = dest.resolve()
+        total_size = 0
         for member in zf.infolist():
-            target = (dest / member.filename).resolve()
-            if not str(target).startswith(dest_resolved):
+            member_path = Path(member.filename)
+            if member_path.is_absolute() or member_path.drive:
                 raise ValueError(f"Zip slip attempt: {member.filename}")
+            target = (dest / member.filename).resolve()
+            if not target.is_relative_to(dest_resolved):
+                raise ValueError(f"Zip slip attempt: {member.filename}")
+            mode = member.external_attr >> 16
+            if stat.S_ISLNK(mode):
+                raise ValueError(f"Zip symlink rejected: {member.filename}")
+            total_size += max(0, member.file_size)
+            if total_size > _MAX_EXTRACT_BYTES:
+                raise ValueError("Zip archive expands beyond the size limit")
         zf.extractall(dest)
 
 
@@ -302,13 +326,23 @@ class PackageUpdateChecker:
         name = pkg.get("name", "")
         update_url = pkg.get("update_url", "")
 
+        try:
+            name = validate_path_segment(name, kind="package name")
+        except UnsafePathNameError as exc:
+            log.warning("Refusing package update: %s", exc)
+            return False
+
         if not isinstance(update_url, str) or not update_url.strip():
             log.warning("No valid update_url for '%s'", name)
             return False
         update_url = update_url.strip()
 
         # The package lives directly under *base_dir*.
-        pkg_dir = base_dir / name
+        try:
+            pkg_dir = resolve_under(base_dir, name)
+        except UnsafePathNameError as exc:
+            log.warning("Refusing package update: %s", exc)
+            return False
 
         # Fetch latest release info. ``assets``/``target_asset`` only exist for
         # the GitHub branch; initialise them so later checksum logic can rely

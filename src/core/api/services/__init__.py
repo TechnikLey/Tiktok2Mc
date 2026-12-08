@@ -1,9 +1,12 @@
 """``ApiService``: comment-preserving read/write access to ``config/config.yaml``."""
 
+from __future__ import annotations
+
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ruamel.yaml.comments import CommentedMap
 
@@ -27,6 +30,25 @@ _SECRET_KEY_NAMES = frozenset(
     {"password", "secret", "token", "api_key", "github_token"}
 )
 
+# URL-bearing config keys (outbound webhooks, callbacks, API endpoints).
+# Their value is not a secret per se, but webhook URLs often embed a token
+# in the userinfo, query string or path (Discord/Slack webhooks).
+_URL_KEY_HINTS = ("url", "webhook", "callback", "endpoint")
+_URL_SECRET_QUERY_KEYS = frozenset(
+    {
+        "token",
+        "key",
+        "secret",
+        "api_key",
+        "apikey",
+        "access_token",
+        "auth",
+        "signature",
+        "sig",
+        "password",
+    }
+)
+
 
 def _is_secret_key(key: Any) -> bool:
     """Return whether a config key holds a secret value.
@@ -37,30 +59,107 @@ def _is_secret_key(key: Any) -> bool:
     return str(key).lower() in _SECRET_KEY_NAMES
 
 
-def _redact(value: Any) -> Any:
-    """Deep-copy *value*, replacing secret strings with the placeholder."""
+def _is_url_key(key: Any) -> bool:
+    """Return whether a key likely holds a URL that may embed credentials."""
+    lowered = str(key).lower()
+    return any(hint in lowered for hint in _URL_KEY_HINTS)
+
+
+def _is_redactable_key(key: Any) -> bool:
+    """Return whether a value under *key* may be replaced by the placeholder."""
+    return _is_secret_key(key) or _is_url_key(key)
+
+
+def _redact_url(value: str) -> str:
+    """Mask credentials embedded in a URL (userinfo, query, webhook token).
+
+    Plain URLs are returned unchanged so the config editor keeps useful
+    values.  The function is deliberately conservative: it only rewrites the
+    parts that are known credential carriers.
+    """
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return value
+    if not parts.scheme or not parts.netloc:
+        return value
+
+    netloc = parts.netloc
+    if "@" in netloc:
+        netloc = f"{REDACTED_PLACEHOLDER}@{netloc.rsplit('@', 1)[1]}"
+
+    query_pairs = parse_qsl(parts.query, keep_blank_values=True)
+    redacted_query = [
+        (
+            key,
+            REDACTED_PLACEHOLDER
+            if key.lower() in _URL_SECRET_QUERY_KEYS and val
+            else val,
+        )
+        for key, val in query_pairs
+    ]
+    query_changed = redacted_query != query_pairs
+
+    segments = parts.path.split("/")
+    path_changed = False
+    for index, segment in enumerate(segments):
+        lowered = segment.lower()
+        if lowered in {"webhooks", "services"} and index + 1 < len(segments):
+            # Discord: /api/webhooks/<id>/<token> — the id identifies the
+            # webhook and is not a credential, so only the token is masked.
+            # Slack: /services/T/B/X — every following segment is secret.
+            start = index + 2 if lowered == "webhooks" else index + 1
+            for follow in range(start, len(segments)):
+                if segments[follow]:
+                    segments[follow] = REDACTED_PLACEHOLDER
+                    path_changed = True
+            break
+
+    if netloc == parts.netloc and not query_changed and not path_changed:
+        return value
+
+    return urlunsplit(
+        (
+            parts.scheme,
+            netloc,
+            "/".join(segments) if path_changed else parts.path,
+            urlencode(redacted_query) if query_changed else parts.query,
+            parts.fragment,
+        )
+    )
+
+
+def _redact(value: Any, key: Any = None) -> Any:
+    """Deep-copy *value*, replacing secret strings with the placeholder.
+
+    URL-bearing keys are passed through :func:`_redact_url` instead of being
+    fully masked, so credentials embedded in webhook URLs are hidden while
+    the rest of the URL stays editable.
+    """
     if isinstance(value, dict):
         return {
-            key: REDACTED_PLACEHOLDER
-            if _is_secret_key(key) and isinstance(val, str) and val
-            else _redact(val)
-            for key, val in value.items()
+            item_key: REDACTED_PLACEHOLDER
+            if _is_secret_key(item_key) and isinstance(item_val, str) and item_val
+            else _redact(item_val, item_key)
+            for item_key, item_val in value.items()
         }
     if isinstance(value, list):
-        return [_redact(item) for item in value]
+        return [_redact(item, key) for item in value]
+    if isinstance(value, str) and _is_url_key(key):
+        return _redact_url(value)
     return value
 
 
-def _strip_redacted(value: Any) -> Any:
+def _strip_redacted(value: Any, key: Any = None) -> Any:
     """Remove placeholder leaves so config merges keep the stored secrets."""
     if isinstance(value, dict):
         return {
-            key: _strip_redacted(val)
-            for key, val in value.items()
-            if not (_is_secret_key(key) and val == REDACTED_PLACEHOLDER)
+            item_key: _strip_redacted(item_val, item_key)
+            for item_key, item_val in value.items()
+            if not (_is_redactable_key(item_key) and item_val == REDACTED_PLACEHOLDER)
         }
     if isinstance(value, list):
-        return [_strip_redacted(item) for item in value]
+        return [_strip_redacted(item, key) for item in value]
     return value
 
 
@@ -220,8 +319,8 @@ class ApiService:
                                     old_nested_key not in new_val
                                     # Redacted GET responses strip secret leaves;
                                     # deleting them here would erase the stored
-                                    # password/token instead of preserving it.
-                                    and not _is_secret_key(old_nested_key)
+                                    # password/token/webhook instead of preserving it.
+                                    and not _is_redactable_key(old_nested_key)
                                 ):
                                     del old_val[old_nested_key]
 

@@ -5,6 +5,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException, Request
 
+from core.api.api_key import get_api_key
 from core.api.shutdown_signature import (
     HDR_IDENTITY,
     HDR_NONCE,
@@ -20,6 +21,8 @@ from core.shutdown import ShutdownReason, get_shutdown_controller
 log = logging.getLogger(__name__)
 
 router = APIRouter(tags=["System"])
+
+_LOCALHOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 
 
 def _request_context(request: Request, *, reason: str = "") -> dict:
@@ -63,11 +66,33 @@ def _log_and_audit(request: Request, reason: str, **extra: object) -> None:
 
 
 @router.post("/restart")
-async def restart_system():
+async def restart_system(request: Request):
     """Request a clean restart of the backend services.
 
     The GUI shell survives the restart and reloads when the API comes back.
+
+    A restart is recoverable, so it intentionally does not require the HMAC
+    signature used by ``/shutdown/now`` (the browser dashboard cannot read
+    the runtime secret).  It is still restricted to loopback clients unless
+    an API key is configured: an unauthenticated remote caller must not be
+    able to restart the backend just because the API is bound to ``0.0.0.0``.
+
+    Raises:
+        HTTPException: 403 for unauthenticated remote clients, 409 when the
+            supervisor is not in a restartable state, 500 on unexpected
+            scheduling errors.
     """
+    client_host = request.client.host if request.client else ""
+    if client_host not in _LOCALHOSTS and not get_api_key():
+        log.warning(
+            "[RESTART] rejected unauthenticated remote restart from %s",
+            client_host or "unknown",
+        )
+        raise HTTPException(
+            status_code=403,
+            detail="Remote restart requires a configured api_key.",
+        )
+
     supervisor = get_supervisor()
     if supervisor.state not in {
         SupervisorState.IDLE,
@@ -80,7 +105,7 @@ async def restart_system():
         )
     try:
         asyncio.create_task(supervisor.restart())
-        log.info("Restart requested via API")
+        log.info("Restart requested via API (client=%s)", client_host or "unknown")
         return {"status": "restart_requested"}
     except Exception as e:  # any unexpected error becomes an HTTP 500
         log.exception("Failed to request restart")

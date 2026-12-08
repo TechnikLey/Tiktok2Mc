@@ -4,10 +4,21 @@ family enforcement on POST /api/v1/events.
 * ``POST /api/v1/events/ingest`` publishes a namespaced event on the bus
   and optionally dispatches an actions.mca trigger in the same call.
 * Reserved core families (tiktok.*, minecraft.*) can only be published by
-  the trusted bridge (``X-T2M-Source: bridge`` header).
+  the trusted bridge (``X-T2M-Source: bridge`` plus the per-install
+  ``X-T2M-Bridge-Token`` header).
 """
 
 from unittest.mock import MagicMock, patch
+
+from core.bridge_auth import BRIDGE_TOKEN_HEADER, ensure_bridge_secret
+
+
+def _bridge_headers() -> dict[str, str]:
+    """Return headers that authenticate as the local bridge process."""
+    return {
+        "X-T2M-Source": "bridge",
+        BRIDGE_TOKEN_HEADER: ensure_bridge_secret(),
+    }
 
 
 class TestReservedEventFamilies:
@@ -23,11 +34,30 @@ class TestReservedEventFamilies:
         )
         assert resp.status_code == 403
 
-    def test_inject_allows_tiktok_with_bridge_header(self, client):
+    def test_inject_rejects_source_header_without_token(self, client):
         resp = client.post(
             "/api/v1/events",
             json={"type": "tiktok.gift", "data": {"user": "alice"}},
             headers={"X-T2M-Source": "bridge"},
+        )
+        assert resp.status_code == 403
+
+    def test_inject_rejects_wrong_bridge_token(self, client):
+        resp = client.post(
+            "/api/v1/events",
+            json={"type": "tiktok.gift", "data": {"user": "alice"}},
+            headers={
+                "X-T2M-Source": "bridge",
+                BRIDGE_TOKEN_HEADER: "not-the-real-token",
+            },
+        )
+        assert resp.status_code == 403
+
+    def test_inject_allows_tiktok_with_bridge_credentials(self, client):
+        resp = client.post(
+            "/api/v1/events",
+            json={"type": "tiktok.gift", "data": {"user": "alice"}},
+            headers=_bridge_headers(),
         )
         assert resp.status_code == 200
 

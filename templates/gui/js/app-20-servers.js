@@ -226,8 +226,44 @@ function renderServerManager() {
     instancesEl.innerHTML = instances.map(inst => renderServerCard(inst)).join('');
   }
 
+  _bindServerCardEvents(instancesEl);
   renderVersionLibrary(versionsList);
   loadMcPlugins();
+}
+
+/** Attach delegated listeners to dynamically rendered server cards once. */
+function _bindServerCardEvents(container) {
+  if (container.dataset.cardEventsBound === '1') return;
+  container.dataset.cardEventsBound = '1';
+  container.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-server-action]');
+    if (!button || button.disabled) return;
+    const action = button.dataset.serverAction;
+    const instanceId = button.dataset.instance || '';
+    if (action === 'start' || action === 'stop' || action === 'restart') {
+      serverCardAction(instanceId, action);
+    } else if (action === 'open-folder') {
+      openServerFolder(instanceId);
+    } else if (action === 'delete') {
+      deleteServerInstance(instanceId);
+    } else if (action === 'switch-version') {
+      openServerSwitchModal();
+    }
+  });
+  container.addEventListener('change', (event) => {
+    const toggle = event.target.closest('[data-auto-start]');
+    if (toggle) toggleAutoStart(toggle.dataset.autoStart, toggle.checked);
+  });
+}
+
+/** Attach delegated listeners to the version library once. */
+function _bindVersionLibraryEvents(container) {
+  if (container.dataset.versionEventsBound === '1') return;
+  container.dataset.versionEventsBound = '1';
+  container.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-version-action="remove"]');
+    if (button) serverManagerPromptRemove(button.dataset.version);
+  });
 }
 
 /** Render one server card with state-dependent actions and metadata. */
@@ -255,13 +291,13 @@ function renderServerCard(inst) {
         </span>
       </div>
       <div class="server-card-actions-top">
-        <button class="btn btn--sm btn--success server-action-btn" onclick="serverCardAction('${instId}', 'start')" title="Start" ${state === 'running' || state === 'starting' || state === 'stopping' || notInstalled ? 'disabled' : ''}>
+        <button class="btn btn--sm btn--success server-action-btn" data-server-action="start" data-instance="${instId}" title="Start" ${state === 'running' || state === 'starting' || state === 'stopping' || notInstalled ? 'disabled' : ''}>
           <svg width="14" height="14" viewBox="0 0 24 24"><polygon points="5,3 19,12 5,21" fill="currentColor"/></svg>
         </button>
-        <button class="btn btn--sm btn--danger server-action-btn" onclick="serverCardAction('${instId}', 'stop')" title="Stop" ${state !== 'running' ? 'disabled' : ''}>
+        <button class="btn btn--sm btn--danger server-action-btn" data-server-action="stop" data-instance="${instId}" title="Stop" ${state !== 'running' ? 'disabled' : ''}>
           <svg width="14" height="14" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" fill="currentColor"/></svg>
         </button>
-        <button class="btn btn--sm btn--secondary server-action-btn" onclick="serverCardAction('${instId}', 'restart')" title="Restart" ${state !== 'running' ? 'disabled' : ''}>
+        <button class="btn btn--sm btn--secondary server-action-btn" data-server-action="restart" data-instance="${instId}" title="Restart" ${state !== 'running' ? 'disabled' : ''}>
           <svg width="14" height="14" viewBox="0 0 24 24"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4C7.58 4 4.01 7.58 4.01 12S7.58 20 12 20c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" fill="currentColor"/></svg>
         </button>
       </div>
@@ -271,7 +307,7 @@ function renderServerCard(inst) {
       <div class="server-card-meta">
         <div class="server-card-meta-item">
           <span class="server-card-label">Status</span>
-          <span class="server-card-value server-state-text server-state-text--${state}">${stateLabel}</span>
+          <span class="server-card-value server-state-text server-state-text--${state}">${escapeHtml(stateLabel)}</span>
         </div>
         <div class="server-card-meta-item">
           <span class="server-card-label">Uptime</span>
@@ -279,7 +315,7 @@ function renderServerCard(inst) {
         </div>
         <div class="server-card-meta-item">
           <span class="server-card-label">Port</span>
-          <span class="server-card-value code">${inst.port || '25565'}</span>
+          <span class="server-card-value code">${escapeHtml(String(inst.port ?? '25565'))}</span>
         </div>
         <div class="server-card-meta-item">
           <span class="server-card-label">Path</span>
@@ -289,12 +325,12 @@ function renderServerCard(inst) {
     </div>
     <div class="server-card-footer">
       <label class="server-auto-start-toggle" title="${I18N.t('servers.autoStartTooltip')}">
-        <input type="checkbox" ${inst.auto_start ? 'checked' : ''} onchange="toggleAutoStart('${instId}', this.checked)">
+        <input type="checkbox" ${inst.auto_start ? 'checked' : ''} data-auto-start="${instId}">
         <span>${I18N.t('servers.autoStart')}</span>
       </label>
-      <button class="btn btn--sm btn--secondary" onclick="openServerSwitchModal()">Switch Version</button>
-      <button class="btn btn--sm btn--secondary" onclick="openServerFolder('${instId}')">Open Folder</button>
-      ${instId !== 'default' ? '<button class="btn btn--sm btn--danger-ghost" onclick="deleteServerInstance(\'' + escapeHtml(instId) + '\')" title="Delete server">Delete</button>' : ''}
+      <button class="btn btn--sm btn--secondary" data-server-action="switch-version">Switch Version</button>
+      <button class="btn btn--sm btn--secondary" data-server-action="open-folder" data-instance="${instId}">Open Folder</button>
+      ${instId !== 'default' ? '<button class="btn btn--sm btn--danger-ghost" data-server-action="delete" data-instance="' + instId + '" title="Delete server">Delete</button>' : ''}
     </div>
   </div>`;
 }
@@ -324,12 +360,13 @@ function renderVersionLibrary(versionsList) {
         '<div class="version-card-path"><code>' + escapeHtml(v.path) + '</code> ' + sizeStr + '</div>' +
       '</div>' +
       '<div class="version-card-actions">' +
-        '<button class="btn btn--sm btn--danger-ghost" onclick="serverManagerPromptRemove(\'' + escapeHtml(v.version) + '\')" title="Remove version">Remove</button>' +
+        '<button class="btn btn--sm btn--danger-ghost" data-version-action="remove" data-version="' + escapeHtml(v.version) + '" title="Remove version">Remove</button>' +
       '</div>' +
     '</div>';
   }
   html += '</div>';
   versionsList.innerHTML = html;
+  _bindVersionLibraryEvents(versionsList);
 }
 
 /** Return the CSS badge class for a server version's safety category. */
@@ -650,15 +687,33 @@ function renderMcPluginsList(listEl, countEl, instanceId) {
       '</div>' +
       '<div class="mc-plugin-card-actions">' +
         (p.enabled
-          ? '<button class="btn btn--sm btn--warning-ghost" onclick="toggleMcPlugin(\'' + escapeHtml(instanceId) + '\', \'' + safeId + '\', false)" title="Disable">' + I18N.t('common.disable') + '</button>'
-          : '<button class="btn btn--sm btn--success-ghost" onclick="toggleMcPlugin(\'' + escapeHtml(instanceId) + '\', \'' + safeId + '\', true)" title="Enable">' + I18N.t('common.enable') + '</button>'
+          ? '<button class="btn btn--sm btn--warning-ghost" data-mc-plugin-action="disable" data-plugin-id="' + safeId + '" title="Disable">' + I18N.t('common.disable') + '</button>'
+          : '<button class="btn btn--sm btn--success-ghost" data-mc-plugin-action="enable" data-plugin-id="' + safeId + '" title="Enable">' + I18N.t('common.enable') + '</button>'
         ) +
-        '<button class="btn btn--sm btn--danger-ghost" onclick="deleteMcPlugin(\'' + escapeHtml(instanceId) + '\', \'' + safeId + '\')" title="Delete">' + I18N.t('common.delete') + '</button>' +
+        '<button class="btn btn--sm btn--danger-ghost" data-mc-plugin-action="delete" data-plugin-id="' + safeId + '" title="Delete">' + I18N.t('common.delete') + '</button>' +
       '</div>' +
     '</div>';
   }
   html += '</div>';
   listEl.innerHTML = html;
+  _bindMcPluginEvents(listEl, instanceId);
+}
+
+/** Attach delegated listeners to the Minecraft plugin list once. */
+function _bindMcPluginEvents(listEl, instanceId) {
+  if (listEl.dataset.mcPluginEventsBound === '1') return;
+  listEl.dataset.mcPluginEventsBound = '1';
+  listEl.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-mc-plugin-action]');
+    if (!button || button.disabled) return;
+    const pluginName = button.dataset.pluginId;
+    const action = button.dataset.mcPluginAction;
+    if (action === 'enable' || action === 'disable') {
+      toggleMcPlugin(instanceId, pluginName, action === 'enable');
+    } else if (action === 'delete') {
+      deleteMcPlugin(instanceId, pluginName);
+    }
+  });
 }
 
 const _CRITICAL_MC_PLUGINS = ['MinecraftServerAPI-1.21.x', 'DelayedTNT'];

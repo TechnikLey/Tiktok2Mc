@@ -388,6 +388,40 @@ class TestSafeExtractZip:
 
         assert not (tmp_path / "escaped.py").exists()
 
+    def test_rejects_symlink_member(self, tmp_path: Path):
+        import stat
+        import zipfile
+
+        from core.api.updater import _safe_extract_zip
+
+        archive = tmp_path / "link.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            info = zipfile.ZipInfo("link")
+            info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            zf.writestr(info, "target.py")
+
+        dest = tmp_path / "dest"
+        dest.mkdir()
+
+        with pytest.raises(ValueError, match="symlink"):
+            _safe_extract_zip(archive, dest)
+
+    def test_rejects_oversized_expansion(self, tmp_path: Path, monkeypatch):
+        import zipfile
+
+        from core.api import updater
+
+        monkeypatch.setattr(updater, "_MAX_EXTRACT_BYTES", 4)
+        archive = tmp_path / "big.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("a.txt", "0123456789")
+
+        dest = tmp_path / "dest"
+        dest.mkdir()
+
+        with pytest.raises(ValueError, match="size limit"):
+            updater._safe_extract_zip(archive, dest)
+
 
 class TestInstallUpdateIntegrity:
     def _make_checker(self):

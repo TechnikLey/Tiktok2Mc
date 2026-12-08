@@ -53,6 +53,7 @@ from TikTokLive.events import (
 from core import mcrcon_compat  # noqa: F401  (thread-safe mcrcon timeouts)
 from core.analytics import AnalyticsConfig, get_analytics_aggregator
 from core.api.services.datapack import sync_datapack
+from core.bridge_auth import BRIDGE_TOKEN_HEADER, read_bridge_secret
 from core.config_lock import read_config_version
 from core.crash_manager import get_crash_manager
 from core.error_codes import (
@@ -1373,6 +1374,21 @@ API_BASE = "http://127.0.0.1:{}/api/v1".format(
 )
 
 
+def _api_post_headers() -> dict[str, str]:
+    """Build the headers for publishing reserved events to the control plane.
+
+    The ``X-T2M-Source`` marker alone is not trusted (any local process can
+    set it); the API additionally requires the per-install bridge token that
+    both processes read from the runtime directory.  When the token is not
+    available the header is omitted and the API rejects reserved families.
+    """
+    headers = {"Content-Type": "application/json", "X-T2M-Source": "bridge"}
+    token = read_bridge_secret()
+    if token:
+        headers[BRIDGE_TOKEN_HEADER] = token
+    return headers
+
+
 # ==========================================
 # EventBus publisher
 # ==========================================
@@ -1386,7 +1402,7 @@ def _publish_event(event_type: str, event_data: dict) -> None:
             data=body,
             # Trusted-publisher marker: reserved core event families
             # (minecraft.*, tiktok.*) are rejected without it.
-            headers={"Content-Type": "application/json", "X-T2M-Source": "bridge"},
+            headers=_api_post_headers(),
             method="POST",
         )
         urllib.request.urlopen(req, timeout=3)
@@ -1449,7 +1465,7 @@ def _report_degraded_bridge(
         req = urllib.request.Request(
             f"{API_BASE}/events",
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json", "X-T2M-Source": "bridge"},
+            headers=_api_post_headers(),
             method="POST",
         )
         urllib.request.urlopen(req, timeout=3)
@@ -1729,7 +1745,7 @@ def _post_tiktok_status(body: bytes) -> None:
         req = urllib.request.Request(
             f"{API_BASE}/events",
             data=body,
-            headers={"Content-Type": "application/json", "X-T2M-Source": "bridge"},
+            headers=_api_post_headers(),
             method="POST",
         )
         urllib.request.urlopen(req, timeout=3)
@@ -1746,7 +1762,7 @@ def _post_tiktok_event_api(body: bytes) -> None:
         req = urllib.request.Request(
             f"{API_BASE}/events",
             data=body,
-            headers={"Content-Type": "application/json", "X-T2M-Source": "bridge"},
+            headers=_api_post_headers(),
             method="POST",
         )
         urllib.request.urlopen(req, timeout=3)
@@ -2876,11 +2892,22 @@ def run_signal_server():
 
 
 def execute_http_command_sync(cmd: str):
-    """Run a shell command configured as an HTTP action.
+    """Run a shell command configured as a ``&`` action.
 
-    Uses ``shlex.split`` and ``subprocess.run`` with ``check=True`` and a
-    30-second timeout. Invalid syntax, timeouts and non-zero exits are logged;
-    the function returns ``None``."""
+    The command string is split with :func:`shlex.split` using **POSIX**
+    quoting rules on every platform and executed directly (no shell) with
+    ``check=True`` and a 30-second timeout.  This means:
+
+    * Arguments are never interpreted by ``cmd.exe``/``sh``, so shell
+      metacharacters (``|``, ``>``, ``&&``) are passed verbatim and do not
+      work; use a helper script if you need a shell.
+    * On Windows, backslashes inside unquoted arguments act as escape
+      characters.  Write paths with forward slashes (``C:/Tools/x.exe``) or
+      wrap the whole argument in single quotes (``'C:\\Tools\\x.exe'``).
+
+    Invalid syntax, timeouts and non-zero exits are logged; the function
+    returns ``None``.
+    """
 
     try:
         args = shlex.split(cmd)
@@ -3714,7 +3741,7 @@ def _notify_datapack_changed(changed: bool, instances: list[str]) -> None:
         req = urllib.request.Request(
             f"{API_BASE}/events",
             data=body,
-            headers={"Content-Type": "application/json", "X-T2M-Source": "bridge"},
+            headers=_api_post_headers(),
             method="POST",
         )
         urllib.request.urlopen(req, timeout=3)

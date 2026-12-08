@@ -152,7 +152,9 @@ class BackupService:
 
         A safety snapshot of the current target is created first, so a
         restore itself can be undone.  Raises ``ValueError`` for unknown
-        categories or unsafe file names.
+        categories or unsafe file names, and ``RuntimeError`` when the
+        safety snapshot cannot be written (the restore is then aborted
+        rather than overwriting the live file without a fallback).
 
         *target* is an optional custom restore path (relative to the
         project root).  Required for categories without a fixed target
@@ -166,7 +168,12 @@ class BackupService:
         try:
             self._manager.create_backup(resolved_target, category=category)
         except OSError as exc:
-            log.warning("Pre-restore snapshot failed for %s: %s", resolved_target, exc)
+            # Without a snapshot the restore cannot be undone; overwriting the
+            # live file anyway would trade one recoverable mistake for another.
+            log.error("Pre-restore snapshot failed for %s: %s", resolved_target, exc)
+            raise RuntimeError(
+                f"Cannot restore '{filename}': safety snapshot failed: {exc}"
+            ) from exc
 
         self._manager.restore_backup(backup_path, resolved_target)
         return {

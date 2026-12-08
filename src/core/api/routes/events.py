@@ -1,6 +1,7 @@
 """Event ingestion and SSE streaming endpoints used by the bridge and GUI."""
 
 import asyncio
+import hmac
 import json
 import logging
 import re
@@ -10,6 +11,7 @@ from starlette.responses import StreamingResponse
 
 from core.api.eventbus import event_bus
 from core.api.services.reaction_catalog import validate_event_payload
+from core.bridge_auth import BRIDGE_TOKEN_HEADER, read_bridge_secret
 from core.error_codes import API_0009, API_0010
 
 log = logging.getLogger(__name__)
@@ -17,7 +19,8 @@ log = logging.getLogger(__name__)
 router = APIRouter(tags=["Events"])
 
 # Core event families can only be published by the bridge process. The
-# bridge marks its posts with ``X-T2M-Source: bridge``; every other caller
+# bridge marks its posts with ``X-T2M-Source: bridge`` and authenticates
+# with the per-install token from ``core.bridge_auth``; every other caller
 # (plugins, hooks via raw HTTP, external tools) must use its own namespace.
 RESERVED_EVENT_PREFIXES = ("tiktok.", "minecraft.")
 BRIDGE_SOURCE_HEADER = "X-T2M-Source"
@@ -27,19 +30,33 @@ BRIDGE_SOURCE_VALUE = "bridge"
 _EVENT_TYPE_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}(\.[A-Za-z0-9_.-]{1,128})$")
 
 
-def _is_trusted_bridge(source_header: str | None) -> bool:
-    """Return whether the request's source header identifies the bridge process."""
-    return source_header == BRIDGE_SOURCE_VALUE
+def _is_trusted_bridge(source_header: str | None, token_header: str | None) -> bool:
+    """Return whether the request carries the bridge identity and token.
+
+    The source header alone is not trusted because any local process can
+    set it; the request must also present the per-install token written by
+    :func:`core.bridge_auth.ensure_bridge_secret`.
+    """
+    if source_header != BRIDGE_SOURCE_VALUE:
+        return False
+    expected = read_bridge_secret()
+    if expected is None:
+        return False
+    return hmac.compare_digest(token_header or "", expected)
 
 
-def _check_reserved_type(event_type: str, source_header: str | None) -> None:
+def _check_reserved_type(
+    event_type: str,
+    source_header: str | None,
+    token_header: str | None,
+) -> None:
     """Reject writes to reserved core event families from untrusted callers."""
     if event_type.startswith(RESERVED_EVENT_PREFIXES) and not _is_trusted_bridge(
-        source_header
+        source_header, token_header
     ):
         log.warning(
             "%s: rejected publish of reserved event type '%s' "
-            "(missing/invalid %s header)",
+            "(missing/invalid %s header or bridge token)",
             API_0009.code,
             event_type,
             BRIDGE_SOURCE_HEADER,
@@ -135,6 +152,7 @@ async def event_stream(
 async def inject_event(
     body: dict,
     x_t2m_source: str | None = Header(default=None, alias=BRIDGE_SOURCE_HEADER),
+    x_t2m_bridge_token: str | None = Header(default=None, alias=BRIDGE_TOKEN_HEADER),
 ):
     """Inject an event into the bus from any component.
 
@@ -143,8 +161,9 @@ async def inject_event(
         {"type": "custom.event", "data": {"key": "value"}}
 
     Reserved core event families (``tiktok.*``, ``minecraft.*``) are only
-    accepted from the trusted bridge (``X-T2M-Source: bridge``); all other
-    publishers must use their own namespace.
+    accepted from the trusted bridge (``X-T2M-Source: bridge`` plus the
+    per-install bridge token); all other publishers must use their own
+    namespace.
     """
     try:
         event_type = body.get("type", "external.event")
@@ -153,7 +172,7 @@ async def inject_event(
             raise HTTPException(status_code=422, detail="'type' must be a string")
         if not isinstance(data, dict):
             raise HTTPException(status_code=422, detail="'data' must be a dict")
-        _check_reserved_type(event_type, x_t2m_source)
+        _check_reserved_type(event_type, x_t2m_source, x_t2m_bridge_token)
         _validate_payload(event_type, data)
         await event_bus.publish(event_type, data)
         return {"status": "ok", "event": event_type}
@@ -168,6 +187,7 @@ async def inject_event(
 async def ingest_event(
     body: dict,
     x_t2m_source: str | None = Header(default=None, alias=BRIDGE_SOURCE_HEADER),
+    x_t2m_bridge_token: str | None = Header(default=None, alias=BRIDGE_TOKEN_HEADER),
 ):
     """Generic structured inbound for extensions and external systems.
 
@@ -197,7 +217,7 @@ async def ingest_event(
             raise HTTPException(status_code=422, detail="'type' is required")
         event_type = event_type.strip()
         _validate_event_type(event_type)
-        _check_reserved_type(event_type, x_t2m_source)
+        _check_reserved_type(event_type, x_t2m_source, x_t2m_bridge_token)
 
         data = body.get("data", {})
         if not isinstance(data, dict):

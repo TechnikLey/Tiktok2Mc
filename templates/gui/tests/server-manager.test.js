@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 function renderServerCard(inst) {
   return window.renderServerCard(inst);
@@ -10,8 +10,52 @@ function parseCard(html) {
   return wrapper.firstElementChild;
 }
 
-describe('renderServerCard', () => {
+describe('renderServerManager action delegation', () => {
   beforeEach(() => {
+    window.loadMcPlugins = () => {};
+    window.showToast = () => {};
+    window._serverManagerCache = {
+      instances: [],
+      installed: [],
+      safe_versions: [],
+    };
+  });
+
+  it('renders no inline event handlers on server cards', () => {
+    window._serverManagerCache.instances = [{
+      id: 'default', name: 'Default Server', version: '1.21.11',
+      port: 25565, status: 'running', path: 'server/default', hasJar: true,
+    }];
+    window.renderServerManager();
+    const container = document.getElementById('server-instances');
+    const startBtn = container.querySelector('[data-server-action="start"]');
+    expect(startBtn).not.toBeNull();
+    expect(startBtn.getAttribute('onclick')).toBeNull();
+    expect(container.querySelector('[data-server-action="open-folder"]').getAttribute('onclick')).toBeNull();
+  });
+
+  it('passes the raw instance id through the delegated listener', () => {
+    const id = "a'b<c>d";
+    window._serverManagerCache.instances = [{
+      id, name: 'Odd', version: '1.21.11',
+      port: 25565, status: 'stopped', path: 'server/odd', hasJar: true,
+    }];
+    window.renderServerManager();
+
+    const container = document.getElementById('server-instances');
+    const spy = vi.fn();
+    const original = window.serverCardAction;
+    window.serverCardAction = spy;
+    try {
+      container.querySelector('[data-server-action="start"]').click();
+    } finally {
+      window.serverCardAction = original;
+    }
+    expect(spy).toHaveBeenCalledWith(id, 'start');
+  });
+});
+
+describe('renderServerCard', () => {  beforeEach(() => {
     window._serverManagerCache = {
       instances: [],
       installed: [],

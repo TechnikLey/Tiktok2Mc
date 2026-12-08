@@ -1,3 +1,9 @@
+import pytest
+from fastapi import HTTPException
+
+from core.api.routes.mc_plugins import _instance_dir, _sanitize_plugin_name
+
+
 class TestMcPluginsList:
     def test_list_plugins_empty_when_no_plugins_dir(self, client, project_dir):
         server_dir = project_dir / "server" / "default"
@@ -259,3 +265,27 @@ class TestMcPluginsUpload:
         )
         assert resp.status_code == 200
         assert (server_dir / "plugins" / "Dynmap.jar").exists()
+
+    def test_upload_rejects_oversized_file(self, client, project_dir, monkeypatch):
+        from core.api.routes import mc_plugins
+
+        monkeypatch.setattr(mc_plugins, "_MAX_PLUGIN_UPLOAD_BYTES", 4)
+        self._setup(project_dir)
+        resp = client.post(
+            "/api/v1/server/default/mc-plugins/upload",
+            files={"file": ("Big.jar", b"0123456789", "application/java-archive")},
+        )
+        assert resp.status_code == 413
+        assert not (project_dir / "server" / "default" / "plugins" / "Big.jar").exists()
+
+
+class TestMcPluginsPathSafety:
+    @pytest.mark.parametrize("instance_id", ["..", "../evil", "a/b", r"a\b", "."])
+    def test_instance_dir_rejects_traversal(self, project_dir, instance_id):
+        with pytest.raises(HTTPException) as exc:
+            _instance_dir(instance_id)
+        assert exc.value.status_code == 400
+
+    @pytest.mark.parametrize("name", [".", "..", "..jar", "..."])
+    def test_sanitize_rejects_dot_names(self, name):
+        assert _sanitize_plugin_name(name) == ""

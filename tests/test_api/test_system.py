@@ -66,17 +66,46 @@ def mock_supervisor(monkeypatch):
 
 
 class TestRestart:
-    def test_restart_requests_supervisor_restart(self, client, mock_supervisor):
+    def test_restart_requests_supervisor_restart(
+        self, client, mock_supervisor, monkeypatch
+    ):
+        import core.api.routes.system as system_routes
+
+        monkeypatch.setattr(system_routes, "_LOCALHOSTS", frozenset({"testclient"}))
         resp = client.post("/api/v1/restart")
         assert resp.status_code == 200
         assert resp.json() == {"status": "restart_requested"}
         mock_supervisor.restart.assert_called_once()
 
-    def test_restart_rejects_when_not_runnable(self, client, mock_supervisor):
+    def test_restart_rejects_when_not_runnable(
+        self, client, mock_supervisor, monkeypatch
+    ):
+        import core.api.routes.system as system_routes
+
+        monkeypatch.setattr(system_routes, "_LOCALHOSTS", frozenset({"testclient"}))
         mock_supervisor.state = SupervisorState.SHUTTING_DOWN
         resp = client.post("/api/v1/restart")
         assert resp.status_code == 409
         mock_supervisor.restart.assert_not_awaited()
+
+    def test_restart_rejects_unauthenticated_remote_client(
+        self, client, mock_supervisor
+    ):
+        """Without a configured api_key, non-loopback clients cannot restart."""
+        resp = client.post("/api/v1/restart")
+        assert resp.status_code == 403
+        assert "api_key" in resp.json()["detail"]
+        mock_supervisor.restart.assert_not_awaited()
+
+    def test_restart_allows_remote_client_with_api_key(
+        self, client, mock_supervisor, monkeypatch
+    ):
+        import core.api.routes.system as system_routes
+
+        monkeypatch.setattr(system_routes, "get_api_key", lambda: "configured")
+        resp = client.post("/api/v1/restart")
+        assert resp.status_code == 200
+        mock_supervisor.restart.assert_called_once()
 
 
 class TestShutdown:

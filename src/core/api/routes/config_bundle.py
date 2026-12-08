@@ -12,6 +12,10 @@ log = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Config Bundle"])
 
+# A configuration bundle only contains YAML/JSON/action files; anything
+# larger is either a mistake or an attempt to exhaust memory.
+_MAX_BUNDLE_IMPORT_BYTES = 50 * 1024 * 1024
+
 _service: ConfigBundleService | None = None
 
 
@@ -45,9 +49,11 @@ async def export_config_bundle():
 async def import_config_bundle(file: Annotated[UploadFile, File()]):
     """Validate and apply an uploaded config bundle ZIP."""
     try:
-        content = file.file.read()
+        content = file.file.read(_MAX_BUNDLE_IMPORT_BYTES + 1)
     finally:
         file.file.close()
+    if len(content) > _MAX_BUNDLE_IMPORT_BYTES:
+        raise HTTPException(status_code=413, detail="Config bundle is too large")
     try:
         result = _get_service().import_bundle(content)
     except ValueError as e:

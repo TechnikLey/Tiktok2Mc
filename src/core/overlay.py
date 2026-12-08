@@ -36,6 +36,21 @@ def _escape_js_string(value: str) -> str:
     )
 
 
+def _fade_ms(value: object, default: int) -> int:
+    """Clamp a configured fade duration to an integer millisecond value.
+
+    The value is interpolated both into CSS (``transition: opacity ...ms``)
+    and JavaScript (``const FADE_IN_MS = ...``), so it must be numeric.
+    Non-numeric or negative values fall back to *default*; the upper bound
+    prevents a config typo from producing an unusable overlay.
+    """
+    try:
+        parsed = int(float(value))
+    except (TypeError, ValueError):
+        return default
+    return max(0, min(parsed, 60_000))
+
+
 # ---------------------------------------------------------------------------
 #  HTML Template
 # ---------------------------------------------------------------------------
@@ -213,8 +228,8 @@ class OverlayManager(OverlayManagerBase):
                 "{{ display_mode }}",
                 _escape_js_string(str(cfg.get("display_mode", "overwrite"))),
             )
-            .replace("{{ fade_in }}", str(cfg.get("fade_in", 500)))
-            .replace("{{ fade_out }}", str(cfg.get("fade_out", 500)))
+            .replace("{{ fade_in }}", str(_fade_ms(cfg.get("fade_in", 500), 500)))
+            .replace("{{ fade_out }}", str(_fade_ms(cfg.get("fade_out", 500), 500)))
             .replace("{{ overlay_name }}", _escape_js_string(overlay_name))
         )
 

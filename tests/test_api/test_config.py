@@ -169,3 +169,50 @@ class TestConfigSecretRedaction:
         self._set_password(client, "")
         body = client.get("/api/v1/config").json()
         assert body["config"]["rcon"]["password"] == ""
+
+
+class TestUrlRedaction:
+    def test_masks_discord_webhook_token(self):
+        from core.api.services import _redact
+
+        config = {
+            "outbound": {
+                "channels": [
+                    {
+                        "url": (
+                            "https://discord.com/api/webhooks/123456/"
+                            "abcdef-secret-token"
+                        )
+                    }
+                ]
+            }
+        }
+        redacted = _redact(config)
+        url = redacted["outbound"]["channels"][0]["url"]
+        assert "abcdef-secret-token" not in url
+        assert "/webhooks/123456/" in url
+
+    def test_masks_url_userinfo_and_query_token(self):
+        from core.api.services import _redact
+
+        redacted = _redact(
+            {"callback_url": "https://user:pass@example.com/hook?token=abc&x=1"}
+        )
+        url = redacted["callback_url"]
+        assert "user:pass" not in url
+        assert "token=abc" not in url
+        assert "x=1" in url
+
+    def test_keeps_plain_url_unchanged(self):
+        from core.api.services import _redact
+
+        url = "https://example.com/path?a=1"
+        assert _redact({"url": url})["url"] == url
+
+    def test_redacted_url_placeholder_is_not_written_back(self):
+        from core.api.services import REDACTED_PLACEHOLDER, _strip_redacted
+
+        stripped = _strip_redacted(
+            {"outbound": {"enabled": True, "url": REDACTED_PLACEHOLDER}}
+        )
+        assert stripped == {"outbound": {"enabled": True}}

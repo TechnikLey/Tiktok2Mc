@@ -30,6 +30,11 @@ class EventBus:
         """Create an empty bus with one queue list per event type."""
         self._subscribers: dict[str, list[asyncio.Queue]] = defaultdict(list)
         self._lock = threading.Lock()
+        # Drop accounting: a full subscriber queue must never fail the
+        # publisher, but silently losing events makes UI freezes impossible
+        # to diagnose.  Counters are exposed through ``stats()``.
+        self._dropped_events = 0
+        self._dropped_by_type: dict[str, int] = defaultdict(int)
 
     # ------------------------------------------------------------------
     # Subscribe / unsubscribe
@@ -59,6 +64,22 @@ class EventBus:
                 except ValueError:
                     pass
 
+    def stats(self) -> dict[str, Any]:
+        """Return subscriber and drop counters for diagnostics.
+
+        ``dropped`` counts events that were discarded because a subscriber
+        queue was full (slow consumer).  The per-type breakdown makes it
+        possible to identify which event family is overwhelming a client.
+        """
+        with self._lock:
+            subscriber_count = sum(len(q) for q in self._subscribers.values())
+            return {
+                "subscriber_queues": subscriber_count,
+                "event_types": len(self._subscribers),
+                "dropped": self._dropped_events,
+                "dropped_by_type": dict(self._dropped_by_type),
+            }
+
     # ------------------------------------------------------------------
     # Publish
     # ------------------------------------------------------------------
@@ -79,7 +100,15 @@ class EventBus:
             try:
                 q.put_nowait(msg)
             except asyncio.QueueFull:
-                log.warning("Event queue full, dropping %s event", event_type)
+                with self._lock:
+                    self._dropped_events += 1
+                    self._dropped_by_type[event_type] += 1
+                    total_dropped = self._dropped_events
+                log.warning(
+                    "Event queue full, dropping %s event (total dropped: %d)",
+                    event_type,
+                    total_dropped,
+                )
                 try:
                     get_health_monitor().record_error(
                         "eventbus",

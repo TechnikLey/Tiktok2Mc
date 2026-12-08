@@ -64,6 +64,17 @@ class TestOpenInstanceFolder:
         monkeypatch.setattr("asyncio.to_thread", raise_fnf)
         assert await _open_with_check(["xdg-open", "/tmp/foo"]) is False
 
+    async def test_open_with_check_timeout(self, monkeypatch):
+        import subprocess
+
+        from core.api.routes.servers import _open_with_check
+
+        async def raise_timeout(*_a, **_k):
+            raise subprocess.TimeoutExpired(cmd="xdg-open", timeout=10)
+
+        monkeypatch.setattr("asyncio.to_thread", raise_timeout)
+        assert await _open_with_check(["xdg-open", "/tmp/foo"]) is False
+
     async def test_open_folder_linux_xdg_success(self, monkeypatch):
         from pathlib import Path
         from unittest.mock import AsyncMock, MagicMock

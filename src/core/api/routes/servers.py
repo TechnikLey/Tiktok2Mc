@@ -787,6 +787,7 @@ async def _open_with_check(cmd: list[str]) -> bool:
 
     ``xdg-open``/``open`` often fail silently (headless, missing file
     manager), so we wait for the exit code instead of assuming success.
+    A hung opener is killed after 10 seconds and reported as failure.
     """
     try:
         result = await asyncio.to_thread(
@@ -795,10 +796,14 @@ async def _open_with_check(cmd: list[str]) -> bool:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=False,
+            timeout=10,
         )
         return result.returncode == 0
     except FileNotFoundError:
         log.warning("Opener not found: %s", cmd[0])
+        return False
+    except subprocess.TimeoutExpired:
+        log.warning("Opener timed out after 10s: %s", cmd[0])
         return False
 
 

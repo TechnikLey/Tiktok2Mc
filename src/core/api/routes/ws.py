@@ -96,10 +96,28 @@ async def websocket_endpoint(ws: WebSocket):
         except WebSocketDisconnect:
             pass
 
+    tasks: set[asyncio.Task[None]] = set()
     try:
-        await asyncio.gather(reader(), writer())
-    except Exception:  # socket teardown errors are expected; nothing to surface
+        tasks = {
+            asyncio.create_task(reader(), name="ws-reader"),
+            asyncio.create_task(writer(), name="ws-writer"),
+        }
+        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        # A disconnect on one side must stop the sibling task immediately;
+        # otherwise a half-open socket keeps its EventBus subscription and
+        # an asyncio task alive until the next event or ping fires.
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+        for task in done:
+            exc = task.exception()
+            if exc is not None and not isinstance(exc, WebSocketDisconnect):
+                log.debug("WebSocket task ended with %s", exc)
+    except asyncio.CancelledError:
         pass
     finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         async with state_lock:
             event_bus.unsubscribe(state["q"])

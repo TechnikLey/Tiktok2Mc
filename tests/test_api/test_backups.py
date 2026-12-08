@@ -94,6 +94,38 @@ class TestBackupsRestore:
         restored = client.get("/api/v1/config").json()["config"]["server_host"]
         assert restored == original_host
 
+    def test_restore_aborts_when_safety_snapshot_fails(self, client, monkeypatch):
+        from types import SimpleNamespace
+
+        from core.api.services import backups as backups_module
+        from core.backup import get_backup_manager
+
+        _update_config(client, {"server_host": "10.0.0.1"})
+        backup = _newest_backup(client, "config")
+
+        restore_calls = []
+
+        def fail_snapshot(*_a, **_k):
+            raise OSError("disk full")
+
+        fake = SimpleNamespace(
+            backup_root=get_backup_manager().backup_root,
+            create_backup=fail_snapshot,
+            restore_backup=lambda *a, **k: restore_calls.append((a, k)),
+        )
+        monkeypatch.setattr(backups_module, "get_backup_manager", lambda: fake)
+
+        resp = client.post(
+            "/api/v1/backups/restore",
+            json={"category": "config", "filename": backup["filename"]},
+        )
+
+        assert resp.status_code == 500
+        assert restore_calls == []
+        assert (
+            client.get("/api/v1/config").json()["config"]["server_host"] == "10.0.0.1"
+        )
+
     def test_restore_unknown_category_400(self, client):
         resp = client.post(
             "/api/v1/backups/restore",

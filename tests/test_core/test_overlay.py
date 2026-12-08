@@ -93,6 +93,21 @@ class TestOverlayManager:
         assert html.count("<script>") == 1
         assert "--background: /stylescriptalert(1)/script;" in html
 
+    def test_render_html_sanitizes_fade_values(self, tmp_path, monkeypatch):
+        config_file = tmp_path / "config.yaml"
+        save_yaml(
+            config_file,
+            {"overlay": {"fade_in": "500} body{display:none}", "fade_out": -5}},
+            backup=False,
+        )
+        monkeypatch.setattr("core.overlay_base.get_config_file", lambda: config_file)
+
+        mgr = OverlayManager()
+        html = mgr.render_html("default", chroma=False)
+        assert "display:none" not in html
+        assert "const FADE_IN_MS = 500;" in html
+        assert "const FADE_OUT_MS = 0;" in html
+
     def test_render_html_emits_valid_css(self, tmp_path, monkeypatch):
         """Regression: CSS braces must not survive as literal '{{'/'}}'
         (breaks all rules, so the overlay text renders black-on-black)."""

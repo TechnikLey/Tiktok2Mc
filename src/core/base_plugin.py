@@ -26,6 +26,7 @@ import inspect
 import json
 import logging
 import os
+import random
 import threading
 import time
 import urllib.error
@@ -644,14 +645,23 @@ class BasePlugin:
         self._handlers[command] = callback
 
     def _command_polling_loop(self):
-        """Background thread: long-poll commands from the API and dispatch."""
+        """Background thread: long-poll commands from the API and dispatch.
+
+        A failing poll (API restarting, network hiccup, malformed response)
+        backs off exponentially from 100 ms up to 5 s, with jitter so several
+        plugins restarting together do not retry in lockstep.  A successful
+        long poll resets the delay.
+        """
+        delay = 0.1
         while self._running:
             result = self._http_get(
                 f"/plugins/{self.PLUGIN_NAME}/commands?wait=1", timeout=35
             )
             if not result:
-                time.sleep(0.1)
+                time.sleep(delay * random.uniform(0.5, 1.0))
+                delay = min(delay * 2, 5.0)
                 continue
+            delay = 0.1
             for entry in result.get("commands", []):
                 cmd = entry.get("command", "")
                 args = entry.get("args", {})

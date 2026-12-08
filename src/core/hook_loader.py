@@ -1,4 +1,16 @@
-"""Discovery, validation and import of in-process hook modules."""
+"""Discovery, validation and import of in-process hook modules.
+
+Hooks are **trusted code**, not sandboxed plugins: a hook's ``main.py`` is
+imported into the API process and its ``register(api)`` function runs with
+full process privileges.  Only install hooks you would run yourself.
+
+Because a hook executes inside the API process, the loader cannot enforce a
+load or dispatch timeout: Python threads cannot be interrupted safely, so a
+hook that blocks forever would keep its worker thread alive even if the
+loader stopped waiting for it.  The loader therefore isolates exceptions and
+logs failures (``HOOK_0004``/``HOOK_0005``), but a hung hook can only be
+diagnosed — not killed.  Restart the application to recover from one.
+"""
 
 from __future__ import annotations
 
