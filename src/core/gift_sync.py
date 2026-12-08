@@ -156,8 +156,11 @@ def normalize_entries(raw_entries: list) -> list[dict]:
     for entry in raw_entries:
         if not isinstance(entry, dict):
             continue
+        raw_id = entry.get("id")
+        if not isinstance(raw_id, (int, float, str, bytes)):
+            continue
         try:
-            gift_id = int(entry.get("id"))
+            gift_id = int(raw_id)
         except (TypeError, ValueError):
             continue
         name = str(entry.get("name") or "").strip()

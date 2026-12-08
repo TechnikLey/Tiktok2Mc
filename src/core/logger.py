@@ -37,12 +37,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
-# Optional psutil for memory diagnostics
+# Optional psutil for memory diagnostics.  Declared as Any so the fallback
+# assignment and the guarded call site both type-check.
+psutil: Any
 try:
     import psutil
 
     _PSUTIL_AVAILABLE = True
 except ImportError:
+    psutil = None
     _PSUTIL_AVAILABLE = False
 
 # Lazy imports for integration — imported inside functions to avoid cycles
@@ -264,7 +267,7 @@ class Heartbeat:
         ``psutil`` is an optional dependency and the snapshot is best effort, so
         missing data never interrupts the heartbeat."""
 
-        if not _PSUTIL_AVAILABLE:
+        if not _PSUTIL_AVAILABLE or psutil is None:
             return None
         try:
             proc = psutil.Process()
@@ -595,7 +598,7 @@ def handle_unhandled_exception(module_name: str) -> None:
     execution level so the process can exit gracefully after reporting.
     """
     exc_type, exc_value, exc_tb = sys.exc_info()
-    if exc_type is None or issubclass(exc_type, KeyboardInterrupt):
+    if exc_type is None or exc_value is None or issubclass(exc_type, KeyboardInterrupt):
         return
 
     logger = logging.getLogger(module_name)

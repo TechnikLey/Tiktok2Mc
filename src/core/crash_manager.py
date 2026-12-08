@@ -155,8 +155,10 @@ class CrashManager:
             """Log and report an uncaught thread exception, then call the original hook."""
             logger = log.getChild("threading")
             name = args.thread.name if args.thread else "unknown"
-            exc_type = args.exc_type or type(Exception)
-            exc_value = args.exc_value or Exception("Unknown thread exception")
+            exc_type: type[BaseException] = args.exc_type or BaseException
+            exc_value: BaseException = args.exc_value or BaseException(
+                "Unknown thread exception"
+            )
             exc_tb = args.exc_traceback
 
             logger.critical(

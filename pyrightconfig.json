@@ -1,0 +1,17 @@
+{
+  // Local type-check configuration (pyright is not a CI gate; see AGENTS.md).
+  // Scope: the shipped `src/` tree. Tests and tools use mocks and dynamic
+  // attributes that pyright cannot model without heavy suppressions.
+  "include": ["src"],
+  "exclude": [
+    "**/__pycache__",
+    // Script-style updater: paths are process globals set by _init() and
+    // patched by the E2E harness, so they are Optional by construction.
+    "src/python/update.py",
+    // POSIX-only resource limits (resource/os.nice) analyzed on every host;
+    // the calls are already guarded by a platform check at runtime.
+    "src/core/sandbox.py"
+  ],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "basic"
+}

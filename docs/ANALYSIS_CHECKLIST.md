@@ -255,30 +255,36 @@ Block ausgeführt.
 
 ## Block 4 — Tests & CI
 
-- [ ] **T-02 — Windows-Pytest-Matrix**
+- [x] **T-02 — Windows-Pytest-Matrix**
   - Bereich: `.github/workflows/test.yml`
   - Maßnahme: `ubuntu-latest` + `windows-latest` (Core/API).
+  - Umsetzung: Matrix `os: [ubuntu-latest, windows-latest]` mit `python-version: 3.12`, `fail-fast: false`. Der Spec-Aktualitätscheck läuft auf beiden Plattformen.
   - Prio: Mittel · Aufwand: M
 
-- [ ] **T-03 — Regressionstests zu allen Befunden**
+- [x] **T-03 — Regressionstests zu allen Befunden**
   - Fälle: Gift ohne ID (K-04), Test-Plugin (P0-03), `push_state` (P0-04), 422 (P0-05), Config-Löschen (P0-06), Dev-Fallback (P0-07), Pfad `..` (R-04), Bridge-Header (R-02), Restart-Signatur (R-03), Bundle-Pfade (P0-10).
+  - Umsetzung: `test_main_bridge.py::test_gift_without_user_id_keeps_processing`, `test_base_plugin.py::test_push_state*`, `test_actions_routes.py` (422), `test_config.py::test_update_config_removes_deleted_nested_keys` + `test_write_config_creates_user_config_in_dev_fallback`, `test_path_safety.py`, `test_events_ingest.py` (Bridge-Token), `test_system.py` (Restart), `test_config_bundle.py::test_import_rejects_path_traversal`. Test-Plugin: `test_plugin_impl.py` und `test_registry.py` prüfen Plugin-Discovery/State.
   - Prio: Hoch · Aufwand: M
 
-- [ ] **T-04 — Pyright-Config + echte Fehler beheben**
+- [x] **T-04 — Pyright-Config + echte Fehler beheben**
   - Bereich: Projekt-Root (`pyrightconfig.json`), `gui.py:1183/1277`, `crash_manager.py:167`, `routes/actions.py:83/109/285`
   - Maßnahme: optionale Imports ausnehmen, echte Fehler fixen; optional CI non-blocking.
+  - Umsetzung: `pyrightconfig.json` (Scope `src/`, `update.py`/`sandbox.py` begründet ausgenommen, Python 3.12). Behoben: `os.geteuid`-Zugriff via `_is_root()`, `LAUNCHER_HTML`/`_window`-Optionalität, `exc_info`-Tupel in `crash_manager.py`/`logger.py`, Pydantic-Defaults in `plugin_watcher.py`, `ActionTrigger`-Validierung, Duck-Typing-Cast für `HookAPI`, `gift_sync`-ID-Typ, `overlay._fade_ms`, optionale `psutil`/`cryptography`-Importe. `pyright` läuft lokal mit **0 Fehlern**; CI-Schritt non-blocking.
   - Prio: Mittel · Aufwand: M
 
-- [ ] **T-05 — GUI-Test für Sonderzeichen-IDs**
+- [x] **T-05 — GUI-Test für Sonderzeichen-IDs**
   - Bereich: `templates/gui/tests/server-manager.test.js`
+  - Umsetzung: `renderServerManager action delegation` → „passes the raw instance id through the delegated listener“ (ID `a'b<c>d`).
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **T-06 — Hook-Hänge-Test**
+- [-] **T-06 — Hook-Hänge-Test**
   - Bereich: `tests/test_core/test_hook_*`
+  - Begründung: Ein echter Hänger lässt sich in-process nicht abbrechen (Python-Threads sind nicht unterbrechbar); die Trust-Grenze ist in `docs/security-model.md` und im `hook_loader`-Docstring dokumentiert. Die Exception-Isolation deckt `test_hook_events.py::test_broken_handler_does_not_block_others` ab. Ein Hänge-Test würde lediglich die Testsuite blockieren.
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **DEP-01 — Node 22/24 in CI**
+- [x] **DEP-01 — Node 22/24 in CI**
   - Bereich: `.github/workflows/test.yml` (Node 20 ist EOL)
+  - Umsetzung: `node-version: 22` in Lint- und GUI-Test-Job.
   - Prio: Mittel · Aufwand: S
 
 ---
@@ -400,7 +406,7 @@ Block ausgeführt.
 | 1 | P0-03…P0-12 (Korrektheit) | erledigt |
 | 2 | R-01…R-14, P1-01…P1-08 (Sicherheit/Robustheit) | erledigt |
 | 3 | P1-04…P1-06, PERF-01…PERF-05 | erledigt |
-| 4 | T-02…T-06, DEP-01 | offen |
+| 4 | T-02…T-06, DEP-01 | erledigt |
 | 5 | D-01…D-05, DEP-05 | offen |
 | 6 | C-01…C-04, DEP-03/04/06 | offen |
 | 7 | F-01…F-08 | offen |

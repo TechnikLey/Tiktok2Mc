@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+from typing import cast
 
 from fastapi import APIRouter, HTTPException
 
@@ -10,11 +11,13 @@ import core.paths
 from core.api.models import (
     ActionsResponse,
     ActionsUpdateRequest,
+    ActionTrigger,
     GiftSyncRequest,
     RawActionsResponse,
     RawActionsUpdateRequest,
 )
 from core.api.services.actions import ActionsService
+from core.hook_api import HookAPI
 from core.validator import Severity
 
 log = logging.getLogger(__name__)
@@ -29,6 +32,17 @@ def _get_service() -> ActionsService:
     if _service is None:
         _service = ActionsService()
     return _service
+
+
+def _parse_triggers() -> list[ActionTrigger]:
+    """Parse ``actions.mca`` into validated response models.
+
+    ``ActionsService.parse`` returns plain dicts in editor format; validating
+    them here keeps the route contract (``ActionsResponse``) typed and catches
+    an incompatible parser change at the boundary.
+    """
+    rows = _get_service().parse(gifts=_load_gifts())
+    return [ActionTrigger.model_validate(row) for row in rows]
 
 
 def _normalize_name(name: str) -> str:
@@ -78,9 +92,7 @@ def _build_gift_image_map() -> dict[str, str]:
 def get_actions():
     """Return all parsed action triggers (``GET /actions``)."""
     try:
-        gifts = _load_gifts()
-        triggers = _get_service().parse(gifts=gifts)
-        return ActionsResponse(triggers=triggers)
+        return ActionsResponse(triggers=_parse_triggers())
     except Exception as e:  # any unexpected error becomes an HTTP 500
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -105,8 +117,7 @@ def update_actions(body: ActionsUpdateRequest):
 
         raw = _get_service().serialize([t.model_dump() for t in body.triggers])
         _get_service().write_raw(raw, backup=True)
-        gifts = _load_gifts()
-        return ActionsResponse(triggers=_get_service().parse(gifts=gifts))
+        return ActionsResponse(triggers=_parse_triggers())
     except HTTPException:
         raise
     except Exception as e:  # any unexpected error becomes an HTTP 500
@@ -284,7 +295,7 @@ def get_registered_scripts():
                         def __getattr__(self, _name: str):
                             return lambda *args, **kwargs: None
 
-                    load_event_hooks(_StubAPI(), hooks_dir)
+                    load_event_hooks(cast(HookAPI, _StubAPI()), hooks_dir)
                     log.info(
                         f"[SCRIPTS] Lazy-loaded {len(HOOK_ACTIONS)} hook(s) from {hooks_dir}"
                     )

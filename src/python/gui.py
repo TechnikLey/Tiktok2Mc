@@ -54,19 +54,42 @@ GUI_URL = f"{API_URL}/gui/index.html"
 from core.paths import get_active_app_dir as _gad  # noqa: E402
 
 _active = _gad()
-LAUNCHER_HTML = None
-for _cand in (
-    (_active / "core" / "templates" / "gui" / "launcher.html") if _active else None,
-    ROOT_DIR / "core" / "templates" / "gui" / "launcher.html",
-    ROOT_DIR / "templates" / "gui" / "launcher.html",
-):
-    if _cand is not None and _cand.exists():
-        LAUNCHER_HTML = _cand
-        break
-if LAUNCHER_HTML is None:
-    LAUNCHER_HTML = ROOT_DIR / "core" / "templates" / "gui" / "launcher.html"
+
+
+def _find_launcher_html() -> Path:
+    """Return the launcher page for the active layout.
+
+    Release layouts ship ``core/templates/gui/launcher.html``; a development
+    checkout keeps it under ``templates/gui/``.  The last path is returned even
+    when missing so callers get a stable, non-optional path and can report the
+    error themselves.
+    """
+    for _cand in (
+        (_active / "core" / "templates" / "gui" / "launcher.html") if _active else None,
+        ROOT_DIR / "core" / "templates" / "gui" / "launcher.html",
+        ROOT_DIR / "templates" / "gui" / "launcher.html",
+    ):
+        if _cand is not None and _cand.exists():
+            return _cand
+    return ROOT_DIR / "core" / "templates" / "gui" / "launcher.html"
+
+
+LAUNCHER_HTML: Path = _find_launcher_html()
 
 IS_WINDOWS = sys.platform == "win32"
+
+
+def _is_root() -> bool:
+    """Whether the process runs as root on POSIX.
+
+    ``os.geteuid`` does not exist on Windows; the platform check keeps the
+    GUI importable there (the supervisor is always started as the current
+    user on Windows).
+    """
+    geteuid = getattr(os, "geteuid", None)
+    return bool(geteuid and geteuid() == 0)
+
+
 SUFFIX = ".exe" if IS_WINDOWS else ".bin"
 # gui.exe lives in build/release/core/ (release) or src/python/ (dev)
 # start.exe lives one directory above gui.exe (build/release/)
@@ -649,7 +672,7 @@ class LauncherAPI:
         # and manage Minecraft server processes.  If we're already root (e.g.
         # gui.bin was launched via sudo), start directly; otherwise tell the
         # launcher to show a password dialog so the user can authenticate.
-        if not IS_WINDOWS and not (hasattr(os, "geteuid") and os.geteuid() == 0):
+        if not IS_WINDOWS and not _is_root():
             return "needs_password"
 
         try:
@@ -658,7 +681,7 @@ class LauncherAPI:
                     [str(START_EXE)],
                     creationflags=subprocess.CREATE_NO_WINDOW,
                 )
-            elif hasattr(os, "geteuid") and os.geteuid() == 0:
+            elif _is_root():
                 # Already root — start directly.
                 _full_system_proc = subprocess.Popen(
                     [str(START_EXE)],
@@ -1215,7 +1238,7 @@ def _open_window(url: str, is_launcher: bool = False) -> None:
 
     launcher_api = LauncherAPI()
 
-    _window = webview.create_window(
+    window = webview.create_window(
         "TikTok2Mc",
         url,
         width=1280,
@@ -1224,6 +1247,12 @@ def _open_window(url: str, is_launcher: bool = False) -> None:
         js_api=launcher_api,
         text_select=True,
     )
+    if window is None:
+        log.error("pywebview did not create a window for %s", url)
+        return
+    # Module-level handle used by other callbacks to close or navigate the
+    # window; the local name keeps the type non-optional in this function.
+    _window = window
 
     if is_launcher:
         import threading as _threading
@@ -1274,7 +1303,7 @@ def _open_window(url: str, is_launcher: bool = False) -> None:
         )
         return True
 
-    _window.events.closing += _on_closing
+    window.events.closing += _on_closing
     try:
         if sys.platform == "linux":
             webview.start(gui="qt", debug=False)

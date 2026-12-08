@@ -44,6 +44,8 @@ def _fade_ms(value: object, default: int) -> int:
     Non-numeric or negative values fall back to *default*; the upper bound
     prevents a config typo from producing an unusable overlay.
     """
+    if not isinstance(value, (int, float, str)):
+        return default
     try:
         parsed = int(float(value))
     except (TypeError, ValueError):

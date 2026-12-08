@@ -56,8 +56,8 @@ def _load_or_create_key() -> bytes:
         # Generate a fresh random key via PBKDF2 so we have a
         # standard 32-byte base64-encoded Fernet key.
         salt = os.urandom(16)
-        kdf = PBKDF2HMAC(
-            algorithm=hashes.SHA256(),
+        kdf = PBKDF2HMAC(  # pyright: ignore[reportPossiblyUnbound]
+            algorithm=hashes.SHA256(),  # pyright: ignore[reportPossiblyUnbound]
             length=32,
             salt=salt,
             iterations=100_000,
@@ -96,7 +96,7 @@ class SecureStorage:
 
         key = _load_or_create_key()
         if _HAS_CRYPTOGRAPHY:
-            self._fernet = Fernet(key)
+            self._fernet = Fernet(key)  # pyright: ignore[reportPossiblyUnbound]
         else:
             self._fernet = None
             self._key = base64.urlsafe_b64decode(key)
@@ -132,7 +132,7 @@ class SecureStorage:
         if self._fernet is not None:
             try:
                 return self._fernet.decrypt(value.encode("utf-8")).decode("utf-8")
-            except (InvalidToken, ValueError):  # fall through to obfuscation fallback
+            except (InvalidToken, ValueError):  # pyright: ignore[reportPossiblyUnbound]  # fall through to obfuscation fallback
                 pass
         # Try fallback
         if hasattr(self, "_key") and self._key is not None:

@@ -157,7 +157,10 @@ class PluginWatcher:
                         continue
                     entry_point = raw.get("entry_point", "")
                     manifest_path_part = raw.get("entry_point", "")
-                    registration = PluginRegistration(
+                    # Pyright does not model Pydantic's generated defaults; the
+                    # remaining fields (level, timestamps, health) use model
+                    # defaults on purpose.
+                    registration = PluginRegistration(  # pyright: ignore[reportCallIssue]
                         name=name,
                         path=str(plugin_dir / entry_point)
                         if entry_point
