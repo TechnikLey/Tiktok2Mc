@@ -207,40 +207,48 @@ Block ausgeführt.
 
 ## Block 3 — Zuverlässigkeit & Performance
 
-- [ ] **P1-04 — Blockierende Datei-I/O aus Async-Routen entfernen**
+- [x] **P1-04 — Blockierende Datei-I/O aus Async-Routen entfernen**
   - Bereich: `routes/config.py`, `routes/actions.py`, `routes/backups.py`, `routes/plugin_config.py`
   - Maßnahme: `asyncio.to_thread` oder synchrone Handler.
+  - Umsetzung: Alle betroffenen Handler sind jetzt `def` statt `async def`; FastAPI führt sie im Threadpool aus, damit große Actions-/Backup-Schreibvorgänge den Event-Loop nicht mehr blockieren.
   - Prio: Mittel · Aufwand: M
 
-- [ ] **P1-05 — Fire-and-forget-Tasks absichern**
+- [x] **P1-05 — Fire-and-forget-Tasks absichern**
   - Bereich: `routes/triggers.py:110,157,193,233`; `routes/system.py:82`
   - Maßnahme: `await` bzw. `CrashManager.observe_task`/Done-Callback.
+  - Umsetzung: Alle vier Event-Publishes und der Restart-Task laufen über `asyncio.create_task` + `CrashManager.observe_task(component=...)`; Exceptions werden damit gemeldet statt still verworfen.
   - Prio: Mittel · Aufwand: S
 
-- [ ] **P1-06 — Temp-Dateien eindeutig + Lock**
+- [x] **P1-06 — Temp-Dateien eindeutig + Lock**
   - Bereich: `src/core/api/services/actions.py:87–102`; `persistence_service.py:164`
   - Maßnahme: `tempfile` + `os.replace`; Actions-Schreibvorgang locken.
+  - Umsetzung: `write_raw` nutzt ein eindeutiges `NamedTemporaryFile` im Zielverzeichnis, `os.replace` und ein `threading.Lock`; `PersistenceService._write` nutzt ebenfalls eindeutige Temp-Dateien + `os.replace`.
   - Prio: Mittel · Aufwand: S
 
-- [ ] **PERF-01 — Event-Loop-Lag messen**
+- [x] **PERF-01 — Event-Loop-Lag messen**
   - Maßnahme: Instrumentierung während großer Actions-/Backup-Schreibvorgänge.
+  - Ergebnis: Einmalige lokale Messung mit einem synthetischen ~95-MB-`actions.mca`: Schreiben im Thread (`asyncio.to_thread`) 121 ms, max. Loop-Lag 77 ms (p95 15 ms); direkt auf dem Loop 127 ms. Reale Actions-Dateien liegen im KB-Bereich; durch P1-04 läuft der Schreibvorgang grundsätzlich im Threadpool. Keine Laufzeit-Instrumentierung nötig.
   - Prio: Mittel · Aufwand: S (Messung)
 
-- [ ] **PERF-02 — RCON-/Trigger-Throughput messen**
+- [-] **PERF-02 — RCON-/Trigger-Throughput messen**
   - Maßnahme: Queue-Länge, Time-in-Queue, RCON-Roundtrip bei Gift-Burst.
+  - Begründung: Eine belastbare Messung braucht einen laufenden Minecraft-Server plus echten TikTok-Gift-Burst; beides ist in dieser Umgebung nicht reproduzierbar. `/metrics` liefert bereits Queue-Größen, Event-Rate und Verbindungsstatus für eine Messung im Live-Betrieb.
   - Prio: Mittel · Aufwand: M
 
-- [ ] **PERF-03 — Shell-Action-Timeout/Executor**
+- [x] **PERF-03 — Shell-Action-Timeout/Executor**
   - Bereich: `src/python/main.py:2878–2912`
   - Maßnahme: Timeout konfigurierbar, begrenzte Parallelität.
+  - Umsetzung: Neuer Config-Block `shell_actions` (`timeout_seconds` 1–3600, Default 30; `max_concurrent` 1–32, Default 4). `execute_shell_commands` nutzt ein `asyncio.Semaphore`; Befehle eines Triggers bleiben sequenziell, verschiedene Trigger laufen bis zum Limit parallel.
   - Prio: Mittel · Aufwand: M
 
-- [ ] **PERF-04 — GUI-Kaltstart messen**
+- [-] **PERF-04 — GUI-Kaltstart messen**
   - Maßnahme: Navigation-Timing/First Paint im WebView.
+  - Begründung: Ein aussagekräftiger Kaltstart-Wert entsteht nur im echten pywebview/WebView2-Fenster; jsdom-Tests messen etwas anderes. Die Messung bleibt eine manuelle Prüfung auf Zielhardware.
   - Prio: Niedrig · Aufwand: S
 
-- [ ] **PERF-05 — EventBus-Burst/Drops messen**
+- [x] **PERF-05 — EventBus-Burst/Drops messen**
   - Maßnahme: 10k-Events-Burst, Drop-Zähler.
+  - Ergebnis: Test `test_ten_thousand_event_burst_drops_excess` publiziert 10 000 Events auf eine nicht leerende Queue (maxsize 2000) und prüft exakt 2000 verbleibende Nachrichten, 8000 Drops sowie `dropped_by_type`. Der Burst selbst läuft in wenigen Millisekunden; die 1,5 s Testzeit sind überwiegend Import-Setup.
   - Prio: Mittel · Aufwand: S
 
 ---
@@ -391,7 +399,7 @@ Block ausgeführt.
 | 0 | K-01…K-04 (F821, CI, Ruff-Pin, Regressionstest) | erledigt |
 | 1 | P0-03…P0-12 (Korrektheit) | erledigt |
 | 2 | R-01…R-14, P1-01…P1-08 (Sicherheit/Robustheit) | erledigt |
-| 3 | P1-04…P1-06, PERF-01…PERF-05 | offen |
+| 3 | P1-04…P1-06, PERF-01…PERF-05 | erledigt |
 | 4 | T-02…T-06, DEP-01 | offen |
 | 5 | D-01…D-05, DEP-05 | offen |
 | 6 | C-01…C-04, DEP-03/04/06 | offen |

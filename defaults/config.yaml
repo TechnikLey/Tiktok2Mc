@@ -178,6 +178,21 @@ rcon:
   http_command_api: false
 
 # ===========================================================================
+#  SHELL ACTIONS (`&` COMMANDS)
+# ===========================================================================
+# `&`-actions in data/actions.mca run a program on this PC (no shell).
+# They are executed in a worker thread, so a slow command never blocks the
+# bridge. This section controls how long one command may run and how many
+# commands may run at the same time.
+shell_actions:
+  # Kill a single command after this many seconds (1–3600).
+  timeout_seconds: 30
+
+  # Maximum number of `&` commands running concurrently (1–32). Further
+  # commands wait in the bridge; they are not dropped.
+  max_concurrent: 4
+
+# ===========================================================================
 #  TIKTOK LIVE
 # ===========================================================================
 tiktok:

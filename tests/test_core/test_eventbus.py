@@ -140,6 +140,22 @@ class TestEventBus:
         assert stats["subscriber_queues"] == 1
 
     @pytest.mark.asyncio
+    async def test_ten_thousand_event_burst_drops_excess(self):
+        """PERF-05: a 10k burst fills the queue and counts the rest as drops."""
+        from core.api.eventbus import EventBus
+
+        bus = EventBus()
+        q = bus.subscribe()
+        for _ in range(10_000):
+            await bus.publish("burst", {"payload": "x"})
+
+        stats = bus.stats()
+        assert q.qsize() == 2000
+        assert stats["dropped"] == 8000
+        assert stats["dropped_by_type"] == {"burst": 8000}
+        assert stats["subscriber_queues"] == 1
+
+    @pytest.mark.asyncio
     async def test_publish_no_subscribers(self):
         from core.api.eventbus import EventBus
 

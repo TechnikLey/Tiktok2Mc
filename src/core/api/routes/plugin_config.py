@@ -30,7 +30,7 @@ def _find_plugin_dir(name: str):
 
 
 @router.get("/plugins/{name}/config")
-async def get_plugin_config(name: str):
+def get_plugin_config(name: str):
     """Return the current local config for a plugin."""
     plugin_dir = _find_plugin_dir(name)
     if not plugin_dir:
@@ -43,7 +43,7 @@ async def get_plugin_config(name: str):
 
 
 @router.put("/plugins/{name}/config")
-async def update_plugin_config(name: str, body: dict[str, Any]):
+def update_plugin_config(name: str, body: dict[str, Any]):
     """Validate and write a plugin's local ``config.yaml``."""
     plugin_dir = _find_plugin_dir(name)
     if not plugin_dir:
@@ -68,7 +68,7 @@ async def update_plugin_config(name: str, body: dict[str, Any]):
 
 
 @router.get("/plugins/{name}/config/schema")
-async def get_plugin_schema(name: str):
+def get_plugin_schema(name: str):
     """Return the ``config_schema`` declared by a plugin (or ``null``)."""
     plugin_dir = _find_plugin_dir(name)
     if not plugin_dir:
@@ -89,7 +89,7 @@ async def get_plugin_schema(name: str):
 
 
 @router.get("/plugins/{name}/readme")
-async def get_plugin_readme(name: str):
+def get_plugin_readme(name: str):
     """Return the plugin's README.md as Markdown text."""
     plugin_dir = _find_plugin_dir(name)
     if not plugin_dir:

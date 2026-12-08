@@ -87,6 +87,13 @@ RCON allows the tool to send commands to the Minecraft server. IMPORTANT: Keep t
 - **`port`** — RCON port (default: 25575) (default: `25575`)
 - **`http_command_api`** — Direct RCON command endpoint (POST /api/v1/rcon/command) for the dashboard console and extensions. Disabled by default for security and stability — direct commands bypass the bridge's RCON queue and throttling. Set to true to enable it (the dashboard Console tab needs it); the queue path keeps working either way (default: `false`)
 
+## `shell_actions`
+
+`&`-actions in data/actions.mca run a program on this PC (no shell). They are executed in a worker thread, so a slow command never blocks the bridge. This section controls how long one command may run and how many commands may run at the same time.
+
+- **`timeout_seconds`** — Kill a single command after this many seconds (1–3600) (default: `30`)
+- **`max_concurrent`** — Maximum number of `&` commands running concurrently (1–32). Further commands wait in the bridge; they are not dropped (default: `4`)
+
 ## `tiktok`
 
 - **`user`** — Your TikTok username — without the @ symbol (default: `your_tiktok_username`)

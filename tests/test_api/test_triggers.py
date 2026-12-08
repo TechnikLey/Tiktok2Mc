@@ -95,3 +95,33 @@ class TestDispatchEndpoint:
     def test_dispatch_requires_trigger_field(self, client):
         resp = client.post("/api/v1/triggers/dispatch", json={"user": "x"})
         assert resp.status_code == 422
+
+    def test_dispatch_observes_publish_task(self, client):
+        """P1-05: the fire-and-forget event publish is known to CrashManager."""
+        mock_service = MagicMock()
+        mock_service.dispatch.return_value = {
+            "status": "success",
+            "message": "",
+            "trigger": "bonus_drop",
+            "user": "System",
+        }
+        mock_crash = MagicMock()
+        with (
+            patch(
+                "core.api.routes.triggers.get_trigger_service",
+                return_value=mock_service,
+            ),
+            patch(
+                "core.api.routes.triggers.get_crash_manager",
+                return_value=mock_crash,
+            ),
+        ):
+            resp = client.post(
+                "/api/v1/triggers/dispatch", json={"trigger": "bonus_drop"}
+            )
+
+        assert resp.status_code == 200
+        mock_crash.observe_task.assert_called_once()
+        assert mock_crash.observe_task.call_args.kwargs["component"] == (
+            "triggers.dispatch"
+        )

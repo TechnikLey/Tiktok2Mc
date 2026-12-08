@@ -6,6 +6,9 @@ JSON representation used by the visual editor.
 """
 
 import logging
+import os
+import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +32,9 @@ class ActionsService:
     def __init__(self) -> None:
         """Create the service; the actions path is resolved on first access."""
         self._actions_path: Path | None = None
+        # Serialise writes so two concurrent requests cannot interleave their
+        # backups and temp files.
+        self._write_lock = threading.Lock()
 
     # ── File path resolution ──────────────────────────────────────────
 
@@ -85,20 +91,42 @@ class ActionsService:
         return self.actions_path.read_text(encoding="utf-8")
 
     def write_raw(self, text: str, backup: bool = True) -> None:
-        """Write raw text to actions.mca, with optional backup."""
+        """Write raw text to actions.mca, with optional backup.
+
+        The write is serialised with a lock and goes through a unique temp
+        file in the target directory followed by :func:`os.replace`, so a
+        crash or a concurrent request never leaves a partially written file.
+        """
         path = self.actions_path
         path.parent.mkdir(parents=True, exist_ok=True)
 
-        if backup and path.exists():
-            from core.backup import get_backup_manager
+        with self._write_lock:
+            if backup and path.exists():
+                from core.backup import get_backup_manager
 
-            mgr = get_backup_manager()
-            mgr.create_backup(path, category="actions")
+                mgr = get_backup_manager()
+                mgr.create_backup(path, category="actions")
 
-        # Atomic write via temp file
-        tmp = path.with_suffix(".mca.tmp")
-        tmp.write_text(text, encoding="utf-8")
-        tmp.replace(path)
+            tmp_name: str | None = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    "w",
+                    encoding="utf-8",
+                    dir=path.parent,
+                    prefix=f".{path.name}.",
+                    suffix=".tmp",
+                    delete=False,
+                ) as tmp:
+                    tmp.write(text)
+                    tmp_name = tmp.name
+                os.replace(tmp_name, path)
+            except OSError:
+                if tmp_name:
+                    try:
+                        os.unlink(tmp_name)
+                    except OSError:  # cleanup is best effort
+                        pass
+                raise
         log.info("Actions written: %s", path)
 
     # ── Validation ─────────────────────────────────────────────────────

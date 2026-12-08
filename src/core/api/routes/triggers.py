@@ -27,6 +27,7 @@ from core.api.models import (
     TriggerTypesResponse,
 )
 from core.api.services.trigger_service import get_trigger_service
+from core.crash_manager import get_crash_manager
 
 log = logging.getLogger(__name__)
 
@@ -107,7 +108,7 @@ async def execute_trigger(body: TriggerExecuteRequest):
         event_type = body.trigger
         if body.gift_id:
             event_type = "gift"
-        asyncio.ensure_future(
+        task = asyncio.create_task(
             event_bus.publish(
                 f"tiktok.{event_type}",
                 {
@@ -118,6 +119,7 @@ async def execute_trigger(body: TriggerExecuteRequest):
                 },
             )
         )
+        get_crash_manager().observe_task(task, component="triggers.execute")
 
         return TriggerResponse(
             status=result.get("status", "error"),
@@ -154,7 +156,7 @@ async def dispatch_trigger(body: TriggerExecuteRequest):
             event_type = body.trigger
             if body.gift_id:
                 event_type = "gift"
-            asyncio.ensure_future(
+            task = asyncio.create_task(
                 event_bus.publish(
                     f"tiktok.{event_type}",
                     {
@@ -164,6 +166,7 @@ async def dispatch_trigger(body: TriggerExecuteRequest):
                     },
                 )
             )
+            get_crash_manager().observe_task(task, component="triggers.dispatch")
 
         return TriggerResponse(
             status=result.get("status", "error"),
@@ -190,7 +193,7 @@ async def toggle_tiktok_connection():
 
     try:
         result = await asyncio.to_thread(get_trigger_service().toggle_tiktok_connection)
-        asyncio.ensure_future(
+        task = asyncio.create_task(
             event_bus.publish(
                 "system.tiktok_toggle",
                 {
@@ -199,6 +202,7 @@ async def toggle_tiktok_connection():
                 },
             )
         )
+        get_crash_manager().observe_task(task, component="triggers.tiktok_toggle")
         return TiktokToggleResponse(
             status=result.get("status", "error"),
             message=result.get("message", ""),
@@ -230,7 +234,7 @@ async def send_test_comment(body: TriggerCommentRequest):
             superfan=body.superfan,
             fanclub=body.fanclub,
         )
-        asyncio.ensure_future(
+        task = asyncio.create_task(
             event_bus.publish(
                 "tiktok.comment",
                 {
@@ -244,6 +248,7 @@ async def send_test_comment(body: TriggerCommentRequest):
                 },
             )
         )
+        get_crash_manager().observe_task(task, component="triggers.comment")
         return TriggerResponse(
             status=result.get("status", "error"),
             message=result.get("message", ""),

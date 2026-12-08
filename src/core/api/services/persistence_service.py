@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any
@@ -154,18 +156,32 @@ class PersistenceService:
     def _write(self, namespace: str, store: dict[str, Any]) -> None:
         """Atomically persist a namespace mapping.
 
-        The data is written to a temporary ``.json.tmp`` file and then replaces the
-        target. I/O and serialization failures are logged and re-raised as
-        :class:`PersistenceError`."""
+        The data is written to a unique temp file next to the target and then
+        moved into place with :func:`os.replace`, so concurrent writers (also
+        across processes) never share a temp path. I/O and serialization
+        failures are logged and re-raised as :class:`PersistenceError`."""
 
         path = self._file_for(namespace)
+        tmp_name: str | None = None
         try:
             self._storage_dir.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(".json.tmp")
-            with tmp.open("w", encoding="utf-8") as f:
-                json.dump(store, f, ensure_ascii=False, indent=2)
-            tmp.replace(path)
+            with tempfile.NamedTemporaryFile(
+                "w",
+                encoding="utf-8",
+                dir=self._storage_dir,
+                prefix=f".{namespace}.",
+                suffix=".json.tmp",
+                delete=False,
+            ) as tmp:
+                json.dump(store, tmp, ensure_ascii=False, indent=2)
+                tmp_name = tmp.name
+            os.replace(tmp_name, path)
         except (OSError, TypeError) as exc:
+            if tmp_name:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:  # cleanup is best effort
+                    pass
             log.error("Persistence: failed to write %s: %s", path, exc)
             raise PersistenceError(f"Failed to persist '{namespace}': {exc}") from exc
 

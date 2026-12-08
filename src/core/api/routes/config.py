@@ -23,7 +23,7 @@ def _get_service() -> ApiService:
 
 
 @router.get("/config", response_model=ConfigResponse)
-async def get_config():
+def get_config():
     """Return the effective configuration with secrets redacted.
 
     Raises:
@@ -44,7 +44,7 @@ async def get_config():
 
 
 @router.put("/config", response_model=ConfigResponse)
-async def update_config(body: ConfigUpdateRequest):
+def update_config(body: ConfigUpdateRequest):
     """Persist a configuration update and return the stored result.
 
     Secrets sent back as placeholders are preserved by `write_config`. The

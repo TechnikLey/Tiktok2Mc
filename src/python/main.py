@@ -248,6 +248,13 @@ class BotContext:
         self.vanilla_functions = set()
         self.shell_actions_cache = {}
         self.shell_tasks: set[asyncio.Task] = set()
+        # Limits from the ``shell_actions`` config section. The semaphore is
+        # recreated by ``_apply_config`` when max_concurrent changes; tasks
+        # holding the old semaphore simply finish against it.
+        self.shell_timeout_seconds = 30
+        self.shell_max_concurrent = 4
+        self._shell_semaphore_limit = 4
+        self.shell_semaphore = asyncio.Semaphore(self.shell_max_concurrent)
         self.script_actions = {}
         self.overlay_actions = {}
         self.rcon_only_actions = {}
@@ -684,6 +691,31 @@ def _parse_like_rate_limit_config(raw: object) -> tuple[bool, int]:
     return enabled, max(0, limit)
 
 
+def _parse_shell_limits(config: dict) -> tuple[int, int]:
+    """Return ``(timeout_seconds, max_concurrent)`` from the config.
+
+    Missing keys use the defaults 30 s / 4. Malformed values fall back to the
+    default with a warning, and valid values are clamped to 1–3600 seconds and
+    1–32 concurrent processes so a typo cannot disable the timeout or spawn an
+    unbounded number of commands.
+    """
+    shell_cfg = config.get("shell_actions") or {}
+    if not isinstance(shell_cfg, dict):
+        log.warning("Invalid shell_actions config — using defaults.")
+        shell_cfg = {}
+    try:
+        timeout = int(shell_cfg.get("timeout_seconds", 30))
+    except (TypeError, ValueError):
+        log.warning("Invalid shell_actions.timeout_seconds — using 30.")
+        timeout = 30
+    try:
+        parallel = int(shell_cfg.get("max_concurrent", 4))
+    except (TypeError, ValueError):
+        log.warning("Invalid shell_actions.max_concurrent — using 4.")
+        parallel = 4
+    return max(1, min(3600, timeout)), max(1, min(32, parallel))
+
+
 def _apply_config(config: dict) -> None:
     """Apply a loaded config dict to the bridge context."""
     ctx.config = config
@@ -692,6 +724,10 @@ def _apply_config(config: dict) -> None:
     ctx.mc_pass = config.get("rcon", {}).get("password", "")
     ctx.mc_port = config.get("rcon", {}).get("port", 25575)
     ctx.rcon_enabled = bool(config.get("rcon", {}).get("enabled", False))
+    ctx.shell_timeout_seconds, ctx.shell_max_concurrent = _parse_shell_limits(config)
+    if ctx.shell_max_concurrent != ctx._shell_semaphore_limit:
+        ctx._shell_semaphore_limit = ctx.shell_max_concurrent
+        ctx.shell_semaphore = asyncio.Semaphore(ctx.shell_max_concurrent)
     ctx.server_host = config.get("server_host", "127.0.0.1")
     ctx.tiktok_user = config.get("tiktok", {}).get("user", "")
     ctx.reconnect_delay = config.get("tiktok", {}).get("reconnect_delay_seconds", 10)
@@ -2891,12 +2927,13 @@ def run_signal_server():
 # ==========================================
 
 
-def execute_http_command_sync(cmd: str):
+def execute_http_command_sync(cmd: str, timeout: int = 30):
     """Run a shell command configured as a ``&`` action.
 
     The command string is split with :func:`shlex.split` using **POSIX**
     quoting rules on every platform and executed directly (no shell) with
-    ``check=True`` and a 30-second timeout.  This means:
+    ``check=True`` and the configured timeout (``shell_actions.timeout_seconds``,
+    default 30 seconds).  This means:
 
     * Arguments are never interpreted by ``cmd.exe``/``sh``, so shell
       metacharacters (``|``, ``>``, ``&&``) are passed verbatim and do not
@@ -2904,6 +2941,10 @@ def execute_http_command_sync(cmd: str):
     * On Windows, backslashes inside unquoted arguments act as escape
       characters.  Write paths with forward slashes (``C:/Tools/x.exe``) or
       wrap the whole argument in single quotes (``'C:\\Tools\\x.exe'``).
+
+    Args:
+        cmd: Command line as written after the ``&`` prefix.
+        timeout: Seconds before the process is killed.
 
     Invalid syntax, timeouts and non-zero exits are logged; the function
     returns ``None``.
@@ -2915,28 +2956,39 @@ def execute_http_command_sync(cmd: str):
         log.warning(f"[SHELL] Invalid command syntax: {cmd} ({e})")
         return
     try:
-        subprocess.run(args, check=True, timeout=30)
+        subprocess.run(args, check=True, timeout=timeout)
         log.info(f"Success: {cmd}")
     except subprocess.CalledProcessError as e:
         log.warning(f"[FAIL] Error: {cmd} ({e})")
     except subprocess.TimeoutExpired:
-        log.warning(f"[SHELL] Command timed out after 30s: {cmd}")
+        log.warning(f"[SHELL] Command timed out after {timeout}s: {cmd}")
 
 
-async def execute_http_command(cmd: str):
+async def execute_http_command(cmd: str, timeout: int = 30):
     """Run a shell command without blocking the event loop.
+
+    Args:
+        cmd: Command line as written after the ``&`` prefix.
+        timeout: Seconds before the process is killed.
 
     Returns:
         An awaitable that completes after the command executed in a worker
         thread."""
 
-    await asyncio.to_thread(execute_http_command_sync, cmd)
+    await asyncio.to_thread(execute_http_command_sync, cmd, timeout)
 
 
 async def execute_shell_commands(cmds: list[str]):
-    """Execute a list of shell commands sequentially."""
+    """Execute a list of shell commands sequentially, with bounded parallelism.
+
+    Each command acquires ``ctx.shell_semaphore`` (``shell_actions.max_concurrent``,
+    default 4), so a burst of triggers cannot spawn an unbounded number of
+    processes.  Commands from different triggers run concurrently up to that
+    limit; the commands of one trigger always run in order.
+    """
     for cmd in cmds:
-        await execute_http_command(cmd)
+        async with ctx.shell_semaphore:
+            await execute_http_command(cmd, ctx.shell_timeout_seconds)
 
 
 # ==========================================

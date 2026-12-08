@@ -460,6 +460,84 @@ class TestGenerateDatapackShell:
 # =========================================================================
 
 
+class TestShellActionLimits:
+    """PERF-03: configurable timeout and bounded shell-command parallelism."""
+
+    def test_parse_shell_limits_defaults(self):
+        from src.python.main import _parse_shell_limits
+
+        assert _parse_shell_limits({}) == (30, 4)
+
+    def test_parse_shell_limits_clamps_values(self):
+        from src.python.main import _parse_shell_limits
+
+        assert _parse_shell_limits(
+            {"shell_actions": {"timeout_seconds": 0, "max_concurrent": 999}}
+        ) == (1, 32)
+        assert _parse_shell_limits(
+            {"shell_actions": {"timeout_seconds": 99999, "max_concurrent": 0}}
+        ) == (3600, 1)
+
+    def test_parse_shell_limits_rejects_invalid_values(self):
+        from src.python.main import _parse_shell_limits
+
+        assert _parse_shell_limits(
+            {"shell_actions": {"timeout_seconds": "soon", "max_concurrent": []}}
+        ) == (30, 4)
+        assert _parse_shell_limits({"shell_actions": "nope"}) == (30, 4)
+
+    def test_execute_http_command_sync_uses_timeout(self, monkeypatch):
+        from src.python import main as bridge
+
+        calls = []
+        monkeypatch.setattr(
+            bridge.subprocess,
+            "run",
+            lambda args, **kwargs: calls.append((args, kwargs)),
+        )
+
+        bridge.execute_http_command_sync("echo hi", timeout=7)
+
+        assert calls == [(["echo", "hi"], {"check": True, "timeout": 7})]
+
+    def test_execute_http_command_sync_rejects_invalid_syntax(self, monkeypatch):
+        from src.python import main as bridge
+
+        calls = []
+        monkeypatch.setattr(bridge.subprocess, "run", lambda *a, **k: calls.append(a))
+
+        bridge.execute_http_command_sync('echo "unterminated')
+
+        assert calls == []
+
+    async def test_shell_commands_respect_concurrency_limit(self, monkeypatch):
+        from src.python import main as bridge
+
+        monkeypatch.setattr(bridge.ctx, "shell_semaphore", asyncio.Semaphore(1))
+        monkeypatch.setattr(bridge.ctx, "shell_timeout_seconds", 12)
+        active = 0
+        peak = 0
+        timeouts = []
+
+        async def fake_command(cmd, timeout=30):
+            nonlocal active, peak
+            timeouts.append(timeout)
+            active += 1
+            peak = max(peak, active)
+            await asyncio.sleep(0.01)
+            active -= 1
+
+        monkeypatch.setattr(bridge, "execute_http_command", fake_command)
+
+        await asyncio.gather(
+            bridge.execute_shell_commands(["a", "b"]),
+            bridge.execute_shell_commands(["c"]),
+        )
+
+        assert peak == 1
+        assert timeouts == [12, 12, 12]
+
+
 class TestReloadOffloadsToThread:
     @pytest.mark.asyncio
     async def test_reload_actions_runs_build_in_thread(self, monkeypatch):

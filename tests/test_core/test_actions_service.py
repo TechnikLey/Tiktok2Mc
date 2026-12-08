@@ -238,3 +238,42 @@ class TestValidateTriggers:
             ]
         )
         assert "12345:&echo hi x3" in raw
+
+
+class TestWriteRawAtomic:
+    """P1-06: unique temp files, os.replace and a write lock."""
+
+    def test_write_leaves_no_temp_files(self, tmp_path):
+        target_dir = tmp_path / "actions"
+        target_dir.mkdir()
+        svc = ActionsService()
+        svc._actions_path = target_dir / "actions.mca"
+
+        svc.write_raw("follow:/say hi\n", backup=False)
+
+        assert svc.read_raw() == "follow:/say hi\n"
+        assert [p.name for p in target_dir.iterdir()] == ["actions.mca"]
+
+    def test_concurrent_writes_are_serialized(self, tmp_path):
+        import threading
+
+        target_dir = tmp_path / "actions"
+        target_dir.mkdir()
+        svc = ActionsService()
+        svc._actions_path = target_dir / "actions.mca"
+        contents = [f"follow:/say {i}\n" for i in range(10)]
+
+        threads = [
+            threading.Thread(
+                target=svc.write_raw, args=(text,), kwargs={"backup": False}
+            )
+            for text in contents
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+
+        assert svc.read_raw() in contents
+        leftovers = [p.name for p in target_dir.iterdir() if p.name != "actions.mca"]
+        assert leftovers == []

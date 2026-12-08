@@ -75,7 +75,7 @@ def _build_gift_image_map() -> dict[str, str]:
 
 
 @router.get("/actions", response_model=ActionsResponse)
-async def get_actions():
+def get_actions():
     """Return all parsed action triggers (``GET /actions``)."""
     try:
         gifts = _load_gifts()
@@ -86,7 +86,7 @@ async def get_actions():
 
 
 @router.put("/actions", response_model=ActionsResponse)
-async def update_actions(body: ActionsUpdateRequest):
+def update_actions(body: ActionsUpdateRequest):
     """Validate, serialise and persist structured triggers (``PUT /actions``).
 
     Raises 422 when validation reports errors; a backup is written before the
@@ -114,7 +114,7 @@ async def update_actions(body: ActionsUpdateRequest):
 
 
 @router.get("/actions/raw", response_model=RawActionsResponse)
-async def get_actions_raw():
+def get_actions_raw():
     """Return raw ``.mca`` content plus diagnostics (``GET /actions/raw``)."""
     try:
         content = _get_service().read_raw()
@@ -125,7 +125,7 @@ async def get_actions_raw():
 
 
 @router.put("/actions/raw")
-async def update_actions_raw(body: RawActionsUpdateRequest):
+def update_actions_raw(body: RawActionsUpdateRequest):
     """Validate and persist raw ``.mca`` content (``PUT /actions/raw``).
 
     Content with error-severity diagnostics is rejected with 422."""
@@ -148,7 +148,7 @@ async def update_actions_raw(body: RawActionsUpdateRequest):
 
 
 @router.get("/actions/validate")
-async def validate_actions():
+def validate_actions():
     """Validate the stored ``.mca`` file (``GET /actions/validate``)."""
     try:
         diagnostics = _get_service().validate()
@@ -158,7 +158,7 @@ async def validate_actions():
 
 
 @router.post("/actions/validate")
-async def validate_actions_content(body: RawActionsUpdateRequest):
+def validate_actions_content(body: RawActionsUpdateRequest):
     """Validate the supplied ``.mca`` content (``POST /actions/validate``)."""
     try:
         diagnostics = _get_service().validate(body.content)
@@ -168,7 +168,7 @@ async def validate_actions_content(body: RawActionsUpdateRequest):
 
 
 @router.post("/actions/validate-triggers")
-async def validate_triggers_structured(body: ActionsUpdateRequest):
+def validate_triggers_structured(body: ActionsUpdateRequest):
     """Validate structured triggers without saving (``POST /actions/validate-triggers``)."""
     try:
         diagnostics = _get_service().validate_triggers(
@@ -194,7 +194,7 @@ def _load_gifts() -> list[dict]:
 
 
 @router.get("/gifts")
-async def get_gifts():
+def get_gifts():
     """Return the gift catalog enriched with image URLs (``GET /gifts``).
 
     Entries are sorted by coin value and then name for stable display order."""
@@ -225,7 +225,7 @@ def sync_gifts_catalog(body: GiftSyncRequest | None = None):
 
 
 @router.get("/actions/scripts")
-async def get_registered_scripts():
+def get_registered_scripts():
     """List script actions registered by hooks (``GET /actions/scripts``).
 
     Lazily loads event hooks when the in-process registry is still empty, so the

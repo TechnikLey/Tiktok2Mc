@@ -15,6 +15,7 @@ from core.api.shutdown_signature import (
     ensure_secret,
     verify_headers,
 )
+from core.crash_manager import get_crash_manager
 from core.lifecycle import SupervisorState, get_supervisor
 from core.shutdown import ShutdownReason, get_shutdown_controller
 
@@ -104,7 +105,8 @@ async def restart_system(request: Request):
             detail=f"Cannot restart while supervisor is in state {supervisor.state.value}",
         )
     try:
-        asyncio.create_task(supervisor.restart())
+        task = asyncio.create_task(supervisor.restart())
+        get_crash_manager().observe_task(task, component="system.restart")
         log.info("Restart requested via API (client=%s)", client_host or "unknown")
         return {"status": "restart_requested"}
     except Exception as e:  # any unexpected error becomes an HTTP 500
