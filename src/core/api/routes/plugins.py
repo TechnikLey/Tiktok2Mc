@@ -362,6 +362,26 @@ async def discover_plugins():
     return {"plugins": discovered}
 
 
+# ── Manifest validation ───────────────────────────────────────────────
+
+
+@router.get("/plugins/validate")
+def validate_plugin_manifests():
+    """Validate every installed plugin and hook manifest (read-only).
+
+    Reports missing/invalid JSON, schema violations, broken entry points,
+    missing ``register()`` hooks and duplicate names. ``ok`` is false when
+    at least one error-level issue exists; warnings do not block loading.
+    """
+    try:
+        from core.manifest_validator import validate_manifests
+
+        return validate_manifests()
+    except Exception as e:  # any unexpected error becomes an HTTP 500
+        log.exception("Failed to validate manifests")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 # ── Query discovery ───────────────────────────────────────────────────
 
 

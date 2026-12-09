@@ -1645,6 +1645,12 @@ tr:last-child td { border-bottom: none; }
 .diag-severity-warning { background: var(--color-warning-subtle); color: var(--color-warning); }
 .diag-severity-error { background: var(--color-danger-subtle); color: var(--color-danger); }
 .diag-severity-critical { background: var(--color-danger); color: #fff; }
+.diag-trace-status { font-size: var(--text-xs); font-weight: var(--weight-semibold); }
+.diag-trace-matched { color: var(--color-success); }
+.diag-trace-disabled { color: var(--color-warning); }
+.diag-trace-no_commands { color: var(--color-warning); }
+.diag-trace-no_trigger { color: var(--color-danger); }
+.diag-trace-not_tiktok { color: var(--color-text-muted); }
 
 /* ─── Wizard ─── */
 .wizard-overlay {

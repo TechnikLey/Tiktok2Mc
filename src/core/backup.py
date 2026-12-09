@@ -121,7 +121,7 @@ class BackupManager:
 
         # ── deduplication: content hash ──────────────────────────────
         current_hash = _read_hash(source)
-        existing = sorted(backup_dir.iterdir()) if backup_dir.exists() else []
+        existing = self._backup_files(backup_dir)
         if existing:
             last = existing[-1]
             try:
@@ -149,6 +149,14 @@ class BackupManager:
         bak_path = backup_dir / bak_name
 
         shutil.copy2(source, bak_path)
+        # Integrity sidecar: a later restore can prove the backup was not
+        # truncated or edited.  Legacy backups without a sidecar stay usable
+        # (verification reports "unverified" instead of failing).
+        checksum_path = bak_path.with_name(bak_path.name + ".sha256")
+        try:
+            checksum_path.write_text(_read_hash(bak_path), encoding="ascii")
+        except OSError as exc:  # backup itself is valid; only integrity is lost
+            log.warning("Could not write checksum for %s: %s", bak_path, exc)
         log.info("Backup created: %s", bak_path)
 
         # ── enforce retention ────────────────────────────────────────
@@ -160,14 +168,34 @@ class BackupManager:
         """Return backup paths in *category*, newest first.
 
         If *max_count* > 0 the list is truncated to the latest entries.
+        Integrity sidecars (``*.bak.sha256``) are not backups and are
+        therefore excluded.
         """
         backup_dir = self._backup_root / category
-        if not backup_dir.exists():
-            return []
-        files = sorted(backup_dir.iterdir(), reverse=True)
+        files = self._backup_files(backup_dir)
         if max_count > 0:
             files = files[:max_count]
         return files
+
+    def verify_backup(self, backup_path: Path) -> bool | None:
+        """Verify *backup_path* against its SHA-256 sidecar.
+
+        Returns ``True``/``False`` for an intact/corrupted backup, or
+        ``None`` when no sidecar exists (backups created before checksums
+        were introduced, or a failed sidecar write).
+        """
+        checksum_path = backup_path.with_name(backup_path.name + ".sha256")
+        try:
+            expected = checksum_path.read_text(encoding="ascii").strip()
+        except OSError:
+            return None
+        if not expected:
+            return None
+        try:
+            return _read_hash(backup_path) == expected
+        except OSError as exc:
+            log.warning("Could not verify backup %s: %s", backup_path, exc)
+            return False
 
     def restore_backup(self, backup_path: Path, target_path: Path) -> None:
         """Restore *backup_path* to *target_path* (replaces target)."""
@@ -202,15 +230,16 @@ class BackupManager:
         """
         max_b = max_backups if max_backups is not None else self.max_backups
         backup_dir = self._backup_root / category
-        if not backup_dir.exists():
-            return 0
-        files = sorted(backup_dir.iterdir())
+        files = self._backup_files(backup_dir)
         if len(files) <= max_b:
             return 0
         removed = 0
         for f in files[:-max_b]:
             try:
                 f.unlink()
+                # The sidecar belongs to the removed backup; leaving it behind
+                # would accumulate orphans and confuse verification.
+                f.with_name(f.name + ".sha256").unlink(missing_ok=True)
                 removed += 1
             except OSError as exc:
                 log.warning("Failed to remove old backup %s: %s", f, exc)
@@ -222,6 +251,24 @@ class BackupManager:
                 max_b,
             )
         return removed
+
+    @staticmethod
+    def _backup_files(backup_dir: Path) -> list[Path]:
+        """Return ``*.bak`` files in *backup_dir*, newest first.
+
+        Only real backups count: checksum sidecars (``*.bak.sha256``) are
+        excluded from deduplication, retention and API listings.
+        """
+        if not backup_dir.is_dir():
+            return []
+        return sorted(
+            (
+                f
+                for f in backup_dir.iterdir()
+                if f.is_file() and f.name.endswith(".bak")
+            ),
+            reverse=True,
+        )
 
     @staticmethod
     def _default_category(path: Path) -> str:

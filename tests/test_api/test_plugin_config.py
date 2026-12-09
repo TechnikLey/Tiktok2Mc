@@ -69,9 +69,9 @@ class TestUpdatePluginConfig:
         resp = client.put("/api/v1/plugins/test-plugin/config", json=payload)
         assert resp.status_code == 200
 
-        # Backup file should exist in centralized backups
+        # Backup file should exist in centralized backups (sidecar excluded)
         backup_files = list(
-            (project_dir / "data" / "backups" / "plugins" / "test-plugin").glob("*")
+            (project_dir / "data" / "backups" / "plugins" / "test-plugin").glob("*.bak")
         )
         assert len(backup_files) == 1
 

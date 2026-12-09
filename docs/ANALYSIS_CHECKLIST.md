@@ -357,29 +357,37 @@ Block ausgeführt.
 
 ## Block 7 — Features
 
-- [ ] **F-01 — Event-Trace „Warum hat mein Trigger nicht gefeuert?“**
+- [x] **F-01 — Event-Trace „Warum hat mein Trigger nicht gefeuert?“**
   - Prio: Hoch (nach Block 0) · Aufwand: M
+  - Umsetzung: `src/core/api/services/event_trace.py` hält die letzten 200 API-Events in einem Ringpuffer (kein Persistieren, kein Eingriff in den Bridge-Pfad) und erklärt sie lazy gegen die aktuelle `actions.mca`. Status: `matched`, `disabled`, `no_commands`, `no_trigger`, `not_tiktok`, `actions_error`. Gifts werden wie in der Bridge über Name und Gift-ID geprüft. `GET /events/trace?limit=` liefert den Trace, `DELETE /events/trace` leert ihn. GUI-Karte „Letzte Events“ im Diagnostics-Tab mit Status-Spalte und Clear-Button.
 
-- [ ] **F-02 — Signierte Plugin-/Hook-Manifeste**
+- [-] **F-02 — Signierte Plugin-/Hook-Manifeste**
   - Prio: Mittel · Aufwand: M–L
+  - Begründung: Bewusst zurückgestellt. Eine Signaturprüfung ist nur wirksam, wenn Schlüsselverteilung, Rotation und das Verhalten bei unsignierten Bestands-Plugins entschieden sind; ohne diese Entscheidung würde sie entweder alle bestehenden Plugins blockieren oder wirkungslos sein. Braucht eine eigene Sicherheits-/Release-Entscheidung.
 
-- [ ] **F-03 — Config-Diff + Ein-Klick-Rollback**
+- [x] **F-03 — Config-Diff + Ein-Klick-Rollback**
   - Prio: Mittel · Aufwand: S–M
+  - Umsetzung: `BackupService.diff()`/`GET /backups/diff` liefert einen redigierten Unified-Diff zwischen aktuellem Ziel und Backup (YAML/JSON geparst und redigiert, URLs in Klartextdateien maskiert, 200k-Zeichen-Cap, `ValueError`→400). Ein-Klick-Rollback ist der bestehende Restore-Endpunkt, jetzt direkt aus dem Diff-Dialog erreichbar. GUI: Diff- und „Prüfen“-Buttons pro Backup-Zeile.
 
-- [ ] **F-04 — Laufzeit-Metriken im Diagnostics-Tab**
+- [x] **F-04 — Laufzeit-Metriken im Diagnostics-Tab**
   - Prio: Mittel · Aufwand: S–M
+  - Umsetzung: `GET /diagnostics/metrics` aggregiert Bridge-Metriken (best effort), EventBus-Statistiken, Plugin-Zähler, TikTok-Tracker-Snapshot und Health-Summary; ein nicht erreichbarer Bridge-/Tracker-Prozess liefert leere Felder statt HTTP 500. GUI-Karte „Laufzeit-Metriken“ im Diagnostics-Tab.
 
-- [ ] **F-05 — Overlay-Isolation (eigene Origin/CSP)**
+- [-] **F-05 — Overlay-Isolation (eigene Origin/CSP)**
   - Prio: Mittel · Aufwand: M
+  - Begründung: Bewusst zurückgestellt. Eine eigene Origin/CSP ändert die Auslieferung der Overlays (Port, URLs, Browser-Quellen, OBS-Setup) und damit bestehende Nutzerkonfigurationen. Das braucht eine eigene Design- und Migrationentscheidung statt einer stillen Änderung im Feature-Block.
 
-- [ ] **F-06 — Plugin-State-/Manifest-Validator**
+- [x] **F-06 — Plugin-State-/Manifest-Validator**
   - Prio: Mittel · Aufwand: S
+  - Umsetzung: `src/core/manifest_validator.py` prüft alle Plugin-/Hook-Manifeste read-only (fehlendes/kaputtes JSON, Pydantic-Fehler, doppelte Namen, `entry_point` außerhalb des Projekts, fehlendes `register()` bei Hooks, unbekannte `depends_on`) und meldet `error`/`warning` getrennt. `GET /plugins/validate` liefert den Bericht; GUI-Karte „Plugin- & Hook-Manifeste“ listet die Probleme.
 
-- [ ] **F-07 — Trigger-Dry-Run mit Vorschau**
+- [-] **F-07 — Trigger-Dry-Run mit Vorschau**
   - Prio: Niedrig–Mittel · Aufwand: M
+  - Begründung: Bewusst zurückgestellt. Ein echter Dry-Run muss den Trigger-Pfad der Bridge inklusive Queues, Multipliern und Platzhaltern nachbilden; das berührt das Live-Verhalten und braucht eine eigene Test-/Sicherheitsentscheidung. Der Event-Trace (F-01) deckt die häufigste Frage („welcher Trigger passt?“) bereits read-only ab.
 
-- [ ] **F-08 — Backup-Integritätsprüfung**
+- [x] **F-08 — Backup-Integritätsprüfung**
   - Prio: Niedrig · Aufwand: S
+  - Umsetzung: Jedes neue Backup erhält eine `<backup>.sha256`-Sidecar-Datei; `BackupManager.verify_backup()` meldet `True`/`False`/`None`, Retention und Auflistung ignorieren Sidecars und löschen sie mit dem Backup. `GET /backups/verify` liefert `ok`/`mismatch`/`unverified` (Altbestand ohne Sidecar gilt als „unverified“, nicht als Fehler). GUI-Button „Prüfen“ pro Backup-Zeile.
 
 ---
 
@@ -419,7 +427,7 @@ Block ausgeführt.
 | 4 | T-02…T-06, DEP-01 | erledigt |
 | 5 | D-01…D-05, DEP-05 | erledigt |
 | 6 | C-01…C-04, DEP-03/04/06 | erledigt |
-| 7 | F-01…F-08 | offen |
+| 7 | F-01, F-03, F-04, F-06, F-08 (F-02/F-05/F-07 begründet zurückgestellt) | erledigt |
 | 8 | Q/A-Punkte | offen |
 
 **Hinweis:** Punkte, die sich als nicht belegbar oder als bewusstes Design

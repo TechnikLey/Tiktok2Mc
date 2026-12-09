@@ -2,7 +2,7 @@
 
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from core.api.models import (
     BackupCreateRequest,
@@ -34,6 +34,47 @@ def list_backups():
         return BackupListResponse(**_get_service().list_backups())
     except Exception as e:  # any unexpected error becomes an HTTP 500
         log.exception("Failed to list backups")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/backups/verify")
+def verify_backup(
+    category: str = Query(..., description="Backup category"),
+    filename: str = Query(..., description="Backup file name"),
+):
+    """Verify a backup against its SHA-256 checksum.
+
+    Legacy backups without a sidecar return ``unverified`` rather than an
+    error; a corrupted file returns ``mismatch``.
+    """
+    try:
+        return _get_service().verify(category, filename)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:  # any unexpected error becomes an HTTP 500
+        log.exception("Failed to verify backup")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/backups/diff")
+def diff_backup(
+    category: str = Query(..., description="Backup category"),
+    filename: str = Query(..., description="Backup file name"),
+    target: str | None = Query(
+        None, description="Custom restore target (required for non-fixed categories)"
+    ),
+):
+    """Return a redacted unified diff between a backup and the current file.
+
+    The diff uses the current target as the "before" side, so lines prefixed
+    with ``-`` disappear when the backup is restored.
+    """
+    try:
+        return _get_service().diff(category, filename, target=target)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:  # any unexpected error becomes an HTTP 500
+        log.exception("Failed to diff backup")
         raise HTTPException(status_code=500, detail=str(e))
 
 

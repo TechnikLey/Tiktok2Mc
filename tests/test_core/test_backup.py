@@ -289,3 +289,58 @@ class TestBackupEdgeCases:
 
         mgr = BackupManager()
         assert mgr.max_backups == 10
+
+
+class TestBackupIntegrity:
+    def test_create_writes_checksum_sidecar(self, tmp_path: Path):
+        from core.backup import BackupManager
+
+        mgr = BackupManager(root_dir=tmp_path, coalesce_seconds=0)
+        source = tmp_path / "config.yaml"
+        source.write_text("key: value")
+        bak = mgr.create_backup(source, category="config")
+
+        assert bak is not None
+        sidecar = bak.with_name(bak.name + ".sha256")
+        assert sidecar.is_file()
+        assert len(sidecar.read_text(encoding="ascii").strip()) == 64
+        assert mgr.verify_backup(bak) is True
+
+    def test_verify_detects_corruption(self, tmp_path: Path):
+        from core.backup import BackupManager
+
+        mgr = BackupManager(root_dir=tmp_path, coalesce_seconds=0)
+        source = tmp_path / "config.yaml"
+        source.write_text("key: value")
+        bak = mgr.create_backup(source, category="config")
+        assert bak is not None
+        bak.write_text("tampered")
+
+        assert mgr.verify_backup(bak) is False
+
+    def test_verify_reports_missing_sidecar(self, tmp_path: Path):
+        from core.backup import BackupManager
+
+        mgr = BackupManager(root_dir=tmp_path, coalesce_seconds=0)
+        source = tmp_path / "config.yaml"
+        source.write_text("key: value")
+        bak = mgr.create_backup(source, category="config")
+        assert bak is not None
+        bak.with_name(bak.name + ".sha256").unlink()
+
+        assert mgr.verify_backup(bak) is None
+
+    def test_list_and_retention_ignore_sidecars(self, tmp_path: Path):
+        from core.backup import BackupManager
+
+        mgr = BackupManager(root_dir=tmp_path, max_backups=2, coalesce_seconds=0)
+        source = tmp_path / "config.yaml"
+        for index in range(4):
+            source.write_text(f"key: value-{index}")
+            assert mgr.create_backup(source, category="config") is not None
+
+        backups = mgr.list_backups("config")
+        assert len(backups) == 2
+        assert all(path.name.endswith(".bak") for path in backups)
+        sidecars = list(backups[0].parent.glob("*.sha256"))
+        assert len(sidecars) == len(backups)

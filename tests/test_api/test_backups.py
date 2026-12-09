@@ -1,3 +1,8 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+
 class TestBackupsList:
     def test_list_empty_when_no_backups(self, client):
         resp = client.get("/api/v1/backups")
@@ -278,6 +283,132 @@ class TestBackupsCreate:
         assert resp.status_code == 200
         assert resp.json()["created"] == []
         assert "wat" in resp.json()["skipped"]
+
+
+class TestBackupsDiff:
+    def test_diff_reports_changes(self, client):
+        from core.backup import get_backup_manager
+
+        manager = get_backup_manager()
+        manager.coalesce_seconds = 0
+
+        _update_config(client, {"server_host": "10.0.0.1"})
+        _update_config(client, {"server_host": "10.0.0.2"})
+
+        backup = _newest_backup(client, "config")
+        resp = client.get(
+            "/api/v1/backups/diff",
+            params={"category": "config", "filename": backup["filename"]},
+        )
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["identical"] is False
+        assert "server_host" in body["diff"]
+        assert "10.0.0.1" in body["diff"]
+        assert "10.0.0.2" in body["diff"]
+
+    def test_diff_reports_identical_backup(self, client):
+        from core.backup import get_backup_manager
+
+        manager = get_backup_manager()
+        manager.coalesce_seconds = 0
+
+        _update_config(client, {"server_host": "10.0.0.5"})
+        resp = client.post("/api/v1/backups/create", json={"targets": ["config"]})
+        assert resp.status_code == 200
+        created = resp.json()["created"]
+        assert created, "expected a fresh config backup"
+
+        filename = Path(created[0]["path"]).name
+        diff = client.get(
+            "/api/v1/backups/diff",
+            params={"category": "config", "filename": filename},
+        ).json()
+
+        assert diff["identical"] is True
+        assert diff["diff"] == ""
+
+    def test_diff_redacts_webhook_tokens(self, client, project_dir):
+        from core.backup import get_backup_manager
+
+        manager = get_backup_manager()
+        manager.coalesce_seconds = 0
+        config_file = project_dir / "config.yaml"
+
+        def write_webhook(token, host):
+            config_file.write_text(
+                f"server_host: {host}\n"
+                f"webhook: https://discord.com/api/webhooks/123456/{token}\n",
+                encoding="utf-8",
+            )
+
+        write_webhook("secret-token-one", "127.0.0.1")
+        backup = manager.create_backup(config_file, category="config")
+        assert backup is not None
+        write_webhook("secret-token-two", "127.0.0.2")
+
+        resp = client.get(
+            "/api/v1/backups/diff",
+            params={"category": "config", "filename": backup.name},
+        )
+
+        assert resp.status_code == 200
+        text = resp.json()["diff"]
+        assert "secret-token-one" not in text
+        assert "secret-token-two" not in text
+        assert "__REDACTED__" in text
+
+    def test_diff_rejects_traversal(self, client):
+        resp = client.get(
+            "/api/v1/backups/diff",
+            params={"category": "../config", "filename": "config.yaml.bak"},
+        )
+        assert resp.status_code == 400
+
+
+class TestBackupsVerify:
+    def test_verify_reports_ok(self, client, project_dir):
+        _update_config(client, {"server_host": "10.0.0.9"})
+        backup = _newest_backup(client, "config")
+
+        resp = client.get(
+            "/api/v1/backups/verify",
+            params={"category": "config", "filename": backup["filename"]},
+        )
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["status"] == "ok"
+        assert body["checksum"] is True
+
+    def test_verify_detects_corruption(self, client, project_dir):
+        _update_config(client, {"server_host": "10.0.0.9"})
+        backup = _newest_backup(client, "config")
+        path = project_dir / "data" / "backups" / "config" / backup["filename"]
+        path.write_bytes(b"corrupted")
+
+        resp = client.get(
+            "/api/v1/backups/verify",
+            params={"category": "config", "filename": backup["filename"]},
+        )
+
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "mismatch"
+
+    def test_verify_reports_legacy_backup_unverified(self, client, project_dir):
+        _update_config(client, {"server_host": "10.0.0.9"})
+        backup = _newest_backup(client, "config")
+        path = project_dir / "data" / "backups" / "config" / backup["filename"]
+        path.with_name(path.name + ".sha256").unlink()
+
+        resp = client.get(
+            "/api/v1/backups/verify",
+            params={"category": "config", "filename": backup["filename"]},
+        )
+
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "unverified"
 
 
 def _update_config(client, patch):

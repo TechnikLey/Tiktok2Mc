@@ -7,6 +7,10 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
+from core.api.eventbus import event_bus
+from core.api.registry import get_registry
+from core.api.services.bridge_metrics import get_bridge_metrics_service
+from core.api.tiktok_live import get_tiktok_live_tracker
 from core.diagnostics import generate_diagnostics_markdown, generate_diagnostics_report
 from core.error_codes import list_all_codes
 from core.health_monitor import get_health_monitor
@@ -61,6 +65,46 @@ async def get_health_summary():
     except Exception as e:  # any unexpected error becomes an HTTP 500
         log.exception("Failed to get health summary")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/diagnostics/metrics")
+async def get_runtime_metrics():
+    """Return live runtime counters for the diagnostics dashboard.
+
+    Combines the bridge's own ``/metrics`` counters (best effort), event-bus
+    queue/drop statistics, plugin counts, the TikTok tracker snapshot and the
+    health summary. A missing bridge or tracker leaves the related fields
+    empty instead of failing the whole response.
+    """
+    bridge_metrics: dict[str, Any] = {}
+    try:
+        bridge_metrics = await get_bridge_metrics_service().get_metrics()
+    except Exception as exc:  # bridge may be down while the API is up
+        log.debug("Failed to fetch bridge metrics: %s", exc)
+
+    tracker: dict[str, Any] = {}
+    try:
+        tracker = get_tiktok_live_tracker().snapshot()
+    except Exception as exc:  # tracker is optional in tests/headless setups
+        log.debug("Failed to read TikTok tracker: %s", exc)
+
+    try:
+        plugins = get_registry().list()
+        health = get_health_monitor().summary()
+    except Exception as exc:  # any unexpected error becomes an HTTP 500
+        log.exception("Failed to collect runtime metrics")
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    return {
+        "bridge": bridge_metrics,
+        "event_bus": event_bus.stats(),
+        "plugins": {
+            "active": sum(1 for p in plugins if p.enabled),
+            "total": len(plugins),
+        },
+        "tiktok": tracker,
+        "health": health,
+    }
 
 
 @router.get("/diagnostics/error-codes")

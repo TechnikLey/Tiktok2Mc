@@ -59,11 +59,15 @@ function renderBackups() {
       const restoreBtn = e.restorable
         ? `<button class="btn btn--secondary btn--sm" onclick="restoreBackup('${e.category}', '${e.filename}')">${I18N.t('backups.restore')}</button>`
         : `<button class="btn btn--secondary btn--sm" onclick="restoreBackupCustom('${e.category}', '${e.filename}')">${I18N.t('backups.restore')}</button>`;
+      const diffBtn = e.restorable
+        ? `<button class="btn btn--secondary btn--sm" onclick="showBackupDiff('${e.category}', '${e.filename}')">${I18N.t('backups.diff')}</button>`
+        : '';
+      const verifyBtn = `<button class="btn btn--secondary btn--sm" onclick="verifyBackup('${e.category}', '${e.filename}')">${I18N.t('backups.verify')}</button>`;
       return '<tr>' +
         '<td data-label="' + colWhen + '">' + escapeHtml(e.label || '—') + '</td>' +
         '<td class="backup-filename" data-label="' + colFile + '">' + escapeHtml(e.filename) + '</td>' +
         '<td data-label="' + colSize + '">' + _formatBytes(e.size) + '</td>' +
-        '<td class="backup-actions" data-label="' + colAction + '">' + restoreBtn + '</td>' +
+        '<td class="backup-actions" data-label="' + colAction + '">' + restoreBtn + diffBtn + verifyBtn + '</td>' +
         '</tr>';
     }).join('');
     return '<section class="view-section backup-category">' +
@@ -118,6 +122,59 @@ async function restoreBackupCustom(category, filename) {
     await postJSON('/backups/restore', { category, filename, target });
     showToast(I18N.t('backups.restored'), 'success');
     loadBackups();
+  } catch (e) {
+    showToast(e.message, 'error');
+  }
+}
+
+/** Show a unified diff between a backup and the live target file. */
+async function showBackupDiff(category, filename) {
+  try {
+    const url = '/backups/diff?category=' + encodeURIComponent(category) +
+      '&filename=' + encodeURIComponent(filename);
+    const data = await fetchJSON(url);
+    const dlg = document.getElementById('backup-diff-dialog');
+    const meta = document.getElementById('backup-diff-meta');
+    const pre = document.getElementById('backup-diff-content');
+    const restoreBtn = document.getElementById('btn-backup-diff-restore');
+    if (!dlg || !meta || !pre || !restoreBtn) return;
+
+    meta.textContent = I18N.t('backups.diffMeta', {
+      filename: data.filename || filename,
+      target: data.target || ''
+    });
+    pre.textContent = data.identical
+      ? I18N.t('backups.diffIdentical')
+      : (data.diff || I18N.t('backups.diffIdentical'));
+    restoreBtn.onclick = () => {
+      closeBackupDiff();
+      restoreBackup(category, filename);
+    };
+    dlg.classList.remove('hidden');
+  } catch (e) {
+    showToast(e.message, 'error');
+  }
+}
+
+/** Close the backup diff dialog. */
+function closeBackupDiff() {
+  const dlg = document.getElementById('backup-diff-dialog');
+  if (dlg) dlg.classList.add('hidden');
+}
+
+/** Verify a backup file against its stored SHA-256 sidecar. */
+async function verifyBackup(category, filename) {
+  try {
+    const url = '/backups/verify?category=' + encodeURIComponent(category) +
+      '&filename=' + encodeURIComponent(filename);
+    const data = await fetchJSON(url);
+    const keys = {
+      ok: 'backups.verifyOk',
+      mismatch: 'backups.verifyMismatch',
+      unverified: 'backups.verifyUnverified'
+    };
+    const type = data.status === 'mismatch' ? 'error' : (data.status === 'ok' ? 'success' : 'info');
+    showToast(I18N.t(keys[data.status] || 'backups.verifyUnverified'), type);
   } catch (e) {
     showToast(e.message, 'error');
   }

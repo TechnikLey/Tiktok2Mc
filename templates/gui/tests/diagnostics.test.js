@@ -54,6 +54,42 @@ const codesPayload = {
   ],
 };
 
+const metricsPayload = {
+  bridge: { events_per_minute: 42, rcon_queue_size: 3, trigger_queue_size: 1 },
+  event_bus: { subscriber_queues: 2, dropped: 5 },
+  plugins: { active: 3, total: 4 },
+  tiktok: { connected: true },
+  health: healthPayload,
+};
+
+const tracePayload = {
+  total: 2,
+  actions_error: null,
+  entries: [
+    {
+      id: 2,
+      timestamp: 1760000000,
+      type: 'tiktok.follow',
+      source: 'bridge',
+      explanation: { status: 'matched', message: "Trigger 'follow' matches." },
+    },
+    {
+      id: 1,
+      timestamp: 1759999990,
+      type: 'tiktok.like',
+      source: 'external',
+      explanation: { status: 'no_trigger', message: 'No trigger matches like.' },
+    },
+  ],
+};
+
+const manifestsPayload = {
+  ok: false,
+  issues: [
+    { severity: 'error', kind: 'plugin', name: 'broken', path: 'x', message: 'plugin.json is missing' },
+  ],
+};
+
 function stubFetch(routes) {
   globalThis.fetch = async (url) => {
     const path = String(url).split('/api/v1')[1] || String(url);
@@ -69,7 +105,7 @@ describe('DiagnosticsView', () => {
   });
 
   it('renders health stats and component lists', async () => {
-    stubFetch({ '/diagnostics/health': healthPayload, '/diagnostics/crash-history': crashPayload, '/diagnostics/error-codes': codesPayload });
+    stubFetch({ '/diagnostics/health': healthPayload, '/diagnostics/crash-history': crashPayload, '/diagnostics/error-codes': codesPayload, '/diagnostics/metrics': metricsPayload, '/events/trace?limit=50': tracePayload, '/plugins/validate': manifestsPayload });
     await diagnosticsView.load();
     const health = document.getElementById('diag-health');
     expect(health.querySelector('.diag-component-list.diag-degraded').textContent).toContain('gift_catalog');
@@ -107,5 +143,32 @@ describe('DiagnosticsView', () => {
     select.value = 'TIKTOK';
     await diagnosticsView.loadCodes();
     expect(requested).toContain('subsystem=TIKTOK');
+  });
+
+  it('renders runtime metrics from the bridge and event bus', async () => {
+    stubFetch({ '/diagnostics/metrics': metricsPayload });
+    await diagnosticsView._loadMetrics();
+    const text = document.getElementById('diag-metrics').textContent;
+    expect(text).toContain('42');
+    expect(text).toContain('3/4');
+  });
+
+  it('renders the event trace with trigger explanations', async () => {
+    stubFetch({ '/events/trace?limit=50': tracePayload });
+    await diagnosticsView._loadTrace();
+    const rows = document.querySelectorAll('#diag-trace .diag-table-row');
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('tiktok.follow');
+    expect(rows[0].querySelector('.diag-trace-matched')).not.toBeNull();
+    expect(rows[1].querySelector('.diag-trace-no_trigger')).not.toBeNull();
+  });
+
+  it('renders manifest validation issues', async () => {
+    stubFetch({ '/plugins/validate': manifestsPayload });
+    await diagnosticsView._loadManifests();
+    const text = document.getElementById('diag-manifests').textContent;
+    expect(text).toContain('1 issue');
+    expect(text).toContain('plugin.json is missing');
+    expect(document.querySelector('#diag-manifests .diag-severity-error')).not.toBeNull();
   });
 });

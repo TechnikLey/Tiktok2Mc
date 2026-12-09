@@ -10,6 +10,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from starlette.responses import StreamingResponse
 
 from core.api.eventbus import event_bus
+from core.api.services.event_trace import get_event_trace_service
 from core.api.services.reaction_catalog import validate_event_payload
 from core.bridge_auth import BRIDGE_TOKEN_HEADER, read_bridge_secret
 from core.error_codes import API_0009, API_0010
@@ -148,6 +149,25 @@ async def event_stream(
     return StreamingResponse(generate(), media_type="text/event-stream")
 
 
+@router.get("/events/trace")
+async def get_event_trace(
+    limit: int = Query(50, ge=1, le=200, description="Number of recent events"),
+):
+    """Return recent API events with a read-only trigger-match explanation.
+
+    Answers "why did my trigger not fire?" for events the API received:
+    disabled triggers, missing trigger names, empty command lists and
+    non-TikTok events are reported explicitly.
+    """
+    return get_event_trace_service().snapshot(limit=limit)
+
+
+@router.delete("/events/trace")
+async def clear_event_trace():
+    """Drop all buffered trace entries."""
+    return {"status": "ok", "removed": get_event_trace_service().clear()}
+
+
 @router.post("/events")
 async def inject_event(
     body: dict,
@@ -175,6 +195,15 @@ async def inject_event(
         _check_reserved_type(event_type, x_t2m_source, x_t2m_bridge_token)
         _validate_payload(event_type, data)
         await event_bus.publish(event_type, data)
+        get_event_trace_service().record(
+            event_type,
+            data,
+            source=(
+                "bridge"
+                if _is_trusted_bridge(x_t2m_source, x_t2m_bridge_token)
+                else "external"
+            ),
+        )
         return {"status": "ok", "event": event_type}
     except HTTPException:
         raise
@@ -228,6 +257,20 @@ async def ingest_event(
 
         result: dict = {"status": "ok", "event": event_type}
         trigger_name = body.get("trigger")
+        trace_id = get_event_trace_service().record(
+            event_type,
+            data,
+            source=(
+                "bridge"
+                if _is_trusted_bridge(x_t2m_source, x_t2m_bridge_token)
+                else "external"
+            ),
+            requested_trigger=(
+                trigger_name.strip()
+                if isinstance(trigger_name, str) and trigger_name.strip()
+                else None
+            ),
+        )
         if isinstance(trigger_name, str) and trigger_name.strip():
             user = body.get("user") or data.get("user") or "external"
             gift_id = body.get("gift_id") or data.get("gift_id")
@@ -244,6 +287,7 @@ async def ingest_event(
                 gift_name=str(gift_name) if gift_name is not None else None,
             )
             result["trigger"] = dispatch_result
+            get_event_trace_service().attach_dispatch(trace_id, dispatch_result)
         return result
     except HTTPException:
         raise

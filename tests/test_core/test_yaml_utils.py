@@ -61,7 +61,7 @@ class TestSaveYaml:
         yaml = create_yaml_rt()
         data = yaml.load("new: data\n")
         save_yaml(p, data, backup=True)
-        backups = list((tmp_path / "data" / "backups" / "_other").glob("*"))
+        backups = list((tmp_path / "data" / "backups" / "_other").glob("*.bak"))
         assert len(backups) == 1
         assert "old: data" in backups[0].read_text(encoding="utf-8")
 

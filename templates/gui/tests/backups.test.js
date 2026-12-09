@@ -117,6 +117,13 @@ describe('renderBackups', () => {
     expect(text).toContain('2.0 KB');
   });
 
+  it('renders diff and verify actions per entry', () => {
+    window.renderBackups();
+    const root = document.getElementById('backups-root');
+    expect(root.querySelectorAll('[onclick^="showBackupDiff"]').length).toBe(2);
+    expect(root.querySelectorAll('[onclick^="verifyBackup"]').length).toBe(3);
+  });
+
   it('renders an empty state when there are no backups', () => {
     window._backupsData = { categories: [], total: 0 };
     window.renderBackups();
@@ -166,6 +173,82 @@ describe('createBackupsNow', () => {
     const toastSpy = vi.spyOn(window, 'showToast').mockImplementation(() => {});
     await window.createBackupsNow();
     expect(toastSpy).toHaveBeenCalledWith(expect.any(String), 'info');
+    toastSpy.mockRestore();
+  });
+});
+
+describe('showBackupDiff', () => {
+  beforeEach(() => {
+    I18N.setLang('en');
+    document.getElementById('backup-diff-dialog').classList.add('hidden');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows the unified diff in the dialog', async () => {
+    const fetchSpy = vi.fn(async () => ({
+      ok: true, status: 200, statusText: 'OK',
+      json: async () => ({
+        filename: 'config.v1.yaml.bak',
+        target: 'config.yaml',
+        identical: false,
+        diff: '--- current:config.yaml\n+++ backup:config.v1.yaml.bak\n-host: a\n+host: b\n',
+      }),
+    }));
+    globalThis.fetch = fetchSpy;
+
+    await window.showBackupDiff('config', 'config.v1.yaml.bak');
+
+    expect(fetchSpy.mock.calls[0][0]).toContain('/backups/diff?category=config');
+    expect(fetchSpy.mock.calls[0][0]).toContain('filename=config.v1.yaml.bak');
+    const dialog = document.getElementById('backup-diff-dialog');
+    expect(dialog.classList.contains('hidden')).toBe(false);
+    expect(document.getElementById('backup-diff-content').textContent).toContain('+host: b');
+    expect(document.getElementById('backup-diff-meta').textContent).toContain('config.yaml');
+  });
+
+  it('shows the no-differences message for identical content', async () => {
+    globalThis.fetch = async () => ({
+      ok: true, status: 200, statusText: 'OK',
+      json: async () => ({ filename: 'x.bak', target: 'config.yaml', identical: true, diff: '' }),
+    });
+
+    await window.showBackupDiff('config', 'x.bak');
+
+    expect(document.getElementById('backup-diff-content').textContent).toContain('No differences');
+  });
+});
+
+describe('verifyBackup', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows a success toast for a verified backup', async () => {
+    globalThis.fetch = async () => ({
+      ok: true, status: 200, statusText: 'OK',
+      json: async () => ({ status: 'ok', checksum: true }),
+    });
+    const toastSpy = vi.spyOn(window, 'showToast').mockImplementation(() => {});
+
+    await window.verifyBackup('config', 'config.v1.yaml.bak');
+
+    expect(toastSpy).toHaveBeenCalledWith(expect.stringMatching(/verified/i), 'success');
+    toastSpy.mockRestore();
+  });
+
+  it('shows an error toast on checksum mismatch', async () => {
+    globalThis.fetch = async () => ({
+      ok: true, status: 200, statusText: 'OK',
+      json: async () => ({ status: 'mismatch', checksum: true }),
+    });
+    const toastSpy = vi.spyOn(window, 'showToast').mockImplementation(() => {});
+
+    await window.verifyBackup('config', 'config.v1.yaml.bak');
+
+    expect(toastSpy).toHaveBeenCalledWith(expect.stringMatching(/mismatch/i), 'error');
     toastSpy.mockRestore();
   });
 });

@@ -11,6 +11,9 @@ Bridges the raw backup files under ``data/backups/`` to the GUI:
 
 from __future__ import annotations
 
+import difflib
+import io
+import json
 import logging
 import re
 from datetime import UTC, datetime
@@ -29,6 +32,12 @@ _TIMESTAMP_RE = re.compile(r"\.v(\d{8})_(\d{6})_(\d{6})")
 # One path segment of a backup category (``config``, ``plugins/timer``).
 _CATEGORY_PART_RE = re.compile(r"[A-Za-z0-9_-]+")
 
+# Absolute URLs inside text files (actions.mca shell commands, configs).
+_URL_RE = re.compile(r"https?://[^\s\"'<>]+")
+
+# Diffs are meant for a human in a modal, not for exporting a whole file.
+_MAX_DIFF_CHARS = 200_000
+
 
 def _fixed_target(category: str) -> Path | None:
     """Return the fixed restore target for *category*, if any."""
@@ -43,6 +52,46 @@ def _actions_path() -> Path:
     from core.api.services.actions import ActionsService
 
     return ActionsService().actions_path
+
+
+def _redacted_text(raw: bytes, suffix: str) -> str:
+    """Decode and redact secrets before a backup diff is shown.
+
+    YAML/JSON documents are parsed and run through the same redaction used
+    by the config API; other text files only get URL credential masking.
+    Parsing failures raise ``ValueError`` instead of returning the raw
+    content, so a corrupt config cannot leak secrets through the diff view.
+    """
+    text = raw.decode("utf-8", errors="replace")
+    lowered = suffix.lower()
+    if lowered in (".yaml", ".yml"):
+        from core.api.services import _redact
+        from core.yaml_utils import create_yaml_rt
+
+        try:
+            data = create_yaml_rt().load(text)
+        except Exception as exc:  # malformed backup/config — do not leak it
+            raise ValueError(f"Cannot redact YAML content: {exc}") from exc
+        data = _redact(data)
+        stream = io.StringIO()
+        create_yaml_rt().dump(data, stream)
+        return stream.getvalue()
+    if lowered == ".json":
+        from core.api.services import _redact
+
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Cannot redact JSON content: {exc}") from exc
+        return json.dumps(_redact(data), indent=2, ensure_ascii=False) + "\n"
+    return _redact_urls(text)
+
+
+def _redact_urls(text: str) -> str:
+    """Mask credentials in absolute URLs embedded in plain text."""
+    from core.api.services import _redact_url
+
+    return _URL_RE.sub(lambda m: _redact_url(m.group(0)), text)
 
 
 class BackupService:
@@ -89,7 +138,7 @@ class BackupService:
         entries = [
             self._entry(category, f, restorable)
             for f in sorted(child.iterdir(), reverse=True)
-            if f.is_file()
+            if f.is_file() and f.name.endswith(".bak")
         ]
         if not entries:
             return
@@ -139,6 +188,7 @@ class BackupService:
             "modified": modified,
             "created": created,
             "restorable": restorable,
+            "checksum": path.with_name(path.name + ".sha256").is_file(),
         }
 
     # ------------------------------------------------------------------
@@ -181,6 +231,77 @@ class BackupService:
             "category": category,
             "filename": filename,
             "target": str(resolved_target),
+        }
+
+    def verify(self, category: str, filename: str) -> dict[str, Any]:
+        """Check a backup against its recorded SHA-256 checksum.
+
+        Returns a status of ``ok``, ``mismatch`` (file was modified or
+        corrupted after creation) or ``unverified`` (no checksum sidecar,
+        e.g. a backup created before checksums were introduced).  Raises
+        ``ValueError`` for unknown categories or unsafe file names.
+        """
+        backup_path = self._resolve_backup(category, filename)
+        result = self._manager.verify_backup(backup_path)
+        status = "unverified" if result is None else ("ok" if result else "mismatch")
+        if status == "mismatch":
+            log.warning("Backup checksum mismatch: %s", backup_path)
+        return {
+            "status": status,
+            "category": category,
+            "filename": filename,
+            "checksum": result is not None,
+        }
+
+    def diff(
+        self,
+        category: str,
+        filename: str,
+        *,
+        target: str | None = None,
+    ) -> dict[str, Any]:
+        """Return a redacted unified diff between a backup and its target.
+
+        The current target file is diffed against the backup, so a negative
+        line means "would be removed by restoring".  Config/YAML/JSON content
+        is parsed and redacted; URLs in plain-text actions are masked too.
+        Raises ``ValueError`` for unsafe paths or content that cannot be
+        parsed for redaction.
+        """
+        backup_path = self._resolve_backup(category, filename)
+        resolved_target = self._resolve_restore_target(category, target)
+
+        # Backups end in ``.bak``; the document type comes from the target so
+        # both sides are parsed and re-serialised the same way. Otherwise an
+        # unchanged YAML config would always differ (raw vs. dumped form).
+        document_suffix = resolved_target.suffix
+        backup_text = _redacted_text(backup_path.read_bytes(), document_suffix)
+        if resolved_target.is_file():
+            current_text = _redacted_text(resolved_target.read_bytes(), document_suffix)
+        else:
+            current_text = ""
+
+        backup_lines = backup_text.splitlines(keepends=True)
+        current_lines = current_text.splitlines(keepends=True)
+        diff_lines = list(
+            difflib.unified_diff(
+                current_lines,
+                backup_lines,
+                fromfile=f"current:{resolved_target.name}",
+                tofile=f"backup:{filename}",
+            )
+        )
+        diff_text = "".join(diff_lines)
+        truncated = len(diff_text) > _MAX_DIFF_CHARS
+        if truncated:
+            diff_text = diff_text[:_MAX_DIFF_CHARS] + "\n... diff truncated ...\n"
+        return {
+            "category": category,
+            "filename": filename,
+            "target": str(resolved_target),
+            "identical": not diff_lines,
+            "diff": diff_text,
+            "truncated": truncated,
         }
 
     # ------------------------------------------------------------------

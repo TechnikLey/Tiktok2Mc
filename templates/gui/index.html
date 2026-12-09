@@ -366,6 +366,25 @@
                 </div>
 
                 <section class="view-section">
+                    <h3 data-i18n="diagnostics.metrics.title">Runtime Metrics</h3>
+                    <div id="diag-metrics"></div>
+                </section>
+
+                <section class="view-section">
+                    <h3 data-i18n="diagnostics.trace.title">Recent Events</h3>
+                    <p class="text-muted" data-i18n="diagnostics.trace.intro">The last events the API received and whether an actions.mca trigger matched. Use Clear to reset the buffer.</p>
+                    <div class="header-actions">
+                        <button class="btn btn--secondary btn--sm" onclick="diagnosticsView.clearTrace()" data-i18n="diagnostics.trace.clear">Clear</button>
+                    </div>
+                    <div id="diag-trace"></div>
+                </section>
+
+                <section class="view-section">
+                    <h3 data-i18n="diagnostics.manifests.title">Plugin &amp; Hook Manifests</h3>
+                    <div id="diag-manifests"></div>
+                </section>
+
+                <section class="view-section">
                     <h3 data-i18n="diagnostics.health.title">Health</h3>
                     <div id="diag-health"></div>
                 </section>
@@ -1267,6 +1286,19 @@
             <div class="dialog-actions-center">
                 <button class="btn btn--secondary" id="btn-prompt-cancel" data-i18n="common.cancel">Cancel</button>
                 <button class="btn btn--primary" id="btn-prompt-ok" data-i18n="common.confirm">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Backup diff dialog -->
+    <div id="backup-diff-dialog" class="wizard-overlay hidden modal-z-300">
+        <div class="wizard-card" style="max-width: min(960px, 92vw);">
+            <h2 id="backup-diff-title" class="dialog-title" data-i18n="backups.diffTitle">Backup Diff</h2>
+            <p id="backup-diff-meta" class="muted dialog-desc"></p>
+            <pre id="backup-diff-content" style="max-height: 60vh; overflow: auto; white-space: pre-wrap; word-break: break-word; text-align: left; font-size: 0.8rem;"></pre>
+            <div class="dialog-actions-center">
+                <button class="btn btn--secondary" onclick="closeBackupDiff()" data-i18n="common.close">Close</button>
+                <button class="btn btn--primary" id="btn-backup-diff-restore" data-i18n="backups.restore">Restore</button>
             </div>
         </div>
     </div>
