@@ -64,6 +64,16 @@ class EventBus:
                 except ValueError:
                     pass
 
+    def release_subscription(self, q: asyncio.Queue | None) -> None:
+        """Unsubscribe *q* if it is still registered.
+
+        Idempotent: ``None`` and already-removed queues are ignored.  Called
+        as the abandoned-task callback when a consumer's own ``finally`` block
+        cannot be awaited (foreign/closed event loop).
+        """
+        if q is not None:
+            self.unsubscribe(q)
+
     def stats(self) -> dict[str, Any]:
         """Return subscriber and drop counters for diagnostics.
 

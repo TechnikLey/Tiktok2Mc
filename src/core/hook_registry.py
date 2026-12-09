@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import sys
 import threading
 import time
 from pathlib import Path
@@ -18,6 +17,7 @@ from typing import Any
 from pydantic import BaseModel, Field, model_validator
 
 from core.backup import get_backup_manager
+from core.fs_utils import atomic_replace
 
 log = logging.getLogger(__name__)
 
@@ -256,26 +256,9 @@ class HookRegistry:
                 json.dump(data, fh, indent=2, ensure_ascii=False)
                 fh.flush()
                 os.fsync(fh.fileno())
-            self._atomic_replace(tmp, self._file)
+            atomic_replace(tmp, self._file)
         except (OSError, TypeError) as exc:
             log.error("Failed to save hook registry: %s", exc)
-
-    @staticmethod
-    def _atomic_replace(src: Path, dst: Path) -> None:
-        """Atomically replace *dst* with *src*.
-
-        On Windows, ``os.replace`` cannot overwrite a file that is currently
-        open in another process.  We first attempt a normal replace; if that
-        fails with a permission error we remove the destination and retry.
-        """
-        try:
-            src.replace(dst)
-            return
-        except PermissionError:
-            if sys.platform != "win32" or not dst.exists():
-                raise
-        dst.unlink()
-        src.replace(dst)
 
 
 # ------------------------------------------------------------------

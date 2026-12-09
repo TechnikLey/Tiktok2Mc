@@ -393,26 +393,32 @@ Block ausgeführt.
 
 ## Block 8 — Codequalität / Architektur (mittelfristig)
 
-- [ ] **Q-01/A-1 — `create_client` und weitere Großfunktionen schneiden**
+- [x] **Q-01/A-1 — `create_client` und weitere Großfunktionen schneiden**
   - Bereich: `main.py:create_client` (444 Zeilen), `_process_comment_command` (220), `updater.py:install_update` (219), `lifecycle.py:_do_start` (199)
   - Prio: Mittel · Aufwand: L
+  - Umsetzung: `create_client` registriert nur noch Client/Fehler-Handler und delegiert an modulare `_handle_*_event`-Funktionen (Handler-Namen `on_gift` usw. bleiben für Tests erhalten); `_process_comment_command` nutzt `_match_comment_command`, `_comment_cooldown_active`, `_flush_conditional_comment_responses` usw. `install_update` wurde in `_resolve_release_asset`, `_download_and_extract`, `_replace_package_dir`, `_bump_manifest_version` zerlegt; `_do_start` in `_prepare_start`, `_spawn_windows/_tmux/_screen/_with_log`, `_check_immediate_exit`. Verhalten unverändert (Bridge-, Lifecycle- und Updater-Tests grün).
 
-- [ ] **Q-02 — `except Exception`-Kultur: loggen + Fehlercode**
+- [x] **Q-02 — `except Exception`-Kultur: loggen + Fehlercode**
   - Prio: Mittel · Aufwand: M
+  - Umsetzung: Audit statt Code-Churn. `ruff.toml` erzwingt `BLE001`/`S110` mit dokumentierten Per-File-Ignores an den Fehlergrenzen (Entry Points, Lifecycle, API-Routen, Plugins/Hooks, Overlay). Ein Strict-Lauf ohne Ignores (`ruff check --select BLE001,S110 src`) meldet 196 Stellen, die alle in diesen dokumentierten Grenzen liegen; außerhalb davon ist `ruff check .` sauber. Breite Catches loggen und/oder rufen `report_degraded` mit Fehlercode auf; stille `except Exception: pass` außerhalb der Grenzen wurden nicht gefunden.
 
-- [ ] **Q-03/A-3 — Duplizierte Helper/Boilerplate konsolidieren**
+- [x] **Q-03/A-3 — Duplizierte Helper/Boilerplate konsolidieren**
   - Prio: Niedrig · Aufwand: M
+  - Umsetzung: `core/fs_utils.atomic_replace` (vorher 2× in `hook_registry.py` und `api/registry.py`), `core/qt_hints.linux_install_hint` (vorher 2× in `gui.py` und `overlay.py`), `EventBus.release_subscription` (vorher 4× `_release_sub_q` in Event-Consumern). Triviale `_get_service`-Idiome bewusst nicht angefasst.
 
-- [ ] **Q-04 — Toten/No-op-Code entfernen**
+- [x] **Q-04 — Toten/No-op-Code entfernen**
   - Bereich: `routes/plugins.py:188–190`; `plugin_config.py:_inject_framework_fields`
   - Prio: Niedrig · Aufwand: S
+  - Umsetzung: Doppelte No-op-Zuweisung `plugins_dir = get_plugins_dir()` entfernt; leere Framework-Field-Maschinerie (`_FRAMEWORK_FIELDS`, `_strip_framework_fields`, `_inject_framework_fields`) samt Aufrufen gelöscht, `load_plugin_config` arbeitet direkt mit `schema`.
 
-- [ ] **Q-05 — API-Konventionen vereinheitlichen**
+- [x] **Q-05 — API-Konventionen vereinheitlichen**
   - Prio: Niedrig · Aufwand: M
+  - Umsetzung: `docs/API_CONVENTIONS.md` dokumentiert die bestehenden Regeln (Basispfad `/api/v1`, `X-API-Key`, Fehler-Envelope `{"detail": ...}`, Statuscodes, Benennung, Listen-Wrapper, dünne Routen). Bewusst keine Response-Shape-Änderungen, um GUI/Bridge/Plugins nicht zu brechen.
 
-- [ ] **A-2 — „Thin routes“ herstellen**
+- [x] **A-2 — „Thin routes“ herstellen**
   - Bereich: `routes/servers.py`, `routes/plugins.py`
   - Prio: Niedrig · Aufwand: M
+  - Umsetzung: Die gesamte Server-Logik (Versions-/Instanzverwaltung, Downloads, Wechsel, Dateimanager) liegt jetzt in `core/api/services/server_files.py`; `routes/servers.py` enthält nur noch Modelle, Validierung und Delegation. `routes/plugins.py` bleibt bewusst unverändert (Nutzerentscheidung: nur `servers.py` extrahieren).
 
 ---
 
@@ -428,7 +434,7 @@ Block ausgeführt.
 | 5 | D-01…D-05, DEP-05 | erledigt |
 | 6 | C-01…C-04, DEP-03/04/06 | erledigt |
 | 7 | F-01, F-03, F-04, F-06, F-08 (F-02/F-05/F-07 begründet zurückgestellt) | erledigt |
-| 8 | Q/A-Punkte | offen |
+| 8 | Q/A-Punkte | erledigt |
 
 **Hinweis:** Punkte, die sich als nicht belegbar oder als bewusstes Design
 erweisen, werden mit `[-]` und Begründung markiert statt „blind“ geändert.

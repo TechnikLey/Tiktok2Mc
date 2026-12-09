@@ -40,6 +40,7 @@ from core.logger import (  # noqa: E402
     start_heartbeat,
 )
 from core.paths import get_base_dir, get_root_dir, get_runtime_dir  # noqa: E402
+from core.qt_hints import linux_install_hint  # noqa: E402
 
 log = initialize_logging(__name__)
 
@@ -218,24 +219,6 @@ def _tiktok_login_worker() -> None:
     masked = str(info.get("masked_session_id") or "")
     _set_login_state("success", masked=masked)
     log.info("[TIKTOK-LOGIN] Session stored (%s)", masked or "?")
-
-
-def _linux_install_hint() -> str:
-    """Return platform-appropriate Qt6 install instructions for Linux."""
-    if sys.platform != "linux":
-        return ""
-    try:
-        with open("/etc/os-release") as f:
-            os_release = f.read()
-    except FileNotFoundError:
-        return "Install Qt6 system libraries for your distribution."
-    if "Debian" in os_release or "Ubuntu" in os_release:
-        return "sudo apt install libqt6webenginecore6 qt6-wayland libxcb-cursor0"
-    elif "Fedora" in os_release:
-        return "sudo dnf install qt6-qtwebengine qt6-qtwayland libxcb-cursor"
-    elif "Arch" in os_release or "Manjaro" in os_release:
-        return "sudo pacman -S qt6-webengine qt6-wayland"
-    return "Install Qt6 system libraries for your distribution."
 
 
 def _check_xcb_cursor() -> bool:
@@ -1180,7 +1163,7 @@ def main() -> None:
 
     # Pre-flight: Qt6 >= 6.5 requires libxcb-cursor.so on Linux.
     if sys.platform == "linux" and not _check_xcb_cursor():
-        hint = _linux_install_hint()
+        hint = linux_install_hint()
         log.error(
             "libxcb-cursor.so.0 not found — Qt6 cannot start the GUI. "
             "Install it with: %s",
@@ -1226,7 +1209,7 @@ def _open_window(url: str, is_launcher: bool = False) -> None:
             pass
         sys.exit(1)
     except Exception as exc:  # process exits with hints on any GUI backend failure
-        hint = _linux_install_hint()
+        hint = linux_install_hint()
         log.error("GUI backend failed to load: %s", exc)
         if hint:
             log.error("Install Qt6: %s", hint)
@@ -1312,7 +1295,7 @@ def _open_window(url: str, is_launcher: bool = False) -> None:
         log.warning("webview.start() returned — window closed or destroyed")
         log.warning("main() returning — atexit handlers will fire next")
     except Exception as exc:  # process exits with hints on any GUI backend error
-        hint = _linux_install_hint()
+        hint = linux_install_hint()
         log.error("GUI backend error: %s", exc)
         if hint:
             log.error("Install Qt6: %s", hint)

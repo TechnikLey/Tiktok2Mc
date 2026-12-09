@@ -31,6 +31,7 @@ from core.logger import (  # noqa: E402
     start_heartbeat,
 )
 from core.paths import get_base_dir, get_root_dir  # noqa: E402
+from core.qt_hints import linux_install_hint  # noqa: E402
 from core.yaml_utils import load_yaml  # noqa: E402
 
 log = initialize_logging(__name__)
@@ -40,24 +41,6 @@ BASE_DIR = get_base_dir()
 # relocated the API port; fall back to the default when unset (standalone runs).
 API_PORT = os.environ.get("RESOLVED_PORT_API_PORT", str(DEFAULT_PORT))
 API_URL = f"http://127.0.0.1:{API_PORT}"
-
-
-def _linux_install_hint() -> str:
-    """Return platform-appropriate Qt6 install instructions for Linux."""
-    if sys.platform != "linux":
-        return ""
-    try:
-        with open("/etc/os-release") as f:
-            os_release = f.read()
-    except FileNotFoundError:
-        return "Install Qt6 system libraries for your distribution."
-    if "Debian" in os_release or "Ubuntu" in os_release:
-        return "sudo apt install libqt6webenginecore6 qt6-wayland libxcb-cursor0"
-    elif "Fedora" in os_release:
-        return "sudo dnf install qt6-qtwebengine qt6-qtwayland libxcb-cursor"
-    elif "Arch" in os_release or "Manjaro" in os_release:
-        return "sudo pacman -S qt6-webengine qt6-wayland"
-    return "Install Qt6 system libraries for your distribution."
 
 
 def _api_ready(timeout: float = 20.0) -> bool:
@@ -142,7 +125,7 @@ def main() -> None:
         log.error("pywebview not installed: %s", exc)
         sys.exit(1)
     except Exception as exc:  # process exits with hints on any GUI backend failure
-        hint = _linux_install_hint()
+        hint = linux_install_hint()
         log.error("GUI backend failed to load: %s", exc)
         if hint:
             log.error("Install Qt6: %s", hint)
@@ -171,7 +154,7 @@ def main() -> None:
         else:
             webview.start()
     except Exception as exc:  # process exits with hints on any GUI backend error
-        hint = _linux_install_hint()
+        hint = linux_install_hint()
         log.error("GUI backend error: %s", exc)
         if hint:
             log.error("Install Qt6: %s", hint)

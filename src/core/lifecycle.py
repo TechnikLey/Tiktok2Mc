@@ -773,8 +773,18 @@ class ProcessSupervisor:
             _update_process_health(name, ProcessState.FAILED)
             return False
 
-    async def _do_start(self, proc: ManagedProcess) -> None:
-        """Low-level process start with cross-platform window/session handling."""
+    def _prepare_start(
+        self, proc: ManagedProcess
+    ) -> tuple[list[str], str, dict[str, str]]:
+        """Resolve command, working directory and environment for *proc*.
+
+        Validates that the executable exists and (on Linux) carries the
+        execute bit before any subprocess is spawned.
+
+        Raises:
+            FileNotFoundError: The executable cannot be resolved.
+            _ProcessStartupError: The executable lacks the Linux execute bit.
+        """
         cmd = list(proc.cmd)
         cwd = str(proc.cwd) if proc.cwd else str(get_base_dir())
         env = os.environ.copy()
@@ -799,146 +809,206 @@ class ProcessSupervisor:
                 f"{proc.name}: executable permission missing on {cmd[0]}. "
                 f"Fix with: chmod +x {cmd[0]}"
             )
+        return cmd, cwd, env
 
-        if IS_WINDOWS:
-            flags = (
-                subprocess.CREATE_NO_WINDOW
-                if proc.hidden
-                else subprocess.CREATE_NEW_CONSOLE
-            )
-            if proc.hidden:
-                log_dir = get_root_dir() / "logs"
-                log_dir.mkdir(parents=True, exist_ok=True)
-                proc.log_file = log_dir / f"{_sanitize_session_name(proc.name)}.log"
-
-                kwargs: dict[str, Any] = {
-                    "cwd": cwd,
-                    "env": env,
-                    "close_fds": True,
-                    "stdin": subprocess.DEVNULL,
-                    "creationflags": flags,
-                }
-
-                def _spawn_win_log() -> subprocess.Popen | None:
-                    with open(proc.log_file, "w", encoding="utf-8") as lf:  # type: ignore[arg-type]
-                        return subprocess.Popen(cmd, stdout=lf, stderr=lf, **kwargs)
-
-                proc.proc = await asyncio.to_thread(_spawn_win_log)
-            else:
-                kwargs = {
-                    "cwd": cwd,
-                    "env": env,
-                    "close_fds": True,
-                    "creationflags": flags,
-                }
-                proc.proc = await asyncio.to_thread(subprocess.Popen, cmd, **kwargs)
-        elif self._session_tool == "tmux":
-            session_name = _sanitize_session_name(f"mc-{proc.name}")
-            await asyncio.to_thread(
-                subprocess.run,
-                ["tmux", "kill-session", "-t", session_name],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            env_file = _build_session_env_file(env, session_name)
-            session_cmd = [
-                "tmux",
-                "new-session",
-                "-d",
-                "-s",
-                session_name,
-            ] + _build_display_env_tmux()
-            if env_file is not None:
-                session_cmd.extend(
-                    [
-                        "bash",
-                        "-c",
-                        f'source "{env_file}" && exec {" ".join(shlex.quote(c) for c in cmd)}',
-                    ]
-                )
-            else:
-                session_cmd.extend(cmd)
-            try:
-                tmux_proc = await asyncio.to_thread(
-                    subprocess.Popen,
-                    session_cmd,
-                    cwd=cwd,
-                    env=env,
-                )
-                if env_file is not None:
-                    try:
-                        tmux_proc.wait(timeout=3)
-                    except subprocess.TimeoutExpired:
-                        pass
-                    if tmux_proc.poll() is not None and tmux_proc.returncode != 0:
-                        log.error(
-                            "[SUPERVISOR] tmux session '%s' failed to start "
-                            "(exit code %s). Check that tmux is installed and "
-                            "executable.",
-                            session_name,
-                            tmux_proc.returncode,
-                        )
-            except FileNotFoundError:
-                log.error(
-                    "[SUPERVISOR] tmux not found. Install it with: "
-                    "sudo apt install tmux / sudo dnf install tmux / "
-                    "sudo pacman -S tmux"
-                )
-                raise _ProcessStartupError("tmux not found — cannot start session")
-            proc.session_name = session_name
-            self._linux_sessions.append(session_name)
-            proc.proc = None
-        elif self._session_tool == "screen":
-            session_name = _sanitize_session_name(f"mc-{proc.name}")
-            await asyncio.to_thread(
-                subprocess.run,
-                ["screen", "-X", "-S", session_name, "quit"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            env_file = _build_session_env_file(env, session_name)
-            session_cmd = ["screen", "-dmS", session_name] + _build_display_env_screen()
-            if env_file is not None:
-                session_cmd.extend(
-                    [
-                        "bash",
-                        "-c",
-                        f'source "{env_file}" && exec {" ".join(shlex.quote(c) for c in cmd)}',
-                    ]
-                )
-            else:
-                session_cmd.extend(cmd)
-            try:
-                await asyncio.to_thread(
-                    subprocess.Popen,
-                    session_cmd,
-                    cwd=cwd,
-                    env=env,
-                )
-            except FileNotFoundError:
-                log.error(
-                    "[SUPERVISOR] screen not found. Install it with: "
-                    "sudo apt install screen / sudo dnf install screen / "
-                    "sudo pacman -S screen"
-                )
-                raise _ProcessStartupError("screen not found — cannot start session")
-            proc.session_name = session_name
-            self._linux_sessions.append(session_name)
-            proc.proc = None
-        else:
+    async def _spawn_windows(
+        self, proc: ManagedProcess, cmd: list[str], cwd: str, env: dict[str, str]
+    ) -> None:
+        """Spawn *proc* on Windows, hiding or showing a console window."""
+        flags = (
+            subprocess.CREATE_NO_WINDOW
+            if proc.hidden
+            else subprocess.CREATE_NEW_CONSOLE
+        )
+        if proc.hidden:
             log_dir = get_root_dir() / "logs"
             log_dir.mkdir(parents=True, exist_ok=True)
-            log_file = log_dir / f"{_sanitize_session_name(proc.name)}.log"
-            proc.log_file = log_file
-            kwargs = {"cwd": cwd, "env": env, "stdin": subprocess.DEVNULL}
-            if not IS_WINDOWS:
-                kwargs["start_new_session"] = True
+            proc.log_file = log_dir / f"{_sanitize_session_name(proc.name)}.log"
 
-            def _spawn_with_log() -> subprocess.Popen | None:
-                with open(log_file, "w", encoding="utf-8") as lf:
+            kwargs: dict[str, Any] = {
+                "cwd": cwd,
+                "env": env,
+                "close_fds": True,
+                "stdin": subprocess.DEVNULL,
+                "creationflags": flags,
+            }
+
+            def _spawn_win_log() -> subprocess.Popen | None:
+                with open(proc.log_file, "w", encoding="utf-8") as lf:  # type: ignore[arg-type]
                     return subprocess.Popen(cmd, stdout=lf, stderr=lf, **kwargs)
 
-            proc.proc = await asyncio.to_thread(_spawn_with_log)
+            proc.proc = await asyncio.to_thread(_spawn_win_log)
+        else:
+            kwargs = {
+                "cwd": cwd,
+                "env": env,
+                "close_fds": True,
+                "creationflags": flags,
+            }
+            proc.proc = await asyncio.to_thread(subprocess.Popen, cmd, **kwargs)
+
+    async def _spawn_tmux(
+        self, proc: ManagedProcess, cmd: list[str], cwd: str, env: dict[str, str]
+    ) -> None:
+        """Start *proc* inside a detached tmux session on Linux."""
+        session_name = _sanitize_session_name(f"mc-{proc.name}")
+        await asyncio.to_thread(
+            subprocess.run,
+            ["tmux", "kill-session", "-t", session_name],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        env_file = _build_session_env_file(env, session_name)
+        session_cmd = [
+            "tmux",
+            "new-session",
+            "-d",
+            "-s",
+            session_name,
+        ] + _build_display_env_tmux()
+        if env_file is not None:
+            session_cmd.extend(
+                [
+                    "bash",
+                    "-c",
+                    f'source "{env_file}" && exec {" ".join(shlex.quote(c) for c in cmd)}',
+                ]
+            )
+        else:
+            session_cmd.extend(cmd)
+        try:
+            tmux_proc = await asyncio.to_thread(
+                subprocess.Popen,
+                session_cmd,
+                cwd=cwd,
+                env=env,
+            )
+            if env_file is not None:
+                try:
+                    tmux_proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    pass
+                if tmux_proc.poll() is not None and tmux_proc.returncode != 0:
+                    log.error(
+                        "[SUPERVISOR] tmux session '%s' failed to start "
+                        "(exit code %s). Check that tmux is installed and "
+                        "executable.",
+                        session_name,
+                        tmux_proc.returncode,
+                    )
+        except FileNotFoundError:
+            log.error(
+                "[SUPERVISOR] tmux not found. Install it with: "
+                "sudo apt install tmux / sudo dnf install tmux / "
+                "sudo pacman -S tmux"
+            )
+            raise _ProcessStartupError("tmux not found — cannot start session")
+        proc.session_name = session_name
+        self._linux_sessions.append(session_name)
+        proc.proc = None
+
+    async def _spawn_screen(
+        self, proc: ManagedProcess, cmd: list[str], cwd: str, env: dict[str, str]
+    ) -> None:
+        """Start *proc* inside a detached GNU screen session on Linux."""
+        session_name = _sanitize_session_name(f"mc-{proc.name}")
+        await asyncio.to_thread(
+            subprocess.run,
+            ["screen", "-X", "-S", session_name, "quit"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        env_file = _build_session_env_file(env, session_name)
+        session_cmd = ["screen", "-dmS", session_name] + _build_display_env_screen()
+        if env_file is not None:
+            session_cmd.extend(
+                [
+                    "bash",
+                    "-c",
+                    f'source "{env_file}" && exec {" ".join(shlex.quote(c) for c in cmd)}',
+                ]
+            )
+        else:
+            session_cmd.extend(cmd)
+        try:
+            await asyncio.to_thread(
+                subprocess.Popen,
+                session_cmd,
+                cwd=cwd,
+                env=env,
+            )
+        except FileNotFoundError:
+            log.error(
+                "[SUPERVISOR] screen not found. Install it with: "
+                "sudo apt install screen / sudo dnf install screen / "
+                "sudo pacman -S screen"
+            )
+            raise _ProcessStartupError("screen not found — cannot start session")
+        proc.session_name = session_name
+        self._linux_sessions.append(session_name)
+        proc.proc = None
+
+    async def _spawn_with_log(
+        self, proc: ManagedProcess, cmd: list[str], cwd: str, env: dict[str, str]
+    ) -> None:
+        """Spawn *proc* directly, redirecting stdout/stderr to a log file."""
+        log_dir = get_root_dir() / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_file = log_dir / f"{_sanitize_session_name(proc.name)}.log"
+        proc.log_file = log_file
+        kwargs: dict[str, Any] = {"cwd": cwd, "env": env, "stdin": subprocess.DEVNULL}
+        if not IS_WINDOWS:
+            kwargs["start_new_session"] = True
+
+        def _spawn_with_log_file() -> subprocess.Popen | None:
+            with open(log_file, "w", encoding="utf-8") as lf:
+                return subprocess.Popen(cmd, stdout=lf, stderr=lf, **kwargs)
+
+        proc.proc = await asyncio.to_thread(_spawn_with_log_file)
+
+    async def _check_immediate_exit(self, proc: ManagedProcess, cmd: list[str]) -> None:
+        """Raise ``_ProcessStartupError`` if *proc* exits right after starting.
+
+        Polls for one second so spawn failures (missing libraries, bad args)
+        surface as actionable errors instead of a silently dead process.
+        """
+        if proc.proc is None:
+            return
+        for _ in range(20):
+            await asyncio.sleep(0.05)
+            if proc.proc.poll() is not None:
+                code = proc.proc.returncode
+                tail = _read_log_tail(proc.log_file)
+                msg = (
+                    f"{proc.name} exited immediately with code {code} "
+                    f"(command: {cmd[0]!r})"
+                )
+                if not IS_WINDOWS and code == 126:
+                    msg += (
+                        "\nThis usually means the executable lacks execute "
+                        "permission. Fix: chmod +x <executable>"
+                    )
+                elif not IS_WINDOWS and code == 127:
+                    msg += (
+                        "\nThis usually means the executable was not found "
+                        "or a required dependency is missing."
+                    )
+                if tail:
+                    msg += f"\n--- subprocess output (last 30 lines) ---\n{tail}"
+                raise _ProcessStartupError(msg, intentional=(code == 0))
+
+    async def _do_start(self, proc: ManagedProcess) -> None:
+        """Low-level process start with cross-platform window/session handling."""
+        cmd, cwd, env = self._prepare_start(proc)
+
+        if IS_WINDOWS:
+            await self._spawn_windows(proc, cmd, cwd, env)
+        elif self._session_tool == "tmux":
+            await self._spawn_tmux(proc, cmd, cwd, env)
+        elif self._session_tool == "screen":
+            await self._spawn_screen(proc, cmd, cwd, env)
+        else:
+            await self._spawn_with_log(proc, cmd, cwd, env)
 
         if proc.proc and proc.post_spawn:
             try:
@@ -949,29 +1019,7 @@ class ProcessSupervisor:
                 log.warning("[SUPERVISOR] post_spawn failed for %s: %s", proc.name, exc)
 
         # Brief wait to catch immediate startup failures.
-        if proc.proc is not None:
-            for _ in range(20):
-                await asyncio.sleep(0.05)
-                if proc.proc.poll() is not None:
-                    code = proc.proc.returncode
-                    tail = _read_log_tail(proc.log_file)
-                    msg = (
-                        f"{proc.name} exited immediately with code {code} "
-                        f"(command: {cmd[0]!r})"
-                    )
-                    if not IS_WINDOWS and code == 126:
-                        msg += (
-                            "\nThis usually means the executable lacks execute "
-                            "permission. Fix: chmod +x <executable>"
-                        )
-                    elif not IS_WINDOWS and code == 127:
-                        msg += (
-                            "\nThis usually means the executable was not found "
-                            "or a required dependency is missing."
-                        )
-                    if tail:
-                        msg += f"\n--- subprocess output (last 30 lines) ---\n{tail}"
-                    raise _ProcessStartupError(msg, intentional=(code == 0))
+        await self._check_immediate_exit(proc, cmd)
 
     async def start_all(self) -> dict[str, bool]:
         """Start all registered non-shell backend processes in parallel.

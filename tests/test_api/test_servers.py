@@ -38,7 +38,7 @@ class TestOpenInstanceFolder:
     async def test_open_with_check_reports_failure(self, monkeypatch):
         from unittest.mock import AsyncMock, MagicMock
 
-        from core.api.routes.servers import _open_with_check
+        from core.api.services.server_files import open_with_check as _open_with_check
 
         proc = MagicMock()
         proc.returncode = 1
@@ -48,7 +48,7 @@ class TestOpenInstanceFolder:
     async def test_open_with_check_reports_success(self, monkeypatch):
         from unittest.mock import AsyncMock, MagicMock
 
-        from core.api.routes.servers import _open_with_check
+        from core.api.services.server_files import open_with_check as _open_with_check
 
         proc = MagicMock()
         proc.returncode = 0
@@ -56,7 +56,7 @@ class TestOpenInstanceFolder:
         assert await _open_with_check(["xdg-open", "/tmp/foo"]) is True
 
     async def test_open_with_check_missing_opener(self, monkeypatch):
-        from core.api.routes.servers import _open_with_check
+        from core.api.services.server_files import open_with_check as _open_with_check
 
         async def raise_fnf(*_a, **_k):
             raise FileNotFoundError
@@ -67,7 +67,7 @@ class TestOpenInstanceFolder:
     async def test_open_with_check_timeout(self, monkeypatch):
         import subprocess
 
-        from core.api.routes.servers import _open_with_check
+        from core.api.services.server_files import open_with_check as _open_with_check
 
         async def raise_timeout(*_a, **_k):
             raise subprocess.TimeoutExpired(cmd="xdg-open", timeout=10)
@@ -79,7 +79,9 @@ class TestOpenInstanceFolder:
         from pathlib import Path
         from unittest.mock import AsyncMock, MagicMock
 
-        from core.api.routes.servers import _open_folder_linux
+        from core.api.services.server_files import (
+            open_folder_linux as _open_folder_linux,
+        )
 
         monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
         proc = MagicMock()
@@ -93,7 +95,9 @@ class TestOpenInstanceFolder:
         from pathlib import Path
         from unittest.mock import AsyncMock
 
-        from core.api.routes.servers import _open_folder_linux
+        from core.api.services.server_files import (
+            open_folder_linux as _open_folder_linux,
+        )
 
         which_map = {
             "xdg-open": "/usr/bin/xdg-open",
@@ -120,7 +124,9 @@ class TestOpenInstanceFolder:
     async def test_open_folder_linux_no_file_manager(self, monkeypatch):
         from pathlib import Path
 
-        from core.api.routes.servers import _open_folder_linux
+        from core.api.services.server_files import (
+            open_folder_linux as _open_folder_linux,
+        )
 
         monkeypatch.setattr("shutil.which", lambda name: None)
         ok, reason = await _open_folder_linux(Path("/tmp/foo"))

@@ -162,14 +162,12 @@ class TikTokLiveTracker:
     def _release_sub_q(self) -> None:
         """Release the event-bus subscription when abandoning the task.
 
-        Used by :meth:`stop` via :func:`stop_task_safely`: when the consumer
-        task lives on a foreign event loop its own cleanup cannot be awaited,
-        so the subscription is unsubscribed directly here instead. Idempotent
-        — unsubscribing an already-released queue is a no-op."""
+        Idempotent; used as the ``stop_task_safely`` abandoned callback when
+        the consumer task lives on a foreign event loop and its own cleanup
+        cannot be awaited."""
 
-        if self._sub_q is not None:
-            event_bus.unsubscribe(self._sub_q)
-            self._sub_q = None
+        event_bus.release_subscription(self._sub_q)
+        self._sub_q = None
 
     async def stop(self) -> None:
         """Stop the consumer task (loop-safe) and release its subscription."""

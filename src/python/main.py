@@ -2351,6 +2351,252 @@ def _enqueue_like_triggers(total_since_start: int, username: str | None) -> None
             )
 
 
+def _comment_roles_allow(roles, is_moderator, is_super_fan, in_fanclub) -> bool:
+    """Return True when the viewer's flags satisfy *roles*.
+
+    Args:
+        roles: Role names configured on the group or command
+            (``all``/``moderator``/``superfan``/``fanclub``).
+        is_moderator: Whether the commenting viewer is a moderator.
+        is_super_fan: Whether the viewer is a super fan.
+        in_fanclub: Whether the viewer belongs to the streamer's fanclub.
+    """
+    return (
+        "all" in roles
+        or ("moderator" in roles and is_moderator)
+        or ("superfan" in roles and is_super_fan)
+        or ("fanclub" in roles and in_fanclub)
+    )
+
+
+def _comment_command_allowed(group, base_cmd: str) -> bool:
+    """Return True when *base_cmd* passes the group's deny/allow list.
+
+    Args:
+        group: Comment command group configuration.
+        base_cmd: Lower-cased first word of the command, without a
+            ``minecraft:`` namespace prefix.
+    """
+    if group["mode"] == "deny-all":
+        return base_cmd in group["commands"]
+    return base_cmd not in group["commands"]
+
+
+def _comment_cooldown_active(
+    prefix: str, username: str, cd: float, ucd: float, now: float, log_prefix: str
+) -> bool:
+    """Check per-prefix global and per-user cooldowns.
+
+    Args:
+        prefix: Command prefix that identifies the group.
+        username: Commenting viewer.
+        cd: Global cooldown for the group/command in seconds.
+        ucd: Per-user cooldown for the group/command in seconds.
+        now: Current timestamp.
+        log_prefix: Log prefix used by the caller.
+
+    Returns:
+        True when the command is still on cooldown (the caller skips it).
+    """
+    if cd > 0:
+        last = ctx.comment_cmd_last_global.get(prefix, 0)
+        if now - last < cd:
+            remaining = cd - (now - last)
+            log.info(
+                f"{log_prefix} {username} blocked by global cooldown ({remaining:.1f}s left)"
+            )
+            return True
+    if ucd > 0:
+        last_user = ctx.comment_cmd_last_user.setdefault(prefix, {}).get(username, 0)
+        if now - last_user < ucd:
+            remaining = ucd - (now - last_user)
+            log.info(
+                f"{log_prefix} {username} blocked by user cooldown ({remaining:.1f}s left)"
+            )
+            return True
+    return False
+
+
+def _prune_comment_cooldown_maps(now: float) -> None:
+    """Drop cooldown entries older than one hour once a map exceeds 1000 keys.
+
+    The maps are only pruned when they grow large, so the common path stays
+    allocation-free.
+
+    Args:
+        now: Current timestamp used for the one-hour cutoff.
+    """
+    if len(ctx.comment_cmd_last_global) > 1000:
+        cutoff = now - 3600
+        ctx.comment_cmd_last_global = {
+            k: v for k, v in ctx.comment_cmd_last_global.items() if v >= cutoff
+        }
+    if len(ctx.comment_cmd_last_user) > 1000:
+        cutoff = now - 3600
+        ctx.comment_cmd_last_user = {
+            k: {u: t for u, t in v.items() if t >= cutoff}
+            for k, v in ctx.comment_cmd_last_user.items()
+        }
+    if len(ctx.comment_cmd_global_user_last) > 1000:
+        cutoff = now - 3600
+        ctx.comment_cmd_global_user_last = {
+            u: t for u, t in ctx.comment_cmd_global_user_last.items() if t >= cutoff
+        }
+
+
+def _match_comment_command(
+    group,
+    comment_text: str,
+    username: str,
+    is_moderator,
+    is_super_fan,
+    in_fanclub,
+    now: float,
+    log_prefix: str,
+) -> tuple[bool, bool, tuple[str, str, str, str, float] | None]:
+    """Evaluate one comment command group against a comment.
+
+    Mutates the cooldown maps and dispatches the command exactly like the
+    original inline loop. Conditional HTTP handlers are *not* executed here
+    (they would block while the caller holds ``ctx.comment_cmd_lock``); the
+    pending tuple is returned instead.
+
+    Args:
+        group: Comment command group configuration.
+        comment_text: Raw comment text.
+        username: Commenting viewer.
+        is_moderator: Whether the viewer is a moderator.
+        is_super_fan: Whether the viewer is a super fan.
+        in_fanclub: Whether the viewer is in the fanclub.
+        now: Current timestamp.
+        log_prefix: Log prefix used by the caller.
+
+    Returns:
+        ``(handled, suppress, pending_conditional)`` where *handled* is False
+        when the prefix did not match and *pending_conditional* is a
+        ``(url, user, text, prefix, now)`` tuple for deferred HTTP handlers.
+    """
+    prefix = group["prefix"]
+    if not prefix or not comment_text.startswith(prefix):
+        return False, False, None
+    cmd_text = comment_text[len(prefix) :].strip()
+    # A leading "/" is accepted by RCON/console but would bypass the
+    # first-word deny/allow match below ("/op" != "op") — strip it so
+    # matching and dispatch see the same normalized command.
+    cmd_text = cmd_text.lstrip("/").strip()
+    if not cmd_text:
+        return False, False, None
+
+    if not _comment_roles_allow(group["roles"], is_moderator, is_super_fan, in_fanclub):
+        log.info(
+            f"{log_prefix} {username} no permission for prefix '{prefix}' (roles: {group['roles']})"
+        )
+        return True, not group.get("trigger_comment_event", True), None
+
+    base_cmd = cmd_text.split()[0].lower()
+    # A "minecraft:" namespace ("minecraft:op" runs the same command
+    # as "op") would bypass the first-word deny/allow match below —
+    # strip it so both spellings hit the same list entry.
+    if base_cmd.startswith("minecraft:"):
+        base_cmd = base_cmd.split(":", 1)[1]
+        if not base_cmd:
+            return False, False, None
+    if not _comment_command_allowed(group, base_cmd):
+        if group["mode"] == "deny-all":
+            log.info(
+                f"{log_prefix} {username} tried '{cmd_text}' via '{prefix}' — '{base_cmd}' not allowed (deny-all)"
+            )
+        else:
+            log.info(
+                f"{log_prefix} {username} tried '{cmd_text}' via '{prefix}' — '{base_cmd}' blocked (allow-all)"
+            )
+        return True, not group.get("trigger_comment_event", True), None
+
+    ccfg = group.get("commands_config", {}).get(base_cmd, {})
+
+    cmd_roles = ccfg.get("roles")
+    if cmd_roles and not _comment_roles_allow(
+        cmd_roles, is_moderator, is_super_fan, in_fanclub
+    ):
+        log.info(
+            f"{log_prefix} {username} no permission for '{base_cmd}' (per-command roles: {cmd_roles})"
+        )
+        return True, not group.get("trigger_comment_event", True), None
+
+    cd = ccfg.get("cooldown", group["cooldown"])
+    ucd = ccfg.get("user_cooldown", group["user_cooldown"])
+    if _comment_cooldown_active(prefix, username, cd, ucd, now, log_prefix):
+        return True, not group.get("trigger_comment_event", True), None
+
+    conditional = ccfg.get("conditional", False)
+
+    cmd_url = ccfg.get("url", group.get("url", ""))
+    cmd_handler = ccfg.get("handler", group.get("handler", ""))
+    log.info(f"{log_prefix} {username} -> {cmd_text} (prefix '{prefix}')")
+
+    if not conditional:
+        ctx.comment_cmd_last_global[prefix] = now
+        ctx.comment_cmd_last_user.setdefault(prefix, {})[username] = now
+        ctx.comment_cmd_global_last = now
+        ctx.comment_cmd_global_user_last[username] = now
+
+    _prune_comment_cooldown_maps(now)
+
+    pending: tuple[str, str, str, str, float] | None = None
+    # 1. Plugin handler (configured via comment_commands.yaml)
+    if cmd_handler == "plugin" and group.get("plugin_name"):
+        _dispatch_comment_to_plugin(group["plugin_name"], cmd_text, username)
+    # 2. RCON handler
+    elif cmd_handler == "rcon":
+        enqueue_threadsafe(
+            ([cmd_text], username),
+            queue=ctx.rcon_queue,
+            label=f"comment_rcon:{prefix}",
+        )
+    # 3. HTTP handler
+    elif cmd_handler == "http" and cmd_url:
+        if conditional:
+            pending = (cmd_url, username, cmd_text, prefix, now)
+        else:
+            url = cmd_url.replace("{user}", urllib.parse.quote(username, safe=""))
+            url = url.replace("{text}", urllib.parse.quote(cmd_text, safe=""))
+            _run_in_background(_dispatch_comment_http, url, username, cmd_text)
+
+    return True, not group.get("trigger_comment_event", True), pending
+
+
+def _flush_conditional_comment_responses(
+    pending_conditional: list[tuple[str, str, str, str, float]], log_prefix: str
+) -> None:
+    """Execute deferred conditional HTTP handlers outside the cooldown lock.
+
+    A positive response starts the cooldown; a negative one leaves it
+    untouched so the next attempt can run immediately.
+
+    Args:
+        pending_conditional: ``(url, user, text, prefix, now)`` tuples from
+            :func:`_match_comment_command`.
+        log_prefix: Log prefix used by the caller.
+    """
+    for c_url, c_user, c_text, c_prefix, c_now in pending_conditional:
+        resp_data = _dispatch_comment_http_sync(c_url, c_user, c_text)
+        if resp_data and resp_data.get("found", False):
+            with ctx.comment_cmd_lock:
+                ctx.comment_cmd_last_global[c_prefix] = c_now
+                ctx.comment_cmd_last_user.setdefault(c_prefix, {})[c_user] = c_now
+                ctx.comment_cmd_global_last = c_now
+                ctx.comment_cmd_global_user_last[c_user] = c_now
+            mode_label = resp_data.get("mode", "replace")
+            if mode_label == "queue":
+                log.info(
+                    f"{log_prefix} {c_user} → conditional response: mode={mode_label}"
+                )
+        else:
+            log.info(
+                f"{log_prefix} {c_user} → conditional response negative — no cooldown triggered"
+            )
+
+
 def _process_comment_command(
     username,
     comment_text,
@@ -2359,7 +2605,18 @@ def _process_comment_command(
     in_fanclub,
     log_prefix="[COMMENT CMD]",
 ):
-    """Shared comment command processing. Returns True if 'comment' event trigger should be suppressed."""
+    """Shared comment command processing.
+
+    Returns True if the 'comment' event trigger should be suppressed.
+
+    Args:
+        username: Commenting viewer.
+        comment_text: Raw comment text.
+        is_moderator: Whether the viewer is a moderator.
+        is_super_fan: Whether the viewer is a super fan.
+        in_fanclub: Whether the viewer is in the fanclub.
+        log_prefix: Log prefix used by the caller.
+    """
     suppress = False
     if not ctx.comment_cmd_enable or not ctx.comment_cmd_groups:
         return suppress
@@ -2393,183 +2650,22 @@ def _process_comment_command(
                 return True
 
         for group in ctx.comment_cmd_groups:
-            prefix = group["prefix"]
-            if not prefix or not comment_text.startswith(prefix):
-                continue
-            cmd_text = comment_text[len(prefix) :].strip()
-            # A leading "/" is accepted by RCON/console but would bypass the
-            # first-word deny/allow match below ("/op" != "op") — strip it so
-            # matching and dispatch see the same normalized command.
-            cmd_text = cmd_text.lstrip("/").strip()
-            if not cmd_text:
-                continue
-
-            allowed = False
-            if (
-                "all" in group["roles"]
-                or ("moderator" in group["roles"] and is_moderator)
-                or ("superfan" in group["roles"] and is_super_fan)
-                or ("fanclub" in group["roles"] and in_fanclub)
-            ):
-                allowed = True
-
-            if not allowed:
-                log.info(
-                    f"{log_prefix} {username} no permission for prefix '{prefix}' (roles: {group['roles']})"
-                )
-                if not group.get("trigger_comment_event", True):
-                    suppress = True
-                continue
-
-            base_cmd = cmd_text.split()[0].lower()
-            # A "minecraft:" namespace ("minecraft:op" runs the same command
-            # as "op") would bypass the first-word deny/allow match below —
-            # strip it so both spellings hit the same list entry.
-            if base_cmd.startswith("minecraft:"):
-                base_cmd = base_cmd.split(":", 1)[1]
-                if not base_cmd:
-                    continue
-            if group["mode"] == "deny-all":
-                if base_cmd not in group["commands"]:
-                    log.info(
-                        f"{log_prefix} {username} tried '{cmd_text}' via '{prefix}' — '{base_cmd}' not allowed (deny-all)"
-                    )
-                    if not group.get("trigger_comment_event", True):
-                        suppress = True
-                    continue
-            else:
-                if base_cmd in group["commands"]:
-                    log.info(
-                        f"{log_prefix} {username} tried '{cmd_text}' via '{prefix}' — '{base_cmd}' blocked (allow-all)"
-                    )
-                    if not group.get("trigger_comment_event", True):
-                        suppress = True
-                    continue
-
-            ccfg = group.get("commands_config", {}).get(base_cmd, {})
-
-            cmd_roles = ccfg.get("roles")
-            if cmd_roles:
-                cmd_allowed = False
-                if (
-                    "all" in cmd_roles
-                    or ("moderator" in cmd_roles and is_moderator)
-                    or ("superfan" in cmd_roles and is_super_fan)
-                    or ("fanclub" in cmd_roles and in_fanclub)
-                ):
-                    cmd_allowed = True
-                if not cmd_allowed:
-                    log.info(
-                        f"{log_prefix} {username} no permission for '{base_cmd}' (per-command roles: {cmd_roles})"
-                    )
-                    if not group.get("trigger_comment_event", True):
-                        suppress = True
-                    continue
-
-            cd = ccfg.get("cooldown", group["cooldown"])
-            ucd = ccfg.get("user_cooldown", group["user_cooldown"])
-            if cd > 0:
-                last = ctx.comment_cmd_last_global.get(prefix, 0)
-                if now - last < cd:
-                    remaining = cd - (now - last)
-                    log.info(
-                        f"{log_prefix} {username} blocked by global cooldown ({remaining:.1f}s left)"
-                    )
-                    if not group.get("trigger_comment_event", True):
-                        suppress = True
-                    continue
-            if ucd > 0:
-                last_user = ctx.comment_cmd_last_user.setdefault(prefix, {}).get(
-                    username, 0
-                )
-                if now - last_user < ucd:
-                    remaining = ucd - (now - last_user)
-                    log.info(
-                        f"{log_prefix} {username} blocked by user cooldown ({remaining:.1f}s left)"
-                    )
-                    if not group.get("trigger_comment_event", True):
-                        suppress = True
-                    continue
-
-            conditional = ccfg.get("conditional", False)
-
-            cmd_url = ccfg.get("url", group.get("url", ""))
-            cmd_handler = ccfg.get("handler", group.get("handler", ""))
-            log.info(f"{log_prefix} {username} -> {cmd_text} (prefix '{prefix}')")
-
-            if not conditional:
-                ctx.comment_cmd_last_global[prefix] = now
-                ctx.comment_cmd_last_user.setdefault(prefix, {})[username] = now
-                ctx.comment_cmd_global_last = now
-                ctx.comment_cmd_global_user_last[username] = now
-
-            if len(ctx.comment_cmd_last_global) > 1000:
-                cutoff = now - 3600
-                ctx.comment_cmd_last_global = {
-                    k: v for k, v in ctx.comment_cmd_last_global.items() if v >= cutoff
-                }
-            if len(ctx.comment_cmd_last_user) > 1000:
-                cutoff = now - 3600
-                ctx.comment_cmd_last_user = {
-                    k: {u: t for u, t in v.items() if t >= cutoff}
-                    for k, v in ctx.comment_cmd_last_user.items()
-                }
-            if len(ctx.comment_cmd_global_user_last) > 1000:
-                cutoff = now - 3600
-                ctx.comment_cmd_global_user_last = {
-                    u: t
-                    for u, t in ctx.comment_cmd_global_user_last.items()
-                    if t >= cutoff
-                }
-
-            # 1. Plugin handler (configured via comment_commands.yaml)
-            if cmd_handler == "plugin" and group.get("plugin_name"):
-                _dispatch_comment_to_plugin(group["plugin_name"], cmd_text, username)
-            # 2. RCON handler
-            elif cmd_handler == "rcon":
-                enqueue_threadsafe(
-                    ([cmd_text], username),
-                    queue=ctx.rcon_queue,
-                    label=f"comment_rcon:{prefix}",
-                )
-            # 3. HTTP handler
-            elif cmd_handler == "http" and cmd_url:
-                if conditional:
-                    pending_conditional.append(
-                        (cmd_url, username, cmd_text, prefix, now)
-                    )
-                else:
-                    url = cmd_url.replace(
-                        "{user}", urllib.parse.quote(username, safe="")
-                    )
-                    url = url.replace("{text}", urllib.parse.quote(cmd_text, safe=""))
-                    _run_in_background(_dispatch_comment_http, url, username, cmd_text)
-
-            if not group.get("trigger_comment_event", True):
-                suppress = True
-
-    # Conditional HTTP runs without the lock. The comment worker is a
-    # single thread, so comments are still processed sequentially — but
-    # /test_comment and the TikTok event threads are never blocked by a
-    # slow endpoint.
-    for c_url, c_user, c_text, c_prefix, c_now in pending_conditional:
-        resp_data = _dispatch_comment_http_sync(c_url, c_user, c_text)
-        if resp_data and resp_data.get("found", False):
-            with ctx.comment_cmd_lock:
-                ctx.comment_cmd_last_global[c_prefix] = c_now
-                ctx.comment_cmd_last_user.setdefault(c_prefix, {})[c_user] = c_now
-                ctx.comment_cmd_global_last = c_now
-                ctx.comment_cmd_global_user_last[c_user] = c_now
-            mode_label = resp_data.get("mode", "replace")
-            if mode_label == "queue":
-                log.info(
-                    f"{log_prefix} {c_user} → conditional response: mode={mode_label}"
-                )
-        else:
-            log.info(
-                f"{log_prefix} {c_user} → conditional response negative — no cooldown triggered"
+            _handled, group_suppress, pending = _match_comment_command(
+                group,
+                comment_text,
+                username,
+                is_moderator,
+                is_super_fan,
+                in_fanclub,
+                now,
+                log_prefix,
             )
+            if group_suppress:
+                suppress = True
+            if pending is not None:
+                pending_conditional.append(pending)
 
+    _flush_conditional_comment_responses(pending_conditional, log_prefix)
     return suppress
 
 
@@ -3083,36 +3179,38 @@ def username_from_event_safe(event, default: str | None = "Unknown") -> str | No
 # TIKTOK CLIENT
 # ==========================================
 
+_COMMENT_WARMUP_SECONDS = 1
 
-def create_client(user):
-    """Create and configure the TikTokLive client.
 
-    Registers the error listener and raw-event diagnostics first, then all
-    event handlers. Returns:
-        The configured ``TikTokLiveClient`` instance."""
+def _on_client_event_error(exc):
+    """Log and report a TikTok client event error.
 
-    client = TikTokLiveClient(unique_id=user)
+    pyee re-emits handler exceptions as an ``error`` event; an unhandled one
+    would tear down the WebSocket reader loop, so this listener only logs and
+    reports. Reporting failures are swallowed so the loop keeps running.
 
-    # A single event-handler exception must never tear down the WebSocket
-    # reader loop. pyee re-emits handler errors as an "error" event; without a
-    # listener that propagation kills the whole stream (silence after the
-    # initial burst). Registering a handler keeps the loop alive.
-    def _on_client_event_error(exc):
-        """Log and report a TikTok client event error.
+    Args:
+        exc: The exception raised by an event handler.
+    """
 
-        Reporting failures are swallowed so the event loop keeps running."""
+    log.error("TikTok event handler error (recovered, loop kept alive): %s", exc)
+    get_crash_manager().report_exception(
+        TIKTOK_0003, exc=exc, context_info={"source": "client_event_handler"}
+    )
 
-        log.error("TikTok event handler error (recovered, loop kept alive): %s", exc)
-        get_crash_manager().report_exception(
-            TIKTOK_0003, exc=exc, context_info={"source": "client_event_handler"}
-        )
 
-    # Register the handler-error listener defensively: newer TikTokLive versions
-    # (>=6.6.5) support a string event name in `add_listener`, but older builds
-    # require a `Type[Event]` and call `.get_type()` on the argument, which
-    # crashes on the "error" string. The listener is a best-effort safety net —
-    # never let an unsupported registration tear down the whole bridge at client
-    # creation.
+def _register_client_error_handlers(client) -> None:
+    """Register the defensive handler-error listener on *client*.
+
+    Newer TikTokLive versions (>= 6.6.5) accept the string ``"error"`` in
+    ``add_listener``; older builds require an ``Event`` subclass and crash on
+    the string. Registration is a best-effort safety net, so an unsupported
+    version only logs a warning instead of aborting client creation.
+
+    Args:
+        client: The configured ``TikTokLiveClient`` instance.
+    """
+
     try:
         # TikTokLive's type stubs only accept event classes even though newer
         # releases also support the string "error" at runtime.
@@ -3123,414 +3221,534 @@ def create_client(user):
             "version; loop-crash recovery not registered"
         )
 
-    # Raw-event diagnostics: proves whether the websocket actually delivers
-    # events to the bridge before handler dispatch. Prints each event type on
-    # first occurrence and then every 200th, so a silent loop (the old
-    # "loop crash"/stranded-reader symptom) is visible in the logs.
-    def _log_raw_event(etype: str) -> None:
-        """Record raw-event diagnostics.
 
-        Updates the last-event timestamp and counter, then logs the first three
-        events and every two-hundredth event to avoid flooding the log."""
+def _log_raw_event(etype: str) -> None:
+    """Record raw-event diagnostics for *etype*.
 
-        now = time.time()
-        ctx._last_tiktok_event_ts = now
-        cnt = ctx._tiktok_event_counters.get(etype, 0) + 1
-        ctx._tiktok_event_counters[etype] = cnt
-        if cnt <= 3 or cnt % 200 == 0:
-            log.info(f"[TIKTOK][RAW] {etype} event #{cnt} received")
+    Updates the last-event timestamp and counter, then logs the first three
+    events and every two-hundredth event. This proves whether the websocket
+    delivers events at all before handler dispatch, so a silent loop stays
+    visible in the logs without flooding them.
 
-    _connect_time: list[float | None] = [None]
-    COMMENT_WARMUP_SECONDS = 1
+    Args:
+        etype: Event type as delivered by the TikTok client (``gift``, ...).
+    """
+
+    now = time.time()
+    ctx._last_tiktok_event_ts = now
+    cnt = ctx._tiktok_event_counters.get(etype, 0) + 1
+    ctx._tiktok_event_counters[etype] = cnt
+    if cnt <= 3 or cnt % 200 == 0:
+        log.info(f"[TIKTOK][RAW] {etype} event #{cnt} received")
+
+
+def _handle_gift_event(event: GiftEvent) -> None:
+    """Handle a gift event.
+
+    Streaking combo updates are ignored so each gift is counted once. The
+    gift value is accumulated for the stream and day, the event is published,
+    and one trigger is queued per gift count when the gift has a usable name
+    or id.
+
+    Args:
+        event: The ``GiftEvent`` delivered by TikTokLive.
+    """
+
+    _log_raw_event("gift")
+    try:
+        gift = event.gift
+        if gift is None:
+            log.warning("[TIKTOK] Gift event without gift payload; ignoring")
+            return
+
+        if gift.combo:
+            if getattr(event, "streaking", False):
+                return
+
+            count = event.repeat_count
+        else:
+            count = 1
+
+        gift_name = sanitize_filename(gift.name)
+        gift_id = str(gift.id)
+
+        # Resolve the display name before the gift lock: the gifter key
+        # below falls back to it, and reading it earlier would raise
+        # UnboundLocalError when the event user has no usable id.
+        username = username_from_event_safe(event)
+
+        with ctx.gift_lock:
+            diamonds = getattr(event, "repeat_count", 1) * getattr(
+                gift, "diamond_count", 0
+            )
+            if diamonds:
+                value_usd = diamonds * ctx.diamond_value_usd
+            else:
+                value_usd = float(event.value or 0.0)
+            ctx.gift_value_usd += value_usd
+            ctx.session_gift_value_usd += value_usd
+            ctx.session_gifts += count
+            ctx.gift_count_total += count
+            ctx.gift_diamonds_total += int(diamonds)
+            gifter_key = str(
+                getattr(getattr(event, "user", None), "unique_id", None)
+                or getattr(getattr(event, "user", None), "id", None)
+                or username
+                or "unknown"
+            )
+            if gifter_key:
+                ctx.gift_day_unique_gifters.add(gifter_key)
+
+        _analytics_record(
+            "record_gift",
+            event_user_or_none(event),
+            gift_id,
+            gift_name,
+            count,
+            int(diamonds),
+            float(value_usd),
+            fallback_username=username,
+        )
+        _publish_tiktok_event(
+            "gift", username, gift_name=gift_name, gift_id=gift_id, count=count
+        )
+
+        target = None
+        if gift_name in ctx.valid_functions:
+            target = gift_name
+        elif gift_id in ctx.valid_functions:
+            target = gift_id
+
+        if not target:
+            return
+
+        gift_context = _make_hook_context(
+            "gift",
+            gift_name=gift_name,
+            gift_id=gift_id,
+            streak=count,
+            combo=bool(getattr(event.gift, "combo", False)),
+        )
+        for _ in range(count):
+            enqueue_threadsafe(
+                (target, username, 0, gift_context), label=f"gift:{target}"
+            )
+
+    except Exception as exc:  # TikTok event handler must not crash the client
+        log.exception("ERROR IN ON_GIFT EVENT")
+        get_crash_manager().report_exception(
+            TIKTOK_0003, exc=exc, context_info={"source": "on_gift"}
+        )
+
+
+def _handle_follow_event(event: FollowEvent) -> None:
+    """Handle a new follower.
+
+    Increments the session counter, publishes the event and runs the follow
+    processing path.
+
+    Args:
+        event: The ``FollowEvent`` delivered by TikTokLive.
+    """
+
+    _log_raw_event("follow")
+    username = username_from_event_safe(event)
+    ctx.session_follows += 1
+    _analytics_record(
+        "record_follow", event_user_or_none(event), fallback_username=username
+    )
+    _publish_tiktok_event("follow", username)
+    _process_follow(username)
+
+
+def _handle_like_event(event: LikeEvent) -> None:
+    """Handle a like event.
+
+    Publishes the event and converts cumulative like counts into positive
+    deltas. Trigger dispatch is throttled to roughly one batch every three
+    seconds, while errors are reported without interrupting the handler.
+
+    Args:
+        event: The ``LikeEvent`` delivered by TikTokLive.
+    """
+
+    _log_raw_event("like")
+    username = username_from_event_safe(event, default=None)
+    if username:
+        _publish_tiktok_event("like", username)
+    with ctx.like_lock:
+        if ctx.start_likes is None:
+            ctx.start_likes = event.total
+            ctx._last_like_total = event.total
+            ctx.session_likes = 0
+            log.info(f"[LIKE] Initial count set: {ctx.start_likes}")
+            log.debug(
+                f"[LIKE DEBUG] event.total={event.total}, start_likes={ctx.start_likes}, session_likes={ctx.session_likes}"
+            )
+            return
+        # TikTok's cumulative count can rewind / reset mid-stream, so only
+        # accumulate positive deltas (real new likes) instead of comparing
+        # to a one-time baseline - otherwise total_since_start goes
+        # negative and milestones never fire.
+        previous_total = ctx._last_like_total
+        counted_before = ctx.session_likes
+        ctx.session_likes, ctx._last_like_total = _accumulate_like_event(
+            ctx._last_like_total,
+            event.total,
+            ctx.session_likes,
+            int(getattr(event, "count", 0) or 0),
+            username,
+        )
+        raw_delta = int(getattr(event, "count", 0) or 0)
+        if raw_delta <= 0 and previous_total is not None:
+            raw_delta = max(0, event.total - previous_total)
+        _analytics_record(
+            "record_like",
+            event_user_or_none(event),
+            raw_delta,
+            ctx.session_likes - counted_before,
+            fallback_username=username,
+        )
+        total_since_start = ctx.session_likes
+        log.debug(
+            f"[LIKE DEBUG] event.total={event.total}, _last_like_total={ctx._last_like_total}, session_likes={ctx.session_likes}, total_since_start={total_since_start}, like_triggers={len(ctx.like_triggers)}"
+        )
+        try:
+            now = time.time()
+            # Throttle like events to ~1 per 3 seconds
+            if now - ctx._last_like_event >= 3:
+                delta = total_since_start
+                ctx.session_likes = total_since_start
+                _publish_tiktok_event(
+                    "like", username or "unknown", delta=delta, total=event.total
+                )
+                log.debug(
+                    f"[LIKE DEBUG] Calling _enqueue_like_triggers with total_since_start={total_since_start}, username={username}"
+                )
+                _enqueue_like_triggers(total_since_start, username)
+                ctx._last_like_event = now
+            else:
+                log.debug(
+                    f"[LIKE DEBUG] Throttled: now={now}, _last_like_event={ctx._last_like_event}, diff={now - ctx._last_like_event:.2f}s"
+                )
+        except Exception as e:  # TikTok event handler must not crash the client
+            log.error(f"[EVENT ERROR] Error in like handling: {e}")
+            get_crash_manager().report_exception(
+                TIKTOK_0003, exc=e, context_info={"source": "on_like"}
+            )
+
+
+def _handle_join_event(event: JoinEvent) -> None:
+    """Handle a viewer joining the stream.
+
+    Increments the session join counter, publishes the event and queues the
+    join trigger when it is enabled.
+
+    Args:
+        event: The ``JoinEvent`` delivered by TikTokLive.
+    """
+
+    _log_raw_event("join")
+    username = username_from_event_safe(event)
+    ctx.session_joins += 1
+    _analytics_record(
+        "record_join", event_user_or_none(event), fallback_username=username
+    )
+    _publish_tiktok_event("join", username)
+    if "join" in ctx.valid_functions:
+        enqueue_threadsafe(
+            ("join", username, 0, _make_hook_context("join")), label="join"
+        )
+
+
+def _handle_comment_tiktok_event(event, connect_time: list[float | None]) -> None:
+    """Handle a chat comment.
+
+    After a short warm-up the comment is counted and published. The user is
+    resolved once, moderator/superfan/fanclub flags are derived, and the
+    comment is handed to the worker queue for command processing.
+
+    Args:
+        event: The ``CommentEvent`` delivered by TikTokLive.
+        connect_time: Single-element list holding the connection timestamp;
+            comments before the warm-up window are ignored.
+    """
+
+    _log_raw_event("comment")
+    if (
+        connect_time[0] is None
+        or (time.time() - connect_time[0]) < _COMMENT_WARMUP_SECONDS
+    ):
+        return
+
+    username = username_from_event_safe(event)
+    ctx.session_comments += 1
+    comment_text = getattr(event, "comment", "")
+    _publish_tiktok_event("comment", username, comment=comment_text)
+
+    is_super_fan = bool(getattr(event, "user_is_super_fan", None))
+
+    # Resolve the user object ONCE per event: ``event.user`` is a property
+    # that re-runs ExtendedUser.from_user (and may throw on unknown proto
+    # fields) on every access, so fan/moderator checks share a single
+    # lookup instead of re-triggering it (on-loop cost under high comment
+    # flow delays the websocket ack/heartbeat -> reader stall).
+    try:
+        user = event.user
+    except Exception:
+        user = None
+
+    _analytics_record("record_comment", user, comment_text, fallback_username=username)
+
+    def _ua(name, default=None):
+        """Read an attribute from a possibly missing user object.
+
+        Args:
+            name: Attribute name to read.
+            default: Value returned when the user or attribute is missing.
+
+        Returns:
+            The attribute value, or ``default`` when it is not available.
+        """
+
+        return getattr(user, name, default) if user is not None else default
+
+    in_fanclub = False
+    fan_ticket_count = _ua("fan_ticket_count", None)
+    fans_club = _ua("fans_club", None)
+    fans_club_info = _ua("fans_club_info", None)
+    if (
+        fan_ticket_count
+        and fan_ticket_count > 0
+        or hasattr(fans_club, "club_name")
+        or hasattr(fans_club_info, "club_name")
+    ):
+        in_fanclub = True
+
+    is_moderator = bool(_ua("is_moderator", None))
+
+    # Heavy comment handling (logging, prefix matching, cooldowns, HTTP
+    # conditional handlers) runs on a dedicated worker thread.
+    _start_comment_worker()
+    _enqueue_comment((username, comment_text, is_moderator, is_super_fan, in_fanclub))
+
+
+def _handle_share_event(event) -> None:
+    """Handle a share event.
+
+    Increments the session share counter, publishes the event and queues the
+    share trigger when it is enabled.
+
+    Args:
+        event: The ``ShareEvent`` delivered by TikTokLive.
+    """
+
+    _log_raw_event("share")
+    username = username_from_event_safe(event)
+    ctx.session_shares += 1
+    _analytics_record(
+        "record_share", event_user_or_none(event), fallback_username=username
+    )
+    _publish_tiktok_event("share", username)
+    if "share" in ctx.valid_functions:
+        enqueue_threadsafe(
+            ("share", username, 0, _make_hook_context("share")), label="share"
+        )
+
+
+def _handle_live_end_event(user: str) -> None:
+    """Handle the end of a live stream.
+
+    Marks the stream as ended, publishes the status, and starts background
+    work for revenue and session persistence, the shutdown signal and the
+    ``live_end`` hook lifecycle event.
+
+    Args:
+        user: The TikTok username currently connected.
+    """
+
+    log.info(f"Live ended for @{user}.")
+    ctx.tiktok_live = False
+    ctx.session_end_ts = time.time()
+    _publish_tiktok_status(False)
+    # Revenue persistence and the shutdown signal are plain file I/O —
+    # run them on the background executor so live-end never blocks the
+    # TikTok client thread.
+    _run_in_background(update_daily_revenue)
+    _run_in_background(_save_session_summary, _session_summary_entry())
+    _run_in_background(_finalize_analytics_session, ctx.session_end_ts, "live_end")
+    _run_in_background(_touch_runtime_shutdown)
+    # Hook lifecycle callbacks run isolated per hook; also offloaded to
+    # the background executor so slow hook code cannot stall live-end.
+    _run_in_background(fire_hook_lifecycle, "live_end")
+
+
+def _handle_disconnect_event(user: str) -> None:
+    """Handle a dropped TikTok connection.
+
+    Marks the stream as not live and publishes the updated status. Session
+    counters are intentionally left intact for the reconnect handler.
+
+    Args:
+        user: The TikTok username currently connected.
+    """
+
+    log.info(f"Live disconnected: @{user}")
+    ctx.tiktok_live = False
+    _publish_tiktok_status(False)
+
+
+def _handle_connect_event(client, user: str, connect_time: list[float | None]) -> None:
+    """Handle a successful TikTok connection.
+
+    Records the connect time, marks the stream live, clears the failure
+    streak, updates diagnostics, starts a new session when required,
+    publishes the status, emits the ``live_start`` hook lifecycle event and
+    binds the chatbot to the running loop.
+
+    Args:
+        client: The connected ``TikTokLiveClient`` instance.
+        user: The TikTok username currently connected.
+        connect_time: Single-element list that receives the connect timestamp.
+    """
+
+    connect_time[0] = time.time()
+    log.info(f"Live connection established: @{user}")
+    ctx.tiktok_live = True
+    # A successful connection ends the failure streak — the next burst of
+    # failed attempts starts counting from zero again.
+    ctx.connect_fail_count = 0
+    ctx.connect_fail_popup_triggered = False
+    # Raw-event diagnostics baseline.
+    ctx._last_tiktok_event_ts = time.time()
+    if _should_start_new_session():
+        _reset_session()
+    else:
+        # Same stream, fresh websocket after a drop: keep the session
+        # counters and only note that a reconnect happened.
+        _analytics_record("record_reconnect")
+    _publish_tiktok_status(True)
+    _run_in_background(fire_hook_lifecycle, "live_start")
+    # Capture the client's event loop — this handler runs on it, exactly
+    # like the reference's client.run() serves one loop in the worker
+    # thread — so run_coroutine_threadsafe can still disconnect the client
+    # externally (webhook toggle / config reload) and the chatbot can
+    # schedule room chat on it.
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+    ctx.tiktok_client_loop = loop
+    if loop is not None:
+        get_chatbot().bind_client(client, loop)
+
+
+def _register_event_handlers(
+    client, user: str, connect_time: list[float | None]
+) -> None:
+    """Register every TikTok event handler on *client*.
+
+    The wrappers keep their historical ``on_<event>`` names because tests and
+    plugins look handlers up by name; the actual work lives in the
+    ``_handle_*_event`` functions.
+
+    Args:
+        client: The configured ``TikTokLiveClient``.
+        user: The TikTok username being connected.
+        connect_time: Shared connect-timestamp holder used by the comment
+            warm-up logic.
+    """
 
     # =========================
     # GIFT events
     # =========================
     @client.on(GiftEvent)
     def on_gift(event: GiftEvent):
-        """Handle a gift event.
-
-        Streaking combo updates are ignored so each gift is counted once. The
-        gift value is accumulated for the stream and day, the event is published,
-        and one trigger is queued per gift count when the gift has a usable name
-        or id."""
-
-        _log_raw_event("gift")
-        try:
-            gift = event.gift
-            if gift is None:
-                log.warning("[TIKTOK] Gift event without gift payload; ignoring")
-                return
-
-            if gift.combo:
-                if getattr(event, "streaking", False):
-                    return
-
-                count = event.repeat_count
-            else:
-                count = 1
-
-            gift_name = sanitize_filename(gift.name)
-            gift_id = str(gift.id)
-
-            # Resolve the display name before the gift lock: the gifter key
-            # below falls back to it, and reading it earlier would raise
-            # UnboundLocalError when the event user has no usable id.
-            username = username_from_event_safe(event)
-
-            with ctx.gift_lock:
-                diamonds = getattr(event, "repeat_count", 1) * getattr(
-                    gift, "diamond_count", 0
-                )
-                if diamonds:
-                    value_usd = diamonds * ctx.diamond_value_usd
-                else:
-                    value_usd = float(event.value or 0.0)
-                ctx.gift_value_usd += value_usd
-                ctx.session_gift_value_usd += value_usd
-                ctx.session_gifts += count
-                ctx.gift_count_total += count
-                ctx.gift_diamonds_total += int(diamonds)
-                gifter_key = str(
-                    getattr(getattr(event, "user", None), "unique_id", None)
-                    or getattr(getattr(event, "user", None), "id", None)
-                    or username
-                    or "unknown"
-                )
-                if gifter_key:
-                    ctx.gift_day_unique_gifters.add(gifter_key)
-
-            _analytics_record(
-                "record_gift",
-                event_user_or_none(event),
-                gift_id,
-                gift_name,
-                count,
-                int(diamonds),
-                float(value_usd),
-                fallback_username=username,
-            )
-            _publish_tiktok_event(
-                "gift", username, gift_name=gift_name, gift_id=gift_id, count=count
-            )
-
-            target = None
-            if gift_name in ctx.valid_functions:
-                target = gift_name
-            elif gift_id in ctx.valid_functions:
-                target = gift_id
-
-            if not target:
-                return
-
-            gift_context = _make_hook_context(
-                "gift",
-                gift_name=gift_name,
-                gift_id=gift_id,
-                streak=count,
-                combo=bool(getattr(event.gift, "combo", False)),
-            )
-            for _ in range(count):
-                enqueue_threadsafe(
-                    (target, username, 0, gift_context), label=f"gift:{target}"
-                )
-
-        except Exception as exc:  # TikTok event handler must not crash the client
-            log.exception("ERROR IN ON_GIFT EVENT")
-            get_crash_manager().report_exception(
-                TIKTOK_0003, exc=exc, context_info={"source": "on_gift"}
-            )
+        """Dispatch a gift event to :func:`_handle_gift_event`."""
+        _handle_gift_event(event)
 
     # =========================
     # FOLLOW events
     # =========================
     @client.on(FollowEvent)
     def on_follow(event: FollowEvent):
-        """Handle a new follower.
-
-        Increments the session counter, publishes the event and runs the follow
-        processing path."""
-
-        _log_raw_event("follow")
-        username = username_from_event_safe(event)
-        ctx.session_follows += 1
-        _analytics_record(
-            "record_follow", event_user_or_none(event), fallback_username=username
-        )
-        _publish_tiktok_event("follow", username)
-        _process_follow(username)
+        """Dispatch a follow event to :func:`_handle_follow_event`."""
+        _handle_follow_event(event)
 
     # =========================
     # LIKE events
     # =========================
     @client.on(LikeEvent)
     def on_like(event: LikeEvent):
-        """Handle a like event.
-
-        Publishes the event and converts cumulative like counts into positive
-        deltas. Trigger dispatch is throttled to roughly one batch every three
-        seconds, while errors are reported without interrupting the handler."""
-
-        _log_raw_event("like")
-        username = username_from_event_safe(event, default=None)
-        if username:
-            _publish_tiktok_event("like", username)
-        with ctx.like_lock:
-            if ctx.start_likes is None:
-                ctx.start_likes = event.total
-                ctx._last_like_total = event.total
-                ctx.session_likes = 0
-                log.info(f"[LIKE] Initial count set: {ctx.start_likes}")
-                log.debug(
-                    f"[LIKE DEBUG] event.total={event.total}, start_likes={ctx.start_likes}, session_likes={ctx.session_likes}"
-                )
-                return
-            # TikTok's cumulative count can rewind / reset mid-stream, so only
-            # accumulate positive deltas (real new likes) instead of comparing
-            # to a one-time baseline - otherwise total_since_start goes
-            # negative and milestones never fire.
-            previous_total = ctx._last_like_total
-            counted_before = ctx.session_likes
-            ctx.session_likes, ctx._last_like_total = _accumulate_like_event(
-                ctx._last_like_total,
-                event.total,
-                ctx.session_likes,
-                int(getattr(event, "count", 0) or 0),
-                username,
-            )
-            raw_delta = int(getattr(event, "count", 0) or 0)
-            if raw_delta <= 0 and previous_total is not None:
-                raw_delta = max(0, event.total - previous_total)
-            _analytics_record(
-                "record_like",
-                event_user_or_none(event),
-                raw_delta,
-                ctx.session_likes - counted_before,
-                fallback_username=username,
-            )
-            total_since_start = ctx.session_likes
-            log.debug(
-                f"[LIKE DEBUG] event.total={event.total}, _last_like_total={ctx._last_like_total}, session_likes={ctx.session_likes}, total_since_start={total_since_start}, like_triggers={len(ctx.like_triggers)}"
-            )
-            try:
-                now = time.time()
-                # Throttle like events to ~1 per 3 seconds
-                if now - ctx._last_like_event >= 3:
-                    delta = total_since_start
-                    ctx.session_likes = total_since_start
-                    _publish_tiktok_event(
-                        "like", username or "unknown", delta=delta, total=event.total
-                    )
-                    log.debug(
-                        f"[LIKE DEBUG] Calling _enqueue_like_triggers with total_since_start={total_since_start}, username={username}"
-                    )
-                    _enqueue_like_triggers(total_since_start, username)
-                    ctx._last_like_event = now
-                else:
-                    log.debug(
-                        f"[LIKE DEBUG] Throttled: now={now}, _last_like_event={ctx._last_like_event}, diff={now - ctx._last_like_event:.2f}s"
-                    )
-            except Exception as e:  # TikTok event handler must not crash the client
-                log.error(f"[EVENT ERROR] Error in like handling: {e}")
-                get_crash_manager().report_exception(
-                    TIKTOK_0003, exc=e, context_info={"source": "on_like"}
-                )
+        """Dispatch a like event to :func:`_handle_like_event`."""
+        _handle_like_event(event)
 
     # ========================
     # Join events
     # ========================
     @client.on(JoinEvent)
     def on_join(event):
-        """Handle a viewer joining the stream.
-
-        Increments the session join counter, publishes the event and queues the
-        join trigger when it is enabled."""
-
-        _log_raw_event("join")
-        username = username_from_event_safe(event)
-        ctx.session_joins += 1
-        _analytics_record(
-            "record_join", event_user_or_none(event), fallback_username=username
-        )
-        _publish_tiktok_event("join", username)
-        if "join" in ctx.valid_functions:
-            enqueue_threadsafe(
-                ("join", username, 0, _make_hook_context("join")), label="join"
-            )
+        """Dispatch a join event to :func:`_handle_join_event`."""
+        _handle_join_event(event)
 
     # =========================
     # COMMENT events
     # =========================
     @client.on(CommentEvent)
     def on_comment(event):
-        """Handle a chat comment.
-
-        After a short warm-up the comment is counted and published. The user is
-        resolved once, moderator/superfan/fanclub flags are derived, and the
-        comment is handed to the worker queue for command processing."""
-
-        _log_raw_event("comment")
-        if (
-            _connect_time[0] is None
-            or (time.time() - _connect_time[0]) < COMMENT_WARMUP_SECONDS
-        ):
-            return
-
-        username = username_from_event_safe(event)
-        ctx.session_comments += 1
-        comment_text = getattr(event, "comment", "")
-        _publish_tiktok_event("comment", username, comment=comment_text)
-
-        is_super_fan = bool(getattr(event, "user_is_super_fan", None))
-
-        # Resolve the user object ONCE per event: ``event.user`` is a property
-        # that re-runs ExtendedUser.from_user (and may throw on unknown proto
-        # fields) on every access, so fan/moderator checks share a single
-        # lookup instead of re-triggering it (on-loop cost under high comment
-        # flow delays the websocket ack/heartbeat -> reader stall).
-        try:
-            user = event.user
-        except Exception:
-            user = None
-
-        _analytics_record(
-            "record_comment", user, comment_text, fallback_username=username
-        )
-
-        def _ua(name, default=None):
-            """Read an attribute from a possibly missing user object.
-
-            Returns:
-                The attribute value, or ``False`` when the user or attribute is not
-                available."""
-
-            return getattr(user, name, default) if user is not None else default
-
-        in_fanclub = False
-        fan_ticket_count = _ua("fan_ticket_count", None)
-        fans_club = _ua("fans_club", None)
-        fans_club_info = _ua("fans_club_info", None)
-        if (
-            fan_ticket_count
-            and fan_ticket_count > 0
-            or hasattr(fans_club, "club_name")
-            or hasattr(fans_club_info, "club_name")
-        ):
-            in_fanclub = True
-
-        is_moderator = bool(_ua("is_moderator", None))
-
-        # Heavy comment handling (logging, prefix matching, cooldowns, HTTP
-        # conditional handlers) runs on a dedicated worker thread.
-        _start_comment_worker()
-        _enqueue_comment(
-            (username, comment_text, is_moderator, is_super_fan, in_fanclub)
-        )
+        """Dispatch a comment event to :func:`_handle_comment_tiktok_event`."""
+        _handle_comment_tiktok_event(event, connect_time)
 
     # =========================
     # Share events
     # =========================
     @client.on(ShareEvent)
     def on_share(event):
-        """Handle a share event.
-
-        Increments the session share counter, publishes the event and queues the
-        share trigger when it is enabled."""
-
-        _log_raw_event("share")
-        username = username_from_event_safe(event)
-        ctx.session_shares += 1
-        _analytics_record(
-            "record_share", event_user_or_none(event), fallback_username=username
-        )
-        _publish_tiktok_event("share", username)
-        if "share" in ctx.valid_functions:
-            enqueue_threadsafe(
-                ("share", username, 0, _make_hook_context("share")), label="share"
-            )
+        """Dispatch a share event to :func:`_handle_share_event`."""
+        _handle_share_event(event)
 
     # =========================
     # Live end events
     # =========================
     @client.on(LiveEndEvent)
-    def on_live_end(_):
-        """Handle the end of a live stream.
-
-        Marks the stream as ended, publishes the status, and starts background
-        work for revenue and session persistence, the shutdown signal and the
-        ``live_end`` hook lifecycle event."""
-
-        log.info(f"Live ended for @{user}.")
-        ctx.tiktok_live = False
-        ctx.session_end_ts = time.time()
-        _publish_tiktok_status(False)
-        # Revenue persistence and the shutdown signal are plain file I/O —
-        # run them on the background executor so live-end never blocks the
-        # TikTok client thread.
-        _run_in_background(update_daily_revenue)
-        _run_in_background(_save_session_summary, _session_summary_entry())
-        _run_in_background(_finalize_analytics_session, ctx.session_end_ts, "live_end")
-        _run_in_background(_touch_runtime_shutdown)
-        # Hook lifecycle callbacks run isolated per hook; also offloaded to
-        # the background executor so slow hook code cannot stall live-end.
-        _run_in_background(fire_hook_lifecycle, "live_end")
+    def on_live_end(_event):
+        """Dispatch a live-end event to :func:`_handle_live_end_event`."""
+        _handle_live_end_event(user)
 
     # =========================
     # Live disconnect events
     # =========================
     @client.on(DisconnectEvent)
-    def on_disconnect(_):
-        """Handle a dropped TikTok connection.
-
-        Marks the stream as not live and publishes the updated status. Session
-        counters are intentionally left intact for the reconnect handler."""
-
-        log.info(f"Live disconnected: @{user}")
-        ctx.tiktok_live = False
-        _publish_tiktok_status(False)
+    def on_disconnect(_event):
+        """Dispatch a disconnect event to :func:`_handle_disconnect_event`."""
+        _handle_disconnect_event(user)
 
     # =========================
     # CONNECT event
     # =========================
     @client.on(ConnectEvent)
-    def on_connect(_):
-        """Handle a successful TikTok connection.
+    def on_connect(_event):
+        """Dispatch a connect event to :func:`_handle_connect_event`."""
+        _handle_connect_event(client, user, connect_time)
 
-        Records the connect time, marks the stream live, clears the failure
-        streak, updates diagnostics, starts a new session when required,
-        publishes the status, emits the ``live_start`` hook lifecycle event and
-        binds the chatbot to the running loop."""
 
-        _connect_time[0] = time.time()
-        log.info(f"Live connection established: @{user}")
-        ctx.tiktok_live = True
-        # A successful connection ends the failure streak — the next burst of
-        # failed attempts starts counting from zero again.
-        ctx.connect_fail_count = 0
-        ctx.connect_fail_popup_triggered = False
-        # Raw-event diagnostics baseline.
-        ctx._last_tiktok_event_ts = time.time()
-        if _should_start_new_session():
-            _reset_session()
-        else:
-            # Same stream, fresh websocket after a drop: keep the session
-            # counters and only note that a reconnect happened.
-            _analytics_record("record_reconnect")
-        _publish_tiktok_status(True)
-        _run_in_background(fire_hook_lifecycle, "live_start")
-        # Capture the client's event loop — this handler runs on it, exactly
-        # like the reference's client.run() serves one loop in the worker
-        # thread — so run_coroutine_threadsafe can still disconnect the client
-        # externally (webhook toggle / config reload) and the chatbot can
-        # schedule room chat on it.
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            loop = None
-        ctx.tiktok_client_loop = loop
-        if loop is not None:
-            get_chatbot().bind_client(client, loop)
+def create_client(user):
+    """Create and configure the TikTokLive client.
 
+    Registers the error listener and raw-event diagnostics first, then all
+    event handlers.
+
+    Args:
+        user: TikTok username (or unique id) to connect to.
+
+    Returns:
+        The configured ``TikTokLiveClient`` instance.
+    """
+
+    client = TikTokLiveClient(unique_id=user)
+    _register_client_error_handlers(client)
+    connect_time: list[float | None] = [None]
+    _register_event_handlers(client, user, connect_time)
     return client
 
 

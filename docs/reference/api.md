@@ -309,17 +309,17 @@ All 167 registered endpoints on the `/api/v1` router. Interactive OpenAPI docs a
 
 | Method | Path | Summary |
 | --- | --- | --- |
-| GET | `/api/v1/servers` | Return installed versions, configured instances and the active version |
+| GET | `/api/v1/servers` | Return installed versions, all server instances and the active version |
 | POST | `/api/v1/servers/custom` | Store an uploaded jar as a custom server version |
-| POST | `/api/v1/servers/download` | Download a PaperMC server jar for *version* |
-| GET | `/api/v1/servers/instances` | Return all configured instances with their live status |
-| POST | `/api/v1/servers/instances` | Create a server instance from a downloaded version |
-| DELETE | `/api/v1/servers/instances/{instance_id}` | Remove an instance from the config and delete its data directory |
-| GET | `/api/v1/servers/instances/{instance_id}` | Return one configured instance with its live status |
-| PUT | `/api/v1/servers/instances/{instance_id}` | Apply the provided fields to an existing instance |
+| POST | `/api/v1/servers/download` | Download a PaperMC server jar for the requested version |
+| GET | `/api/v1/servers/instances` | Return all configured server instances with their live status |
+| POST | `/api/v1/servers/instances` | Create a new server instance directory and persist its configuration |
+| DELETE | `/api/v1/servers/instances/{instance_id}` | Delete a server instance and its data directory (default is protected) |
+| GET | `/api/v1/servers/instances/{instance_id}` | Return one configured server instance |
+| PUT | `/api/v1/servers/instances/{instance_id}` | Apply a partial update to a server instance |
 | POST | `/api/v1/servers/instances/{instance_id}/open` | Open an instance folder in the operating system's file manager |
-| GET | `/api/v1/servers/instances/{instance_id}/path` | Return the absolute on-disk folder path of a server instance |
-| PUT | `/api/v1/servers/instances/{instance_id}/version` | Record a version for an instance without changing its jar |
+| GET | `/api/v1/servers/instances/{instance_id}/path` | Return the absolute folder path of an instance |
+| PUT | `/api/v1/servers/instances/{instance_id}/version` | Record the version associated with an instance |
 | POST | `/api/v1/servers/switch` | Activate a downloaded version for the default instance |
 | DELETE | `/api/v1/servers/{version}` | Delete a downloaded version directory |
 

@@ -242,16 +242,14 @@ class EventCommandMapper:
     def _release_sub_q(self) -> None:
         """Release the event-bus subscription when abandoning the task.
 
-        Used by :meth:`stop` via :func:`stop_task_safely`: when the loop task
-        lives on a foreign event loop its ``finally`` block cannot be awaited,
-        so the subscription is unsubscribed directly here instead. Idempotent
-        — unsubscribing an already-released queue is a no-op."""
+        Idempotent; used as the ``stop_task_safely`` abandoned callback when
+        the loop task lives on a foreign event loop and its ``finally`` block
+        cannot be awaited."""
 
         from core.api.eventbus import event_bus  # local: deferred circular import
 
-        if self._sub_q is not None:
-            event_bus.unsubscribe(self._sub_q)
-            self._sub_q = None
+        event_bus.release_subscription(self._sub_q)
+        self._sub_q = None
 
 
 # Module-level singleton

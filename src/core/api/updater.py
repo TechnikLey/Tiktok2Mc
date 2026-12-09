@@ -151,6 +151,233 @@ def _download_update(url: str, target: Path) -> bool:
         return False
 
 
+def _resolve_release_asset(
+    update_url: str, name: str
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None, str] | None:
+    """Resolve the download URL for a GitHub release or a direct URL.
+
+    Args:
+        update_url: Manifest ``update_url`` (GitHub API endpoint or direct link).
+        name: Package name used to prefer artifacts that mention it.
+
+    Returns:
+        ``(assets, target_asset, download_url)`` or ``None`` when the release
+        cannot be fetched or contains no zip asset. ``target_asset`` is
+        ``None`` for direct URLs.
+    """
+    assets: list[dict[str, Any]] = []
+    headers = {"User-Agent": _USER_AGENT}
+    if "api.github.com" not in update_url:
+        return assets, None, update_url
+
+    headers["Accept"] = "application/vnd.github+json"
+    try:
+        req = urllib.request.Request(update_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
+            release = json.loads(resp.read().decode("utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        log.error("Failed to fetch release info for '%s': %s", name, exc)
+        return None
+
+    assets = release.get("assets", [])
+    if not isinstance(assets, list):
+        assets = []
+
+    target_asset = next(
+        (
+            asset
+            for asset in assets
+            if "plugin" in asset.get("name", "").lower()
+            and asset.get("name", "").endswith(".zip")
+            and name.lower() in asset.get("name", "").lower()
+        ),
+        None,
+    )
+    if target_asset is None:
+        # Fallback: first zip asset, regardless of its name.
+        target_asset = next(
+            (a for a in assets if a.get("name", "").endswith(".zip")),
+            None,
+        )
+    if target_asset is None:
+        log.error("No downloadable asset found for '%s'", name)
+        return None
+    return assets, target_asset, str(target_asset["url"])
+
+
+def _fetch_expected_checksum(
+    update_url: str,
+    name: str,
+    assets: list[dict[str, Any]],
+    target_asset: dict[str, Any] | None,
+    download_url: str,
+) -> str | None:
+    """Return the expected SHA-256 for the update archive, if available.
+
+    GitHub releases are expected to publish a companion ``.sha256`` asset;
+    direct URLs are probed via :func:`fetch_checksum`.
+    """
+    if "api.github.com" not in update_url or target_asset is None:
+        return fetch_checksum(download_url)
+
+    checksum_url = find_checksum_asset_url(assets, str(target_asset.get("name", "")))
+    if not checksum_url:
+        return None
+    try:
+        req = urllib.request.Request(
+            checksum_url,
+            headers={
+                "User-Agent": _USER_AGENT,
+                "Accept": "application/octet-stream",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
+            body = resp.read().decode("utf-8").strip()
+    except (OSError, UnicodeDecodeError) as exc:
+        log.debug("Could not fetch checksum asset for '%s': %s", name, exc)
+        return None
+
+    for line in body.splitlines():
+        parts = line.strip().split()
+        if not parts:
+            continue
+        candidate = parts[0].lower()
+        if len(candidate) == 64 and all(c in "0123456789abcdef" for c in candidate):
+            return candidate
+    return None
+
+
+def _download_and_extract(
+    update_url: str,
+    name: str,
+    pkg_dir: Path,
+    assets: list[dict[str, Any]],
+    target_asset: dict[str, Any] | None,
+    download_url: str,
+) -> tuple[Path, Path] | None:
+    """Download, verify and extract an update archive into a temp directory.
+
+    Returns ``(tmp_dir, extract_dir)`` on success. On any failure the temp
+    directory is removed again and ``None`` is returned.
+    """
+    tmp_dir = pkg_dir.parent / f".update_{name}"
+    if tmp_dir.exists():
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+
+    archive_path = tmp_dir / f"{name}.zip"
+    if not _download_update(download_url, archive_path):
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        return None
+
+    expected_hash = _fetch_expected_checksum(
+        update_url, name, assets, target_asset, download_url
+    )
+    if not expected_hash:
+        log.error(
+            "Aborting update for '%s' — the update source provides no "
+            "checksum; refusing to install an unverified archive",
+            name,
+        )
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        return None
+    if not verify_checksum(archive_path, expected_hash):
+        log.error("Aborting update for '%s' — checksum verification failed", name)
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        return None
+
+    import zipfile
+
+    extract_dir = tmp_dir / "extracted"
+    try:
+        _safe_extract_zip(archive_path, extract_dir)
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        log.error("Extraction failed for '%s': %s", name, exc)
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        return None
+    return tmp_dir, extract_dir
+
+
+def _replace_package_dir(name: str, pkg_dir: Path, extract_dir: Path) -> bool:
+    """Swap *pkg_dir* for the extracted content, keeping the user config.
+
+    The previous package directory is renamed to ``.bak_<name>`` first so a
+    failed move can be rolled back. Returns ``True`` when the replacement
+    succeeded; the caller still owns temp-directory cleanup.
+    """
+    backup_dir = pkg_dir.parent / f".bak_{name}"
+    if backup_dir.exists():
+        shutil.rmtree(backup_dir, ignore_errors=True)
+
+    # Preserve the user's config.yaml — an update archive must never
+    # overwrite it (mirrors the tool updater, which skips user config).
+    preserved_config: bytes | None = None
+    config_file = pkg_dir / "config.yaml"
+    if config_file.is_file():
+        try:
+            preserved_config = config_file.read_bytes()
+        except OSError as exc:
+            log.warning("Could not read current config.yaml of '%s': %s", name, exc)
+
+    try:
+        if pkg_dir.exists():
+            pkg_dir.rename(backup_dir)
+        # Recreate the destination directory — the rename above removed it
+        # and ``shutil.move`` needs its target parent.
+        pkg_dir.mkdir(parents=True, exist_ok=True)
+
+        extracted_items = list(extract_dir.iterdir())
+        if len(extracted_items) == 1 and extracted_items[0].is_dir():
+            # Single root folder — move its contents directly.
+            source_dir = extracted_items[0]
+            for item in source_dir.iterdir():
+                shutil.move(str(item), str(pkg_dir / item.name))
+        else:
+            for item in extracted_items:
+                shutil.move(str(item), str(pkg_dir / item.name))
+
+        if preserved_config is not None:
+            try:
+                (pkg_dir / "config.yaml").write_bytes(preserved_config)
+            except OSError as exc:
+                log.warning("Could not restore config.yaml for '%s': %s", name, exc)
+
+        shutil.rmtree(backup_dir, ignore_errors=True)
+        log.info("Updated '%s' successfully", name)
+        return True
+    except OSError as exc:
+        log.error("Failed to install update for '%s': %s", name, exc)
+        if backup_dir.exists():
+            if pkg_dir.exists():
+                shutil.rmtree(pkg_dir, ignore_errors=True)
+            backup_dir.rename(pkg_dir)
+        return False
+
+
+def _bump_manifest_version(pkg_dir: Path, latest_version: str) -> None:
+    """Write *latest_version* into the package's ``plugin.json``/``hook.json``."""
+    if not latest_version:
+        return
+    manifest_file = next(
+        (
+            pkg_dir / fname
+            for fname in ("plugin.json", "hook.json")
+            if (pkg_dir / fname).is_file()
+        ),
+        None,
+    )
+    if manifest_file is None:
+        return
+    try:
+        with manifest_file.open("r", encoding="utf-8") as fh:
+            manifest = json.load(fh)
+        manifest["version"] = latest_version
+        with manifest_file.open("w", encoding="utf-8") as fh:
+            json.dump(manifest, fh, indent=2, ensure_ascii=False)
+    except (json.JSONDecodeError, OSError, TypeError) as exc:
+        log.warning("Could not update version in manifest: %s", exc)
+
+
 # ── Tool update check ─────────────────────────────────────────────────
 
 _GITHUB_REPO = "TechnikLey/Tiktok2Mc"
@@ -344,205 +571,27 @@ class PackageUpdateChecker:
             log.warning("Refusing package update: %s", exc)
             return False
 
-        # Fetch latest release info. ``assets``/``target_asset`` only exist for
-        # the GitHub branch; initialise them so later checksum logic can rely
-        # on defined values regardless of the update source type.
-        assets: list[dict[str, Any]] = []
-        target_asset: dict[str, Any] | None = None
-        headers = {"User-Agent": _USER_AGENT}
-        if "api.github.com" in update_url:
-            headers["Accept"] = "application/vnd.github+json"
-            try:
-                req = urllib.request.Request(update_url, headers=headers)
-                with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
-                    release = json.loads(resp.read().decode("utf-8"))
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-                log.error(
-                    "Failed to fetch release info for '%s': %s",
-                    name,
-                    exc,
-                )
-                return False
-
-            # Find platform-specific asset
-            assets = release.get("assets", [])
-            if not isinstance(assets, list):
-                assets = []
-            for asset in assets:
-                aname = asset.get("name", "")
-                if (
-                    "plugin" in aname.lower()
-                    and aname.endswith(".zip")
-                    and name.lower() in aname.lower()
-                ):
-                    # Prefer asset that contains the plugin name
-                    target_asset = asset
-                    break
-            if not target_asset and assets:
-                # Fallback: first zip asset
-                target_asset = next(
-                    (a for a in assets if a["name"].endswith(".zip")),
-                    None,
-                )
-            if not target_asset:
-                log.error("No downloadable asset found for '%s'", name)
-                return False
-
-            download_url = target_asset["url"]
-        else:
-            download_url = update_url
-
-        # Download to temp directory
-        tmp_dir = pkg_dir.parent / f".update_{name}"
-        if tmp_dir.exists():
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-        tmp_dir.mkdir(parents=True, exist_ok=True)
-
-        archive_path = tmp_dir / f"{name}.zip"
-        if not _download_update(download_url, archive_path):
-            shutil.rmtree(tmp_dir, ignore_errors=True)
+        resolved = _resolve_release_asset(update_url, name)
+        if resolved is None:
             return False
+        assets, target_asset, download_url = resolved
 
-        # ── Integrity verification ──────────────────────────────────
-        expected_hash = None
-        if "api.github.com" in update_url and target_asset is not None:
-            # Try to find a companion .sha256 asset in the release
-            checksum_url = find_checksum_asset_url(
-                assets, str(target_asset.get("name", ""))
-            )
-            if checksum_url:
-                try:
-                    req = urllib.request.Request(
-                        checksum_url,
-                        headers={
-                            "User-Agent": _USER_AGENT,
-                            "Accept": "application/octet-stream",
-                        },
-                    )
-                    with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
-                        body = resp.read().decode("utf-8").strip()
-                        for line in body.splitlines():
-                            parts = line.strip().split()
-                            if parts:
-                                candidate = parts[0].lower()
-                                if len(candidate) == 64 and all(
-                                    c in "0123456789abcdef" for c in candidate
-                                ):
-                                    expected_hash = candidate
-                                    break
-                except (OSError, UnicodeDecodeError) as exc:
-                    log.debug("Could not fetch checksum asset for '%s': %s", name, exc)
-        else:
-            expected_hash = fetch_checksum(download_url)
-
-        if not expected_hash:
-            log.error(
-                "Aborting update for '%s' — the update source provides no "
-                "checksum; refusing to install an unverified archive",
-                name,
-            )
-            shutil.rmtree(tmp_dir, ignore_errors=True)
+        prepared = _download_and_extract(
+            update_url, name, pkg_dir, assets, target_asset, download_url
+        )
+        if prepared is None:
             return False
-        if not verify_checksum(archive_path, expected_hash):
-            log.error("Aborting update for '%s' — checksum verification failed", name)
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-            return False
-        # ─────────────────────────────────────────────────────────────
-
-        # Extract into a dedicated subdirectory so the archive itself
-        # never mixes with the extracted content.
-        import zipfile
-
-        extract_dir = tmp_dir / "extracted"
-        try:
-            _safe_extract_zip(archive_path, extract_dir)
-        except (OSError, ValueError, zipfile.BadZipFile) as exc:
-            log.error("Extraction failed for '%s': %s", name, exc)
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-            return False
-
-        # Replace package directory
-        backup_dir = pkg_dir.parent / f".bak_{name}"
-        if backup_dir.exists():
-            shutil.rmtree(backup_dir, ignore_errors=True)
-
-        # Preserve the user's config.yaml — an update archive must never
-        # overwrite it (mirrors the tool updater, which skips user config).
-        preserved_config: bytes | None = None
-        config_file = pkg_dir / "config.yaml"
-        if config_file.is_file():
-            try:
-                preserved_config = config_file.read_bytes()
-            except OSError as exc:
-                log.warning("Could not read current config.yaml of '%s': %s", name, exc)
+        tmp_dir, extract_dir = prepared
 
         try:
-            if pkg_dir.exists():
-                pkg_dir.rename(backup_dir)
-            # Recreate the destination directory — the rename above
-            # removed it, and ``shutil.move`` needs its target parent.
-            pkg_dir.mkdir(parents=True, exist_ok=True)
-            # Move extracted content to the package directory
-            extracted_items = list(extract_dir.iterdir())
-            if len(extracted_items) == 1 and extracted_items[0].is_dir():
-                # Single root folder — move contents
-                src = extracted_items[0]
-                for item in src.iterdir():
-                    shutil.move(str(item), str(pkg_dir / item.name))
-            else:
-                for item in extracted_items:
-                    shutil.move(str(item), str(pkg_dir / item.name))
-
-            # Restore the preserved user config over whatever the
-            # archive shipped.
-            if preserved_config is not None:
-                try:
-                    (pkg_dir / "config.yaml").write_bytes(preserved_config)
-                except OSError as exc:
-                    log.warning("Could not restore config.yaml for '%s': %s", name, exc)
-
-            # Cleanup
+            installed = _replace_package_dir(name, pkg_dir, extract_dir)
+        finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
-            shutil.rmtree(backup_dir, ignore_errors=True)
-
-            log.info("Updated '%s' successfully", name)
-            # Update manifest version
-            manifest_file = next(
-                (
-                    pkg_dir / fname
-                    for fname in ("plugin.json", "hook.json")
-                    if (pkg_dir / fname).is_file()
-                ),
-                None,
-            )
-            if manifest_file is not None:
-                try:
-                    with manifest_file.open("r", encoding="utf-8") as fh:
-                        manifest = json.load(fh)
-                    latest_version = pkg.get("latest_version", "")
-                    if latest_version:
-                        manifest["version"] = latest_version
-                        with manifest_file.open("w", encoding="utf-8") as fh:
-                            json.dump(manifest, fh, indent=2, ensure_ascii=False)
-                except (json.JSONDecodeError, OSError, TypeError) as exc:
-                    log.warning(
-                        "Could not update version in manifest: %s",
-                        exc,
-                    )
-
-            return True
-
-        except OSError as exc:
-            log.error("Failed to install update for '%s': %s", name, exc)
-            # Restore backup
-            if backup_dir.exists():
-                if pkg_dir.exists():
-                    shutil.rmtree(pkg_dir, ignore_errors=True)
-                backup_dir.rename(pkg_dir)
-            # Cleanup temp
-            if tmp_dir.exists():
-                shutil.rmtree(tmp_dir, ignore_errors=True)
+        if not installed:
             return False
+
+        _bump_manifest_version(pkg_dir, str(pkg.get("latest_version", "")))
+        return True
 
 
 # Backward-compatible alias — the checker serves plugins and hooks alike.
