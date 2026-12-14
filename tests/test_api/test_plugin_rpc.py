@@ -94,9 +94,16 @@ class TestPluginRpcRoute:
         client.get("/api/v1/plugins/rpctest/commands")
         resp = client.post(
             "/api/v1/plugins/rpctest/rpc",
-            json={"method": "POST", "path": "/songs/42", "body": {"play": True}},
+            json={
+                "method": "POST",
+                "path": "/songs/42",
+                "body": {"play": True},
+                "timeout": 0.5,
+            },
         )
-        assert resp.status_code != 404  # accepted for delivery
+        # No plugin answers; the route times out after the short bound. The
+        # command must still have been enqueued before the wait.
+        assert resp.status_code == 504
         cmds = client.get("/api/v1/plugins/rpctest/commands").json()["commands"]
         entry = next(c for c in cmds if c["command"] == "__rpc__")
         args = entry["args"]

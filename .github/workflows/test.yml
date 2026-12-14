@@ -31,7 +31,7 @@ jobs:
           pip install pytest httpx pytest-asyncio
 
       - name: Run Tests
-        run: pytest tests/ -v --tb=short
+        run: pytest tests/ -v --tb=short -n auto
 
       - name: Check mca-spec.json is up to date
         run: |
@@ -43,7 +43,7 @@ jobs:
         run: python tools/check_gift_assets.py --strict
 
       - name: Run Tests (with warnings)
-        run: pytest tests/ -W error::UserWarning --tb=short
+        run: pytest tests/ -W error::UserWarning --tb=short -n auto
         continue-on-error: true
 
   lint:

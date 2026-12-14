@@ -117,6 +117,7 @@ class TestNoProjectFilesModified:
                     ".tmp_path_factory",
                     "build",
                     "node_modules",
+                    "logs",
                 ):
                     skip = True
                     break

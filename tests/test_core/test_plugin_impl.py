@@ -68,6 +68,9 @@ class TestWinCounterPlugin:
         p._data_dir.mkdir(parents=True, exist_ok=True)
         p._stats_file = p._data_dir / "stats.json"
         p._manager._stats_path = p._stats_file
+        # These tests verify local state/handler logic; avoid real HTTP calls to
+        # the API (a missing local server can make each request block for seconds).
+        monkeypatch.setattr(p, "_api_request", lambda *a, **k: True)
         return p
 
     def test_initial_state(self, tmp_path, monkeypatch):
@@ -208,6 +211,9 @@ class TestDeathCounterPlugin:
         p._data_dir = tmp_path / "data"
         p._data_dir.mkdir(parents=True, exist_ok=True)
         p._manager._stats_path = p._data_dir / "deaths.json"
+        # These tests verify local state/handler logic; avoid real HTTP calls to
+        # the API (a missing local server can make each request block for seconds).
+        monkeypatch.setattr(p, "_api_request", lambda *a, **k: True)
         return p
 
     def test_initial_state(self, tmp_path, monkeypatch):

@@ -16,27 +16,26 @@ _src = Path(__file__).resolve().parent.parent.parent / "src"
 if str(_src) not in sys.path:
     sys.path.insert(0, str(_src))
 
-# Mock webview and logging before importing gui.py to prevent file I/O
-sys.modules["webview"] = MagicMock()
+# Mock webview and logging before importing gui.py to prevent file I/O.
+# Restore core.logger immediately after import so this module-level mock does
+# not leak into other tests (important under pytest-xdist worker collection).
+sys.modules.setdefault("webview", MagicMock())
 _core_logger_original = sys.modules.get("core.logger")
-sys.modules["core.logger"] = MagicMock()
-sys.modules["core.logger"].initialize_logging = MagicMock(return_value=MagicMock())
-sys.modules["core.logger"].install_global_exception_hook = MagicMock()
-sys.modules["core.logger"].start_heartbeat = MagicMock(return_value=MagicMock())
-sys.modules["core.logger"].handle_unhandled_exception = MagicMock()
-
-from python.gui import (  # noqa: E402
-    LauncherAPI,
-    _api_ready,
-    _clear_shutdown_marker,
-    _shutdown_pending,
-    _write_shutdown_marker,
-)
-
-
-@pytest.fixture(scope="module", autouse=True)
-def _restore_core_logger():
-    yield
+_core_logger_mock = MagicMock()
+_core_logger_mock.initialize_logging = MagicMock(return_value=MagicMock())
+_core_logger_mock.install_global_exception_hook = MagicMock()
+_core_logger_mock.start_heartbeat = MagicMock(return_value=MagicMock())
+_core_logger_mock.handle_unhandled_exception = MagicMock()
+sys.modules["core.logger"] = _core_logger_mock
+try:
+    from python.gui import (
+        LauncherAPI,
+        _api_ready,
+        _clear_shutdown_marker,
+        _shutdown_pending,
+        _write_shutdown_marker,
+    )
+finally:
     if _core_logger_original is not None:
         sys.modules["core.logger"] = _core_logger_original
     else:

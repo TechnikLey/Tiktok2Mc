@@ -95,17 +95,24 @@ def _activate_write_guard():
 
 @pytest.fixture(scope="session")
 def _session_workspace():
-    """Create a session-scoped subdirectory under the test workspace."""
-    # Clean up any stale session dirs from crashed previous runs
-    for child in TEST_WORKSPACE_ROOT.iterdir():
-        if child.name == ".gitkeep":
-            continue
-        if child.is_dir():
-            shutil.rmtree(child, ignore_errors=True)
-        elif child.is_file():
-            child.unlink(missing_ok=True)
+    """Create a session-scoped subdirectory under the test workspace.
 
-    session_id = f"session_{uuid.uuid4().hex}"
+    When running under pytest-xdist each worker gets its own session dir so
+    parallel workers do not delete each other's files.
+    """
+    worker_id = os.environ.get("PYTEST_XDIST_WORKER", "master")
+    # Clean up stale session dirs from crashed previous runs (master only;
+    # xdist workers share the same workspace root).
+    if worker_id == "master":
+        for child in TEST_WORKSPACE_ROOT.iterdir():
+            if child.name == ".gitkeep":
+                continue
+            if child.is_dir():
+                shutil.rmtree(child, ignore_errors=True)
+            elif child.is_file():
+                child.unlink(missing_ok=True)
+
+    session_id = f"session_{worker_id}_{uuid.uuid4().hex}"
     path = TEST_WORKSPACE_ROOT / session_id
     path.mkdir(parents=True)
     logger.info("Created session workspace: %s", path)
@@ -330,6 +337,7 @@ def _session_isolation_snapshot(request):
                     ".tmp_path_factory",
                     "build",
                     "node_modules",
+                    "logs",
                 ):
                     skip = True
                     break

@@ -1,5 +1,4 @@
 import os
-import time
 from pathlib import Path
 
 from core.api.services.datapack import (
@@ -99,7 +98,7 @@ class TestWaitForDatapack:
         source = tmp_path / "store"
         _make_vanilla_function(source)
         zip_path = source / f"{DATAPACK_NAME}.zip"
-        assert wait_for_datapack(source, timeout=2.0, poll=0.01) is False
-        time.sleep(0.05)
+        # Missing archive: wait briefly, then confirm it becomes true after arrival.
+        assert wait_for_datapack(source, timeout=0.1, poll=0.01) is False
         zip_path.write_bytes(b"z")
-        assert wait_for_datapack(source, timeout=2.0, poll=0.01) is True
+        assert wait_for_datapack(source, timeout=1.0, poll=0.01) is True
