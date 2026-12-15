@@ -11,46 +11,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Built-ins tab** - Add a new Built-ins tab in the GUI to manage functions that are built into the tool (e.g. Random hook)
-- **Stream analytics (SQLite)** - live stream sessions are tracked in a local SQLite store (`data/analytics.sqlite3`) with session summaries, per-viewer/per-gift details, top lists, lifetime aggregates and retention. The dashboard includes Sessions/leaderboards, the Revenue view shows gifts/diamonds/unique gifters, and analytics storage/retention can be configured in Settings.
-- **Automatic gift catalog sync** - the gift database behind the Actions editor now refreshes itself at every app start from TikTok's official gift endpoint, with the [tiktok-trending-data](https://github.com/antiops/tiktok-trending-data) mirror from [antiops](https://github.com/antiops) as a fallback. A new **Sync gifts** button in the Actions editor refreshes it on demand, and a **Gifts** section in the settings editor controls auto-sync and the source.
-- **Update-ready banner** - after an update has been installed, the launcher shows "Update X is ready — active after the next restart", so you know a restart is needed before the new version is live.
-- **Configurable diamond payout rate** - the Revenue view now reads the payout per diamond from the new `tiktok.diamond_value_usd` setting (default `0.004`) and converts USD→EUR with the current exchange rate instead of a fixed value.
-- **Per-viewer like limit** - the new `tiktok.like_rate_limit` setting caps how many likes a single viewer can add to the like counter per rolling minute (disabled by default; limit `500`; `0` = unlimited). Likes above the limit are ignored by like triggers, so one account can no longer farm milestone rewards by spamming likes.
-- **SQLite follower tracking** - the follow-tracking list now lives in `data/followed_users.db` instead of a plain text file. It handles 100K+ entries efficiently, writes atomically, and legacy `followed_users.txt` lists are imported automatically and archived.
-- **Safer startup with clear error messages** - a missing or broken `config.yaml` no longer lets the tool start "half working". The app now stops with a readable error message instead — including the exact line and column of a YAML syntax error — so problems are visible immediately instead of causing mysterious misbehavior later.
-- **Degraded-mode banner** - when a data file (event commands, gift catalog) is unreadable, the tool keeps running but the dashboard now shows a banner listing which components are operating with restricted functionality. Problems no longer go unnoticed.
-- **Automatic restart for bridge and Minecraft server** - if the TikTok bridge or the Minecraft server process crashes, the supervisor restarts it automatically (up to 3 times within 5 minutes). If it keeps failing, this is clearly reported instead of silently leaving you with nothing working.
-- **Clear errors for a broken actions file** - a missing `data/actions.mca` (or one containing validation errors) is now reported as a structured error in the diagnostics and dashboard instead of reactions just silently not firing. Previously working reactions stay active until a reload succeeds.
-- **Actions file auto-reload** - editing `data/actions.mca` externally (e.g. in a text editor) no longer requires a dashboard reload or a restart: the tool notices the change and regenerates the datapack automatically. Note that Minecraft function changes still need the server restart as before.
-- **Visible errors for broken hook configs** - a hook's `config.yaml` that cannot be parsed is now reported in the diagnostics and dashboard instead of the hook silently running with empty defaults.
-- **Config auto-reload** - editing `config.yaml` or `data/actions.mca` externally (e.g. in a text editor) no longer requires a restart or manual reload: the tool notices the change and applies it automatically. A broken config keeps the previous settings active and is reported instead.
-- **Diagnostics view in the dashboard** - a new sidebar page shows the health of all internal components (running/degraded/failed), the crash history, and the full catalog of error codes with a subsystem filter, so problems can be reviewed without reading log files.
-- **Clear error for invalid JSON fields in config editors** - entering invalid JSON in a JSON-type field of a config editor now shows a field error ("Invalid JSON value: …") on save instead of silently keeping the previous value, so edits are never lost without notice.
-- **Restart prompt for Minecraft function changes** - after editing the actions file, the dashboard now detects when datapack functions actually changed and offers to restart the Minecraft server with one click, so the changes take effect immediately instead of waiting for the next restart. The fresh datapack and the restart prompt cover **all server instances**, not just the default one.
+- **Built-in features tab** - A new tab in the dashboard lets you manage features that are already built into the tool (for example the Random feature).
+- **Stream statistics** - The tool now saves your stream history on your computer. In the dashboard you can see session overviews, leaderboards, and top viewers/gifts, including gifts, diamonds, and unique gifters.
+- **Automatic gift list updates** - The gift list used in the Actions editor now updates automatically when the app starts. You can also refresh it manually with the **Sync gifts** button. In Settings you can turn automatic updates on or off and choose the source.
+- **Update-ready notice** - After an update has been installed, the launcher shows that the new version is ready and will be used after the next restart.
+- **Adjustable diamond value** - In the Revenue view, the money value per diamond can now be set in Settings. The display also converts USD to EUR using the current exchange rate.
+- **Like limit per viewer** - You can limit how many likes from the same viewer count per minute (off by default). Extra likes above the limit are ignored for like reactions, so one person cannot trigger rewards by spamming likes.
+- **More reliable follower tracking** - The list of people who already followed is now stored more reliably and works better with very large lists. Existing follower lists are imported automatically.
+- **Clearer startup errors** - If an important settings file is missing or broken, the tool now stops with a clear message instead of starting in a broken state. If a settings file has a formatting mistake, the message points to the exact place.
+- **Visible warning when something is limited** - If a data file cannot be read, the tool keeps running and the dashboard shows a clear warning about which part is working with limited features.
+- **Automatic restart after crashes** - If the TikTok connection or the Minecraft server stops unexpectedly, the tool tries to restart it automatically (up to 3 times within 5 minutes). If it keeps failing, you get a clear message instead of silent failure.
+- **Clear errors for broken actions** - If your actions file is missing or has errors, the dashboard now shows a clear problem message. Previously working reactions stay active until a fixed version is loaded successfully.
+- **Actions reload automatically** - When you edit your actions file in a text editor, the tool picks up the change automatically. For Minecraft command changes to take effect in-game, the Minecraft server still needs a restart.
+- **Clear errors for broken add-on settings** - If an add-on setting file is broken, the dashboard shows a clear problem message instead of the add-on silently using empty settings.
+- **Settings reload automatically** - When you edit your settings or actions outside the dashboard, the tool notices the change and applies it automatically. If the changed settings file is broken, the previous working settings stay active and the problem is shown.
+- **Diagnostics page** - A new Diagnostics page in the dashboard shows whether important parts of the tool are running normally, shows recent crashes, and lists error explanations with a filter.
+- **Recent events overview** - The Diagnostics page shows recent events and explains why a reaction was triggered or why it did not run.
+- **Compare and restore backups** - For settings backups, you can now compare a backup with your current settings and restore it with one click after reviewing the difference.
+- **Runtime overview** - The Diagnostics page shows a simple live overview of how the tool is doing (for example activity and connection status).
+- **Check for add-on problems** - The Diagnostics page can check installed add-ons for common file or setup problems and shows clear warnings or errors.
+- **Backup safety check** - Backups can now be checked to make sure they are not damaged. Older backups created before this check are marked as "not checked" instead of "broken".
+- **Clear error for invalid field input** - If you enter an invalid value in a special settings field, the editor now shows a clear error instead of silently keeping the old value.
+- **Restart prompt after Minecraft command changes** - After changing actions that affect Minecraft commands, the dashboard now tells you when the Minecraft server needs a restart and offers a restart button.
 
 ### Changed
 
-- **Installer-only distribution** - releases now ship only the Windows `.exe` installer and the Linux `.sh` installer; portable ZIPs and tarballs are no longer produced or published. No separate `.sha256` checksum files are published: the updater verifies the installer via the GitHub release asset SHA-256 digest (the digest GitHub shows per asset), then extracts the signed payload and installs it. Windows installs are per-user under `%LOCALAPPDATA%\Programs\TikTok2MC` and no longer require administrator rights.
-- **Comprehensive code documentation** - every Python module, class, and public function under `src/` now has an accurate docstring, including parameters, return values, raised errors, and error codes. The MCA language server and GUI JavaScript modules received complete JSDoc coverage (`app.js` alone gained documentation for all functions, classes, and methods). Comments now explain non-obvious logic and invariants instead of restating the code. This is a documentation-only change; runtime behavior is unchanged.
-- **Config version bumped to 1.2** - the new `tiktok.like_rate_limit` setting is automatically merged into existing configs on startup via `auto_update_config`. No manual action needed.
-- **Complete update system rework** - the update system has been rebuilt to be more robust and reliable. Every download is verified against a signed manifest and per-file checksums before the switch-over, so failed downloads or interrupted updates can no longer break your installation. The running installation is never overwritten in place, and your config, data, plugins and hooks stay exactly where they are.
-- **No shipped plugins anymore** - Death Counter, Spotify, Timer, Win Counter are removed from the shipped release.
-- **No shipped hooks anymore** - Random hook is removed from the shipped release.
-- **Faster GUI startup** - the dashboard window opens before all background services start.
-- **Random hook is now a built-in function** - the random hook is now a built-in function of the tool. It behaves the same as before.
-- **Gift list matches TikTok's live catalog** - a sync replaces the runtime catalog (`core/gifts.json`) with TikTok's current gift list, so the catalog always stays in sync with TikTok's official list: new gifts are added automatically, while regional or seasonal gifts that TikTok no longer returns disappear from the editor.
+- **Settings update automatically** - The new like limit setting is added to existing settings automatically when you start the tool. You do not need to change anything by hand.
+- **Easier installation and updates** - Releases now come as a normal installer for Windows and Linux (no portable ZIP/tarball files anymore). Updates are checked before they are installed, and your settings, data, and add-ons stay in place. On Windows, the tool installs for your user account and does not need administrator rights.
+- **More reliable updates** - Updates are now much safer: the downloaded update is checked before it is installed. If something goes wrong during an update, your current installation is not damaged and you can keep using the tool.
+- **No extra add-ons included by default** - Death Counter, Spotify, Timer, and Win Counter are no longer included in the download. If you need them, you can install them separately.
+- **No extra Random add-on needed** - The old separate Random add-on is no longer included because Random is now built in.
+- **Faster startup** - The dashboard window opens sooner when you start the tool.
+- **Random is now built in** - The Random feature is now part of the tool itself and works the same as before.
+- **Gift list stays up to date** - When the gift list is refreshed, it now matches TikTok's current gift list, so new gifts appear and gifts that are no longer available are removed from the editor.
 
 ### Removed
 
-- **Portable ZIP/tarball releases** - no portable archives are offered anymore. Existing portable or Program Files installations require one manual install of the installer-only release; subsequent updates are automatic.
-- **Update splash window** - updates no longer open a separate progress window. The launcher now shows the update status and progress, and the updater restarts the app once the new version is installed.
+- **Portable ZIP/tarball downloads** - Portable downloads are no longer offered. If you used an older portable version, install the new installer once; after that, updates work automatically.
+- **Separate update progress window** - Updates no longer open a separate progress window. The launcher shows the update status instead.
 
 ### Fixed
 
-- **Outdated gift names and IDs in the gift database** - new TikTok gifts were missing and renamed gifts still showed their old names (over 150 current gifts were not in the shipped snapshot). The catalog now stays current.
-- **Config files can no longer be corrupted by concurrent access** - saving configuration while the dashboard reads the same file could fail on Windows ("file in use"). Config saves now retry briefly, making them robust when the dashboard polls at the same time.
-- **More reliable shutdown and internal restarts** - background services (event bridge, outbound dispatcher, overlays, trackers) now stop cleanly even when an app section was restarted before, which could previously cause hangs or a flood of internal error messages. Internal health-state reporting at shutdown no longer logs spurious warnings.
+- **Outdated gift names and missing gifts** - The gift list was missing many newer TikTok gifts and some renamed gifts still had old names. The gift list can now stay current.
+- **Settings saves are more reliable** - Saving settings is now more reliable when different parts of the tool access the same settings at the same time.
+- **More reliable shutdown and restarts** - Starting, stopping, and restarting parts of the tool now works more reliably and avoids unnecessary error messages during shutdown.
 
 ---
 
@@ -401,7 +405,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Revenue logging shows wrong daily values** — Fixed a bug where the daily revenue log (`revenue_log.jsonl`) showed the **cumulative** earnings since bot start instead of only the current day's revenue. The bot now correctly resets its baseline at the start of each calendar day.
 - **Webhook endpoint returns 400 on invalid JSON** — The internal webhook endpoint no longer silently returns `200 OK` when it receives malformed JSON. It now correctly returns `400 Bad Request` and logs the error.
-- **Timer now works as OBS Browser Source** — The countdown timer no longer requires the pywebview window. In `gui_hidden` mode, you can add it as an OBS Browser Source at `http://localhost:29189` and it will respond to death/respawn events via webhook.
 - **Test tool works with more action types** — Fixed a bug where the test tool was unable to test actions that are stored separately from the main action list.
 - **Like goal connection problems now visible** — Errors when connecting to the like goal overlay are now shown in the console instead of being silently ignored. This makes it easier to notice and fix connection issues.
 - **Like trigger race condition on startup** — Fixed a race condition where the first like event could be silently dropped if two like events arrived simultaneously during initialization.
