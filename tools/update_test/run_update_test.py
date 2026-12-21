@@ -263,6 +263,14 @@ class Harness:
         path.write_text(content, encoding="utf-8")
 
     def read_versions(self, install: Path) -> dict[str, str]:
+        """Installed versions from the pointer, legacy file as fallback."""
+        pointer = self.read_pointer(install)
+        if pointer is not None:
+            return {
+                "tool": pointer.tool_version,
+                "updater": pointer.updater_version or "",
+            }
+
         result = {"tool": "", "updater": ""}
         vf = install / "version.txt"
         if not vf.exists():
@@ -383,16 +391,14 @@ class Harness:
         self.write(app_dir / "config" / "config.default.yaml", RELEASE_DEFAULT)
         self.write(release / "README.md", "new readme (root, not staged)")
 
-        # -- pointer + version metadata (P3a fresh-install contract) --
+        # -- pointer owns installed version state (P3a fresh-install contract) --
         write_pointer(
             release,
             AppPointer(
                 active_app_dir=f"app-{self.new_tool}",
                 tool_version=self.new_tool,
+                updater_version=rel_updater,
             ),
-        )
-        self.write(
-            release / "version.txt", self._version_txt(self.new_tool, rel_updater)
         )
 
         # -- signed manifest (mirrors build.py's release assembly) --
@@ -408,7 +414,6 @@ class Harness:
             f"start{SUFFIX}",
             f"update{SUFFIX}",
             "current.json",
-            "version.txt",
         ):
             data = (release / rel).read_bytes()
             extra.append(
@@ -624,11 +629,15 @@ class Harness:
         v = self.read_versions(install)
         self.expect(
             v["tool"] == self.new_tool,
-            f"version.txt tool = {v['tool']!r} (expected {self.new_tool!r})",
+            f"pointer tool_version = {v['tool']!r} (expected {self.new_tool!r})",
         )
         self.expect(
             v["updater"] == target_updater,
-            f"version.txt updater = {v['updater']!r} (expected {target_updater!r})",
+            f"pointer updater_version = {v['updater']!r} (expected {target_updater!r})",
+        )
+        self.expect(
+            not (install / "version.txt").exists(),
+            "stale legacy version.txt was not removed after the flip",
         )
         # Running processes are untouched: the launcher binaries are QUEUED.
         self.expect(
@@ -674,7 +683,7 @@ class Harness:
         v = self.read_versions(install)
         self.expect(
             v["tool"] == self.old_tool,
-            f"version.txt tool = {v['tool']!r} (expected {self.old_tool!r})",
+            f"legacy version.txt tool = {v['tool']!r} (expected {self.old_tool!r})",
         )
 
 

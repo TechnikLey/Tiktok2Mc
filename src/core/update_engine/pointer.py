@@ -48,10 +48,16 @@ class PointerError(ValueError):
 
 @dataclass(frozen=True)
 class AppPointer:
-    """Content of one ``current.json`` pointer file."""
+    """Installed-version state stored in one ``current.json`` pointer.
+
+    ``tool_version`` identifies the active ``app-<version>/`` directory;
+    ``updater_version`` is optional so pointers written by older updaters
+    (which had no such field) remain valid.
+    """
 
     active_app_dir: str
     tool_version: str
+    updater_version: str | None = None
     installed_at_utc: str | None = None
     manifest_sha256: str | None = None
     previous_app_dir: str | None = None
@@ -81,6 +87,9 @@ class AppPointer:
         active = _require("active_app_dir")
         tool_version = _require("tool_version")
         _validate_dir_name(active)
+        updater_version = data.get("updater_version")
+        if updater_version is not None and not isinstance(updater_version, str):
+            updater_version = None
         previous = data.get("previous_app_dir")
         if previous is not None:
             if not isinstance(previous, str) or not previous:
@@ -98,6 +107,7 @@ class AppPointer:
         return cls(
             active_app_dir=active,
             tool_version=tool_version,
+            updater_version=updater_version,
             installed_at_utc=installed,
             manifest_sha256=manifest_sha,
             previous_app_dir=previous,

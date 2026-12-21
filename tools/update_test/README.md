@@ -9,7 +9,7 @@ Omaha-style state machine:
 CHECK → FETCH → VERIFY_SIG → VERIFY_SHA → STAGE → FLIP → PRUNE → NOTIFY
 ```
 
-- **CHECK** version resolution (`current.json` pointer → `version.txt`)
+- **CHECK** version resolution (`current.json` pointer, `version.txt` only for legacy installs)
 - **FETCH** platform installer (`.exe` / `.sh`) + its `.sha256` companion
 - **EXTRACT** installer payload (Windows silent extract mode, Linux
   `__ARCHIVE_BELOW__` tar stream)
@@ -18,7 +18,7 @@ CHECK → FETCH → VERIFY_SIG → VERIFY_SHA → STAGE → FLIP → PRUNE → N
 - **VERIFY_SHA** the release asset's SHA-256 digest, then per-file sha256
   vs. the manifest embedded in the payload
 - **STAGE** verified `app-<ver>/` moved into the install root
-- **FLIP** atomic `current.json` pointer update (records `previous_app_dir`)
+- **FLIP** atomic `current.json` pointer update (tool + updater version, `previous_app_dir`)
 - **PRUNE** old `app-<ver>/` dirs (newest rollback generation kept)
 - **NOTIFY** progress file + `--auto` relaunch
 

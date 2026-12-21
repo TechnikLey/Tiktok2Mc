@@ -118,13 +118,21 @@ class TestVersionBoundaryUpgrade:
         assert "192.168.1.100" in paths["config"].read_text()
         assert resolve_active_app_dir(base) == app_dir
 
-    def test_version_file_updated_after_upgrade(self, tmp_path):
+    def test_pointer_carries_updater_version(self, tmp_path):
+        """The pointer is the single installed-version state after upgrade."""
         base = tmp_path / "install5"
-        _make_v07_install(base)
-        (base / "version.txt").write_text("ToolVersion: 1.0.0\nUpdaterVersion: 0.3.0\n")
-        content = (base / "version.txt").read_text()
-        assert "ToolVersion: 1.0.0" in content
-        assert "UpdaterVersion: 0.3.0" in content
+        write_pointer(
+            base,
+            AppPointer(
+                active_app_dir="app-1.0.0",
+                tool_version="1.0.0",
+                updater_version="0.3.0",
+            ),
+        )
+        pointer = read_pointer(base)
+        assert pointer is not None
+        assert pointer.tool_version == "1.0.0"
+        assert pointer.updater_version == "0.3.0"
 
     def test_version_txt_parse_matches_updater_format(self, tmp_path):
         (tmp_path / "version.txt").write_text(

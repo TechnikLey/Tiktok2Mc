@@ -43,11 +43,10 @@ Microsoft Artifact Signing), winget-Bucket, Staged-Rollout-Kanäle, MSIX.
 <install-root>/                      ← vom Plattform-Installer angelegt
 ├── start{.exe|.bin}                 ← LAUNCHER (stabil, wird praktisch nie ersetzt)
 ├── update{.exe|.bin}                ← DOWNLOADER (ersetzt sich ggf. selbst, siehe §8)
-├── current.json                     ← POINTER (atomisch geschrieben, siehe §4)
+├── current.json                     ← POINTER (tool + updater version, atomisch, §4)
 ├── manifest.json + manifest.json.sig ← Release-Manifest + Signature (siehe §5)
 ├── app-1.1.0/                       ← Versions-Verzeichnis (immutable!) *
-│   ├── core/  plugins/  server-tool/*  gui{.exe|.bin} ...
-│   └── version.txt
+│   └── core/  plugins/  server-tool/*  gui{.exe|.bin} ...
 ├── app-1.2.0/                       ← neue Version, parallel installierbar
 ├── config/                          ← USER-DATEN (Home, außerhalb der Versions-Dirs)
 ├── data/                            ← USER-DATEN (inkl. plugin_data/, backups/)
@@ -96,6 +95,7 @@ obwohl die Wirkung groß ist.
 {
   "active_app_dir": "app-1.2.0",
   "tool_version": "1.2.0",
+  "updater_version": "2.1.0",
   "installed_at_utc": "2026-10-30T14:03:11Z",
   "manifest_sha256": "<hex of manifest.json at install time>",
   "previous_app_dir": "app-1.1.0"
@@ -108,6 +108,7 @@ Regeln:
 - **Leser-Fallback:** Wenn `current.json` fehlt/korrupt ist: alle bekannten `app-*`-Verzeichnisse in SemVer-Sortierung, neueste gewinnt, Warnung loggen. Der Launcher crasht dadurch NIE wegen Pointer.
 - **Schreiber: nur `update.exe`** (sowohl install als auch rollback). Der Launcher schreibt nie am Pointer.
 - `previous_app_dir` macht Rollback **einstufig**: GUI-Button „Letzte Version wiederherstellen" → Updater läuft als `--rollback`-Modus.
+- `updater_version` ist optional, damit Pointer alter Updater weiter lesbar bleiben. Neue Releases schreiben **kein** `version.txt` mehr; bei Upgrades von Legacy-Installationen entfernt der Updater die veraltete Datei nach dem Flip. Vor-P3a-Reader bleiben als lesender Fallback erhalten.
 
 ---
 
@@ -148,7 +149,7 @@ Regeln:
 | 3 | `VERIFY_SIG` | `manifest.json.sig` mit eingebettetem Public-Key über `manifest.json` | `EXIT_SIGNATURE_MISMATCH` |
 | 4 | `VERIFY_SHA` | jede manifest-Datei gegen volle sha256 | `EXIT_CHECKSUM_MISMATCH` |
 | 5 | `STAGE` | nach `<inst-root>/app-<ver>/` extrahieren (Reihenfolge: erst vollständig in Temp-Dir, dann `os.replace`-Move) | `EXIT_EXTRACT_FAILED` |
-| 6 | `FLIP` | `current.json` atomisch umschreiben | `EXIT_POINTER_FAILED` |
+| 6 | `FLIP` | `current.json` atomisch umschreiben, veraltetes `version.txt` entfernen | `EXIT_POINTER_FAILED` |
 | 7 | `PRUNE` | alle Versionen außer aktuelle + `previous_app_dir` löschen (keep 2) | nur geloggt |
 | 8 | `NOTIFY` | Status-Phase in `core/runtime/update_state.json` (Mechanismus existiert — Single-Source-of-Truth für GUI-Splash **und** GUI-Banner) | — |
 

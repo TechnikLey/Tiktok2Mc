@@ -19,6 +19,8 @@
 # - STAGE      extracted ``app-<ver>/`` directory is verified and moved
 #              into the install root (atomically via os.replace)
 # - FLIP       atomically repoint ``current.json`` at the new version
+#              (pointer carries tool + updater version; ``version.txt`` is
+#              only a legacy read fallback, never written by new releases)
 # - PRUNE      old ``app-<ver>/`` dirs survive one rollback generation,
 #              older ones are removed
 # - NOTIFY     progress file for the GUI launcher + ``--auto`` relaunch
@@ -104,7 +106,6 @@ _API_RETRY_DELAY_SECONDS = 2
 BASE_DIR = None
 TEMP_DIR = None
 START_FILE = None
-VERSION_FILE = None
 UPDATE_STATUS_FILE = None
 AUTO_MODE = False
 cfg = {}
@@ -142,7 +143,6 @@ def _init():
         BASE_DIR, \
         TEMP_DIR, \
         START_FILE, \
-        VERSION_FILE, \
         UPDATE_STATUS_FILE, \
         AUTO_MODE, \
         cfg, \
@@ -153,7 +153,6 @@ def _init():
         API_URL
     BASE_DIR = get_base_dir()
     TEMP_DIR = (BASE_DIR / "_update_tmp").resolve()
-    VERSION_FILE = (BASE_DIR / "version.txt").resolve()
     START_FILE = (BASE_DIR / f"start{SUFFIX}").resolve()
     UPDATE_STATUS_FILE = (get_runtime_dir() / "update_status.json").resolve()
     AUTO_MODE = "--auto" in sys.argv
@@ -355,21 +354,6 @@ def _relaunch_tool_after_update() -> bool:
     except OSError as exc:
         log.warning("[WARN] Could not relaunch the application: %s", exc)
         return False
-
-
-# =========================
-# Persistent status file (kept for legacy readers; the pointer is the
-# truth for which version is installed)
-# =========================
-def save_versions(tool_v, updater_v) -> None:
-    """Keep the legacy ``version.txt`` in sync for pre-P3a readers."""
-    try:
-        VERSION_FILE.parent.mkdir(parents=True, exist_ok=True)
-        with VERSION_FILE.open("w", encoding="utf-8") as f:
-            f.write(f"ToolVersion: {tool_v}\n")
-            f.write(f"UpdaterVersion: {updater_v}\n")
-    except OSError as exc:
-        log.warning("Could not write version.txt: %s", exc)
 
 
 # =========================
@@ -779,12 +763,27 @@ def _flip_pointer(
         pointer_mod.AppPointer(
             active_app_dir=app_dir.name,
             tool_version=manifest["tool_version"],
+            updater_version=manifest.get("updater_version") or None,
             installed_at_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             manifest_sha256=manifest_sha256,
             previous_app_dir=previous,
         ),
     )
     log.info("[OK] Pointer now active: %s", app_dir.name)
+
+
+def _remove_legacy_version_file() -> None:
+    """Drop the stale ``version.txt`` once the pointer owns version state.
+
+    Old flat installs may still carry the file; leaving it behind would keep
+    contradictory version data at the install root. Failures are non-fatal:
+    readers prefer ``current.json`` and the file is harmless when unreadable.
+    """
+    legacy = BASE_DIR / "version.txt"
+    try:
+        legacy.unlink(missing_ok=True)
+    except OSError as exc:
+        log.warning("Could not remove legacy version.txt: %s", exc)
 
 
 def _swap_launcher_binaries(content_root: Path) -> None:
@@ -880,6 +879,7 @@ def run_update():
 
     # 6) FLIP
     _flip_pointer(app_dir, old_pointer, manifest, manifest_sha256)
+    _remove_legacy_version_file()
 
     # 7) PRUNE
     _step_prune(app_dir.name)
@@ -887,13 +887,8 @@ def run_update():
     # Launcher binaries ride along in the same package (swapped next boot).
     _swap_launcher_binaries(content_root)
 
-    # Legacy version file stays in sync for pre-P3a readers.
-    updater_version = manifest.get("updater_version") or ""
-    if updater_version:
-        save_versions(manifest["tool_version"], updater_version)
-    else:
-        legacy = parse_version_txt(root / "version.txt")
-        save_versions(manifest["tool_version"], legacy["updater"])
+    # Installed version state lives only in ``current.json`` now; the
+    # pointer was written above with tool + updater version from the manifest.
 
     # 8) NOTIFY
     _cleanup_temp()

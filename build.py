@@ -155,8 +155,9 @@ def _assemble_versioned_release(
     3. Generate + sign ``manifest.json`` / ``manifest.json.sig`` covering
        exactly what the updater stages and verifies: the app dir (including
        its per-version ``config/config.default.yaml`` template), the root
-       launcher binaries, the pointer and the version file. Templates and
-       dependencies at the root (config/data/docs/hooks...) are deliberately
+       launcher binaries and the pointer (which carries both tool and
+       updater version). Templates and dependencies at the root
+       (config/data/docs/hooks...) are deliberately
        **not** covered — user data is never part of an update.
 
     Signing key: ``T2M_SIGNING_PRIVATE_KEY`` (raw hex Ed25519) when set
@@ -197,6 +198,7 @@ def _assemble_versioned_release(
         AppPointer(
             active_app_dir=app_name,
             tool_version=tool_version,
+            updater_version=updater_version,
             installed_at_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             manifest_sha256=None,
             previous_app_dir=None,
@@ -214,7 +216,7 @@ def _assemble_versioned_release(
         app_template_dir.mkdir(exist_ok=True)
         shutil.copy2(root_config_template, app_template_dir / "config.default.yaml")
 
-    # Manifest over app dir content + root binaries + pointer + version file.
+    # Manifest over app dir content + root binaries + pointer.
     manifest = update_manifest.generate_manifest(
         app_dir,
         tool_version=tool_version,
@@ -226,7 +228,6 @@ def _assemble_versioned_release(
         f"start{suffix}",
         f"update{suffix}",
         "current.json",
-        "version.txt",
     ]
     extra_entries = []
     from core.update_engine.manifest import ManifestFile
@@ -234,7 +235,7 @@ def _assemble_versioned_release(
     for rel in root_files:
         fpath = out_dir / rel
         if not fpath.is_file():
-            if rel in ("current.json", "version.txt"):
+            if rel == "current.json":
                 raise RuntimeError(
                     f"Release assembly failed: root file {rel} is missing."
                 )
@@ -1627,10 +1628,6 @@ def cmd_app(args):
 
         # ----- Metadata & Cleanup -----
         cprint("Cleaning up temporary files...", Color.CYAN)
-        (OUT_DIR / "version.txt").write_text(
-            f"ToolVersion: {TOOL_VERSION}\nUpdaterVersion: {UPDATER_VERSION}\n",
-            encoding="utf-8",
-        )
 
         # ----- P3a: versioned release assembly -----
         _release_info = _assemble_versioned_release(

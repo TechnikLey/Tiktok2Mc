@@ -50,9 +50,6 @@ def _make_release_tree(out_dir: Path, suffix: str) -> None:
     (out_dir / "hooks").mkdir()
     (out_dir / "hooks" / "example").mkdir()
     (out_dir / "hooks" / "example" / "hook.json").write_text("{}", encoding="utf-8")
-    (out_dir / "version.txt").write_text(
-        "ToolVersion: 1.0.0\nUpdaterVersion: 0.3.0\n", encoding="utf-8"
-    )
 
 
 class TestAssembleVersionedRelease:
@@ -107,6 +104,7 @@ class TestAssembleVersionedRelease:
         assert pointer is not None
         assert pointer.active_app_dir == "app-1.0.0"
         assert pointer.tool_version == "1.0.0"
+        assert pointer.updater_version == "0.3.0"
         assert pointer.previous_app_dir is None
 
     def test_manifest_covers_program_content_only(
@@ -128,7 +126,7 @@ class TestAssembleVersionedRelease:
         assert f"start{suffix}" in covered
         assert f"update{suffix}" in covered
         assert "current.json" in covered
-        assert "version.txt" in covered
+        assert "version.txt" not in covered
         # The per-version config template rides along in the app dir
         # (launcher first-start hook resolves it as candidate 1).
         assert "app-1.0.0/config/config.default.yaml" in covered
@@ -251,14 +249,18 @@ class TestAssembleVersionedRelease:
         with pytest.raises(RuntimeError, match="no program content"):
             build._assemble_versioned_release(out_dir, "1.0.0", "0.3.0", ".exe")
 
-    def test_missing_root_pointer_inputs_raise(
+    def test_legacy_version_txt_is_not_required(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """A release without the legacy ``version.txt`` assembles cleanly."""
         build = _load_build_module(monkeypatch)
         out_dir = tmp_path / "release"
         out_dir.mkdir()
         (out_dir / "core").mkdir()
         (out_dir / "core" / "app.exe").write_bytes(b"a")
         monkeypatch.delenv("T2M_SIGNING_PRIVATE_KEY", raising=False)
-        with pytest.raises(RuntimeError, match="version.txt is missing"):
-            build._assemble_versioned_release(out_dir, "1.0.0", "0.3.0", ".exe")
+
+        build._assemble_versioned_release(out_dir, "1.0.0", "0.3.0", ".exe")
+
+        assert (out_dir / "current.json").is_file()
+        assert not (out_dir / "version.txt").exists()

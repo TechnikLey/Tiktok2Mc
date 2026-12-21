@@ -2,7 +2,7 @@
 
 Covers the full update flow the compiled update.exe performs:
 
-- CHECK  local version resolution (pointer → version.txt) + release check
+- CHECK  local version resolution (pointer, legacy version.txt fallback) + release check
 - FETCH  installer asset selection + download
 - VERIFY_SIG  embedded Ed25519 manifest signature (fail closed)
 - VERIFY_SHA  installer .sha256 + per-file manifest checksums
@@ -82,18 +82,18 @@ def _release_content(tool: str = TOOL, updater: str = UPDATER) -> dict[str, byte
     suffix = _runtime_suffix()
     app = f"app-{tool}"
     return {
-        f"{app}/version.txt": f"ToolVersion: {tool}\n".encode("utf-8"),
         f"{app}/core/app{suffix}": b"new-app-binary",
         f"{app}/core/gui{suffix}": b"new-gui-binary",
         f"{app}/core/update{suffix}": b"new-updater-binary",
         f"start{suffix}": b"new-start-binary",
         f"update{suffix}": b"new-update-binary",
         "current.json": json.dumps(
-            {"active_app_dir": app, "tool_version": tool}
+            {
+                "active_app_dir": app,
+                "tool_version": tool,
+                "updater_version": updater,
+            }
         ).encode("utf-8"),
-        "version.txt": (f"ToolVersion: {tool}\nUpdaterVersion: {updater}\n").encode(
-            "utf-8"
-        ),
     }
 
 
@@ -275,7 +275,6 @@ class TestRunUpdateOrchestration:
                 patch.object(
                     python.update, "START_FILE", base / f"start{_runtime_suffix()}"
                 ),
-                patch.object(python.update, "VERSION_FILE", base / "version.txt"),
                 patch.object(python.update, "UPDATE_STATUS_FILE", status_file),
                 patch.object(python.update, "AUTO_MODE", True),
                 patch.object(python.update, "cfg", {"auto_update_config": False}),
@@ -347,10 +346,9 @@ class TestRunUpdateOrchestration:
         assert old_app_dir.exists()
         assert app_dir.exists()
 
-        # Legacy version file synced for pre-P3a readers.
-        version_txt = (base_dir / "version.txt").read_text(encoding="utf-8")
-        assert "ToolVersion: 1.0.0" in version_txt
-        assert "UpdaterVersion: 0.3.0" in version_txt
+        # Installed version state lives in the pointer; no legacy version file.
+        assert pointer.updater_version == "0.3.0"
+        assert not (base_dir / "version.txt").exists()
 
         # Launcher binaries are queued, not overwritten (running process!).
         assert (base_dir / f"start_new{_runtime_suffix()}").read_bytes() == (
@@ -423,7 +421,6 @@ class TestRunUpdateOrchestration:
             patch.object(python.update, "BASE_DIR", base),
             patch.object(python.update, "TEMP_DIR", temp_dir),
             patch.object(python.update, "START_FILE", base / "start.exe"),
-            patch.object(python.update, "VERSION_FILE", base / "version.txt"),
             patch.object(
                 python.update,
                 "UPDATE_STATUS_FILE",
@@ -817,7 +814,6 @@ class TestUpdateSourceOverride:
         "BASE_DIR",
         "TEMP_DIR",
         "START_FILE",
-        "VERSION_FILE",
         "UPDATE_STATUS_FILE",
         "AUTO_MODE",
         "cfg",

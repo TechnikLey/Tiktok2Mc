@@ -1276,7 +1276,7 @@ One-time migration of legacy flat layouts into versioned app dirs (P3a §8).
 
 - **class `MigrationResult`** — Outcome of :func:`migrate_install`.
 - `extract_version(text: str | None)` — Extract the first ``x.y(.z)`` version substring, or ``0.0.0``.
-- `parse_version_txt(path: Path)` — Parse a release ``version.txt`` into ``{"tool": .., "updater": ..}``.
+- `parse_version_txt(path: Path)` — Parse a legacy release ``version.txt`` into tool/updater versions.
 - `read_state()` — Read the migration journal, or ``None`` when absent/corrupt.
 - `is_legacy_install(root: Path)` — True when *root* still has flat program content to migrate.
 - `migrate_install(root: Path, *, tool_version: str | None=None)` — Migrate a legacy flat install under *root* into the versioned layout.
@@ -1286,7 +1286,7 @@ One-time migration of legacy flat layouts into versioned app dirs (P3a §8).
 ``current.json`` pointer management for versioned app updates.
 
 - **class `PointerError`** — Raised when pointer data is structurally invalid for writing.
-- **class `AppPointer`** — Content of one ``current.json`` pointer file.
+- **class `AppPointer`** — Installed-version state stored in one ``current.json`` pointer.
 - `pointer_path(root: Path)` — Return the filesystem path of the pointer file under *root*.
 - `scan_app_dirs(root: Path)` — Return all ``app-<version>`` directories under *root*, oldest first.
 - `read_pointer(root: Path)` — Read and validate the pointer under *root*.

@@ -79,7 +79,11 @@ def extract_version(text: str | None) -> str:
 
 
 def parse_version_txt(path: Path) -> dict[str, str]:
-    """Parse a release ``version.txt`` into ``{"tool": .., "updater": ..}``."""
+    """Parse a legacy release ``version.txt`` into tool/updater versions.
+
+    New releases keep this information in ``current.json``; this reader only
+    supports pre-P3a installs that still carry the flat text file.
+    """
     versions = {"tool": "0.0.0", "updater": "0.0.0"}
     if not path.is_file():
         log.error("Version file not found: %s", path)
@@ -221,6 +225,7 @@ def migrate_install(root: Path, *, tool_version: str | None = None) -> Migration
         AppPointer(
             active_app_dir=app_dir.name,
             tool_version=resolved_version,
+            updater_version=versions.get("updater"),
         ),
     )
     steps.add("write_pointer")

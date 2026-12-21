@@ -61,8 +61,25 @@ class TestScanAppDirs:
 
 class TestPointerValidation:
     def test_valid_roundtrip(self) -> None:
-        p = AppPointer("app-1.2.0", "1.2.0", previous_app_dir="app-1.1.0")
+        p = AppPointer(
+            "app-1.2.0",
+            "1.2.0",
+            updater_version="v2.1.0",
+            previous_app_dir="app-1.1.0",
+        )
         assert AppPointer.from_dict(p.to_dict()) == p
+
+    def test_old_pointer_without_updater_version_stays_valid(self) -> None:
+        data = {"active_app_dir": "app-1.2.0", "tool_version": "1.2.0"}
+        assert AppPointer.from_dict(data).updater_version is None
+
+    def test_invalid_updater_version_is_ignored(self) -> None:
+        data = {
+            "active_app_dir": "app-1.2.0",
+            "tool_version": "1.2.0",
+            "updater_version": 42,
+        }
+        assert AppPointer.from_dict(data).updater_version is None
 
     def test_rejects_path_traversal(self) -> None:
         with pytest.raises(PointerError):
