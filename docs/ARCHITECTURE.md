@@ -366,8 +366,8 @@ Plugin Commands (HTTP POST /api/v1/plugins/{name}/command)
 
 | Constant | Value |
 |----------|-------|
-| `TOOL_VERSION` | `"v1.1.0"` |
-| `API_VERSION` | `"1.0.0"` |
+| `TOOL_VERSION` | `"v2.0.0"` |
+| `API_VERSION` | `"2.0.0"` |
 | `UPDATER_VERSION` | `"v2.1.0"` |
 | `EXPECTED_CONFIG_VERSION` | `"1.2"` |
 
