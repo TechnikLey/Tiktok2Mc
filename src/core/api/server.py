@@ -413,6 +413,7 @@ async def lifespan(app: FastAPI):
         await get_chatbot_status_tracker().stop()
         await get_event_command_mapper().stop()
         await get_plugin_health_monitor().stop()
+        get_plugin_watcher().stop()
         await event_bus.publish("server.stopping", {})
         log.info("API server shutting down ...")
 

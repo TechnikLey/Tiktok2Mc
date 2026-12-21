@@ -1,6 +1,11 @@
 """Tests for server lifecycle Java pre-flight + status/install endpoints."""
 
+from unittest.mock import MagicMock
+
+from fastapi.testclient import TestClient
+
 from core import java_utils
+from core.api import server as server_module
 from core.api.routes import server_lifecycle
 
 
@@ -124,3 +129,23 @@ class TestReadInstanceLogTail:
         tail = server_lifecycle._read_instance_log_tail(tmp_path, max_lines=10)
         assert tail.count("line ") == 10
         assert "line 59" in tail
+
+
+class TestLifespanWiring:
+    def test_stops_plugin_watcher_on_shutdown(self, monkeypatch):
+        watcher = MagicMock()
+        monkeypatch.setattr(server_module, "get_plugin_watcher", lambda: watcher)
+
+        with TestClient(server_module.create_app()):
+            watcher.start.assert_called_once_with()
+
+        watcher.stop.assert_called_once_with()
+
+
+class TestLifecycleHelpers:
+    async def test_auto_start_uses_shared_server_file_helpers(self, monkeypatch):
+        from core.api.services import server_files
+
+        monkeypatch.setattr(server_files, "load_instances", lambda: {})
+
+        await server_lifecycle.auto_start_mc_instances()

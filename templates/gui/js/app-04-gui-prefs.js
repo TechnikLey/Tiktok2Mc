@@ -78,10 +78,10 @@ function normalizeGuiPrefs(raw) {
 
 /** Load GUI prefs from localStorage, migrating legacy keys when present. */
 function loadGuiPrefs() {
-  let raw = null;
+  let raw;
   try {
     raw = JSON.parse(localStorage.getItem(GUI_PREFS_KEY) || 'null');
-  } catch (_) { raw = null; }
+  } catch (_) { /* keep raw unset on invalid storage data */ }
   const migrated = raw && typeof raw === 'object' ? raw : {};
   try {
     const legacyTheme = localStorage.getItem(GUI_PREFS_LEGACY_THEME_KEY);

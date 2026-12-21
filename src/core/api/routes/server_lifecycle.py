@@ -60,10 +60,10 @@ async def auto_start_mc_instances() -> None:
     ``start_all()``.  This function handles non-default instances that need
     dynamic registration before they can be started.
     """
-    from core.api.routes.servers import _get_instance_dir, _load_instances
+    from core.api.services.server_files import get_instance_dir, load_instances
 
     supervisor = get_supervisor()
-    instances = _load_instances()
+    instances = load_instances()
 
     for inst_id, inst_data in instances.items():
         if not inst_data.get("auto_start", False):
@@ -78,7 +78,7 @@ async def auto_start_mc_instances() -> None:
             continue
 
         # Non-default instance: dynamically register then start
-        instance_dir = _get_instance_dir(inst_id)
+        instance_dir = get_instance_dir(inst_id)
         jar_path = instance_dir / "server.jar"
         if not jar_path.exists() or jar_path.stat().st_size == 0:
             # Download the missing version automatically (and place it in the
@@ -354,9 +354,9 @@ async def server_instance_start(instance_id: str):
                 detail=f"Server instance '{instance_id}' is not registered",
             )
 
-        from core.api.routes.servers import _get_instance_dir, _load_instances
+        from core.api.services.server_files import get_instance_dir, load_instances
 
-        instances = _load_instances()
+        instances = load_instances()
         if instance_id not in instances:
             raise HTTPException(
                 status_code=404,
@@ -364,7 +364,7 @@ async def server_instance_start(instance_id: str):
             )
 
         inst_data = instances[instance_id]
-        instance_dir = _get_instance_dir(instance_id)
+        instance_dir = get_instance_dir(instance_id)
         jar_path = instance_dir / "server.jar"
         if not jar_path.exists() or jar_path.stat().st_size == 0:
             # Auto-download the configured version and place it in the
@@ -412,9 +412,9 @@ async def server_instance_start(instance_id: str):
 
     # Sync datapack from default server before starting
     try:
-        from core.api.routes.servers import _sync_datapack_to_instance
+        from core.api.services.server_files import sync_datapack_to_instance
 
-        _sync_datapack_to_instance(instance_id)
+        sync_datapack_to_instance(instance_id)
     except Exception:  # best-effort sync; server starts with whatever is on disk
         log.warning(
             "[DATAPACK] Failed to sync datapack for '%s' — server will use whatever is on disk",
@@ -425,17 +425,17 @@ async def server_instance_start(instance_id: str):
         success = await supervisor.start(pname)
         if success:
             # Start console capture for this instance
-            from core.api.routes.servers import _get_instance_dir
             from core.api.services.console_capture import start_instance_capture
+            from core.api.services.server_files import get_instance_dir
 
-            start_instance_capture(instance_id, _get_instance_dir(instance_id))
+            start_instance_capture(instance_id, get_instance_dir(instance_id))
             return {"status": "started", "message": f"Server '{instance_id}' started"}
         # Start failed: it either crashed or never became ready within the
         # readiness window. Surface the actual server log so the GUI shows a
         # concrete reason instead of a generic "failed to start".
-        from core.api.routes.servers import _get_instance_dir
+        from core.api.services.server_files import get_instance_dir
 
-        tail = _read_instance_log_tail(_get_instance_dir(instance_id))
+        tail = _read_instance_log_tail(get_instance_dir(instance_id))
         detail = (
             f"Server '{instance_id}' did not become ready within "
             f"{MC_READINESS_TIMEOUT:.0f}s."

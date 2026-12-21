@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 describe('ReactionEditor catalog', () => {
   beforeEach(() => {
@@ -53,7 +53,12 @@ describe('ReactionEditor catalog', () => {
     globalThis.fetch = async () => {
       throw new Error('network down');
     };
-    await expect(reactionEditor.loadCatalog()).resolves.toBeUndefined();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await expect(reactionEditor.loadCatalog()).resolves.toBeUndefined();
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });
 
