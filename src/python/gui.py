@@ -92,9 +92,32 @@ def _is_root() -> bool:
 
 
 SUFFIX = ".exe" if IS_WINDOWS else ".bin"
-# gui.exe lives in build/release/core/ (release) or src/python/ (dev)
-# start.exe lives one directory above gui.exe (build/release/)
-START_EXE = (BASE_DIR.parent / f"start{SUFFIX}").resolve()
+
+
+def _find_start_executable() -> Path:
+    """Resolve the supervisor executable across flat and versioned layouts.
+
+    In a versioned install the GUI runs from ``<root>/app-<ver>/core/`` while
+    ``start.exe`` stays at the install root so it can outlive app updates.
+    Flat installs keep both binaries directly under the install root, and the
+    final fallback covers source trees and unusual unpack layouts.
+
+    Returns:
+        The first existing supervisor path; when none exists, the expected
+        install-root path is returned so callers can report it consistently.
+    """
+    candidates = (
+        ROOT_DIR / f"start{SUFFIX}",
+        BASE_DIR.parent / f"start{SUFFIX}",
+        BASE_DIR.parent.parent / f"start{SUFFIX}",
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate.resolve()
+    return candidates[0].resolve()
+
+
+START_EXE = _find_start_executable()
 
 _full_system_proc = None
 _window = None

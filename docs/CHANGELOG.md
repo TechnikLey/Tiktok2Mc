@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Outdated gift names and missing gifts** - The gift list was missing many newer TikTok gifts and some renamed gifts still had old names. The gift list can now stay current.
 - **Settings saves are more reliable** - Saving settings is now more reliable when different parts of the tool access the same settings at the same time.
 - **More reliable shutdown and restarts** - Starting, stopping, and restarting parts of the tool now works more reliably and avoids unnecessary error messages during shutdown.
+- **Start button in the launcher** - The **Start System** button now works when the launcher is opened directly from the installed app. It no longer reports that the start program is missing.
 
 ---
 

@@ -28,6 +28,7 @@ _core_logger_mock.start_heartbeat = MagicMock(return_value=MagicMock())
 _core_logger_mock.handle_unhandled_exception = MagicMock()
 sys.modules["core.logger"] = _core_logger_mock
 try:
+    from python import gui as gui_module
     from python.gui import (
         LauncherAPI,
         _api_ready,
@@ -95,6 +96,52 @@ class TestLauncherAPIStatus:
         monkeypatch.setattr("python.gui._full_system_proc", mock_proc)
         api = LauncherAPI()
         assert api.get_api_status() == "starting"
+
+
+class TestStartExecutableResolution:
+    """Tests for supervisor path resolution in flat and versioned layouts."""
+
+    def test_prefers_install_root_binary_in_versioned_layout(
+        self, monkeypatch, tmp_path
+    ):
+        root = tmp_path / "release"
+        active_core = root / "app-v2.0.0" / "core"
+        root_exe = root / f"start{gui_module.SUFFIX}"
+        stale_exe = active_core.parent / f"start{gui_module.SUFFIX}"
+        root.mkdir()
+        active_core.mkdir(parents=True)
+        root_exe.write_text("")
+        stale_exe.write_text("")
+
+        monkeypatch.setattr(gui_module, "ROOT_DIR", root)
+        monkeypatch.setattr(gui_module, "BASE_DIR", active_core)
+
+        assert gui_module._find_start_executable() == root_exe.resolve()
+
+    def test_falls_back_to_app_dir_when_root_binary_missing(
+        self, monkeypatch, tmp_path
+    ):
+        root = tmp_path / "release"
+        active_app = root / "app-v2.0.0"
+        active_core = active_app / "core"
+        active_exe = active_app / f"start{gui_module.SUFFIX}"
+        active_core.mkdir(parents=True)
+        active_exe.write_text("")
+
+        monkeypatch.setattr(gui_module, "ROOT_DIR", root)
+        monkeypatch.setattr(gui_module, "BASE_DIR", active_core)
+
+        assert gui_module._find_start_executable() == active_exe.resolve()
+
+    def test_returns_expected_root_path_when_missing(self, monkeypatch, tmp_path):
+        root = tmp_path / "release"
+        monkeypatch.setattr(gui_module, "ROOT_DIR", root)
+        monkeypatch.setattr(gui_module, "BASE_DIR", root / "app-v2.0.0" / "core")
+
+        assert (
+            gui_module._find_start_executable()
+            == (root / f"start{gui_module.SUFFIX}").resolve()
+        )
 
 
 class TestLauncherAPIStartSystem:
