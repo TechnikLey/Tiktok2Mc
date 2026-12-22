@@ -123,7 +123,6 @@
                     <svg class="theme-icon-dark" viewBox="0 0 24 24" width="14" height="14"><path d="M9 2c-1.05 0-2.05.16-3 .46 1.69 1.23 2.8 3.24 2.8 5.54 0 3.87-3.13 7-7 7-.57 0-1.13-.07-1.67-.2C2.72 18.84 6.5 22 11 22c5.52 0 10-4.48 10-10S16.52 2 11 2z" fill="currentColor"/></svg>
                     <span id="theme-label" data-i18n="nav.themeDark">Dark</span>
                 </button>
-                <button class="btn-help" onclick="Help.openHelp('shortcuts')" data-i18n-title="help.openTitle" data-i18n-aria-label="help.openTitle" title="Help">?</button>
             </div>
         </aside>
         <button type="button" class="sidebar-reveal" data-i18n-title="nav.showSidebar" data-i18n-aria-label="nav.showSidebar" title="Show sidebar" aria-label="Show sidebar"></button>
@@ -1487,16 +1486,22 @@
                 <option value="light" data-i18n="guiSettings.themeLight">Light</option>
               </select>
             </label>
-            <label class="gui-settings-field">
+            <div class="gui-settings-field">
               <span data-i18n="guiSettings.accent">Accent color</span>
-              <div class="gui-accent-swatches" id="gui-accent-swatches">
-                <button type="button" class="gui-accent-swatch" data-accent="gold" style="--swatch:#f5c518" onclick="setGuiPref('accent','gold')" title="Gold"></button>
-                <button type="button" class="gui-accent-swatch" data-accent="blue" style="--swatch:#58a6ff" onclick="setGuiPref('accent','blue')" title="Blue"></button>
-                <button type="button" class="gui-accent-swatch" data-accent="green" style="--swatch:#3fb950" onclick="setGuiPref('accent','green')" title="Green"></button>
-                <button type="button" class="gui-accent-swatch" data-accent="violet" style="--swatch:#bc8cff" onclick="setGuiPref('accent','violet')" title="Violet"></button>
-                <button type="button" class="gui-accent-swatch" data-accent="red" style="--swatch:#f85149" onclick="setGuiPref('accent','red')" title="Red"></button>
+              <div class="gui-accent-picker-wrap">
+                <div class="gui-accent-swatches" id="gui-accent-swatches">
+                  <button type="button" class="gui-accent-swatch" data-accent="gold" style="--swatch:#f5c518" onclick="setGuiPref('accent','gold')" title="Gold"></button>
+                  <button type="button" class="gui-accent-swatch" data-accent="blue" style="--swatch:#58a6ff" onclick="setGuiPref('accent','blue')" title="Blue"></button>
+                  <button type="button" class="gui-accent-swatch" data-accent="green" style="--swatch:#3fb950" onclick="setGuiPref('accent','green')" title="Green"></button>
+                  <button type="button" class="gui-accent-swatch" data-accent="violet" style="--swatch:#bc8cff" onclick="setGuiPref('accent','violet')" title="Violet"></button>
+                  <button type="button" class="gui-accent-swatch" data-accent="red" style="--swatch:#f85149" onclick="setGuiPref('accent','red')" title="Red"></button>
+                </div>
+                <div class="gui-accent-custom">
+                  <input type="color" id="gui-pref-accent-color" class="gui-accent-color-input" value="#f5c518" title="Custom color" aria-label="Custom accent color">
+                  <input type="text" id="gui-pref-accent-hex" class="gui-accent-hex-input" value="#f5c518" maxlength="7" placeholder="#RRGGBB" spellcheck="false" aria-label="Accent hex code">
+                </div>
               </div>
-            </label>
+            </div>
             <label class="gui-settings-field">
               <span data-i18n="guiSettings.uiScale">UI size</span>
               <select id="gui-pref-scale" class="form-select" onchange="setGuiPref('uiScale', Number(this.value))">
@@ -1537,12 +1542,6 @@
               <input type="checkbox" id="gui-pref-remember-last-view" onchange="setGuiPref('rememberLastView', this.checked)">
               <span data-i18n="guiSettings.rememberLastView">Remember last opened tab</span>
             </label>
-          </section>
-
-          <section class="gui-settings-section">
-            <h3 data-i18n="guiSettings.dashboardCards">Dashboard cards</h3>
-            <p class="muted gui-settings-hint" data-i18n="guiSettings.dashboardCardsHint">Hide or reorder status cards. Server stays visible.</p>
-            <div id="gui-dashboard-card-list" class="gui-tab-order-list"></div>
           </section>
 
           <section class="gui-settings-section">

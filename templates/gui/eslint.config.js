@@ -12,8 +12,7 @@ const appGlobals = {
   "_apiKey": "writable",
   "_autoInstallEnabled": "writable",
   "_closePollIntervalId": "writable",
-  "_dashboardCardOrder": "writable",
-  "_dashboardCardVisible": "writable",
+
   "_editorLangIsDe": "writable",
   "_healthIntervalId": "writable",
   "_hideAllEditors": "writable",
@@ -90,7 +89,7 @@ const appGlobals = {
   "getHelp": "writable",
   "getMeta": "writable",
   "getPluginStatus": "writable",
-  "GUI_DASHBOARD_CARDS": "writable",
+
   "guiPrefs": "writable",
   "Help": "writable",
   "hideUpdateNotification": "writable",

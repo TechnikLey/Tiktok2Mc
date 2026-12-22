@@ -34,6 +34,7 @@ router = APIRouter(tags=["Hooks"])
 # Avoid redundant filesystem scans on every hook listing.
 
 _hook_cache: dict[str, tuple[Path, HookManifest]] | None = None
+_hooks_list_discovered_once = False
 
 
 def _build_hook_cache() -> dict[str, tuple[Path, HookManifest]]:
@@ -187,13 +188,16 @@ async def list_hooks():
     """List all registered hooks with their status.
 
     If the registry is empty, auto-discovers hooks from the filesystem
-    so they appear immediately without waiting for the bridge process.
+    once so they appear immediately without waiting for the bridge process.
+    Subsequent polls return the cached registry state without re-scanning.
     """
+    global _hooks_list_discovered_once
     registry = get_hook_registry()
     hooks = registry.list()
-    if not hooks:
+    if not hooks and not _hooks_list_discovered_once:
         from core.hook_loader import _discover_hook_dirs
 
+        _hooks_list_discovered_once = True
         discovered = _discover_hook_dirs()
         hook_infos = []
         for info in discovered:

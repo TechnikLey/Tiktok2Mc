@@ -66,38 +66,14 @@ function _updateServerUptimeDisplay() {
 }
 
 
-function _dashboardCardVisible(id) {
-  const hidden = (guiPrefs && Array.isArray(guiPrefs.hiddenDashboardCards)) ? guiPrefs.hiddenDashboardCards : [];
-  if (id === 'server') return true;
-  return !hidden.includes(id);
-}
-
-function _dashboardCardOrder() {
-  const defs = (typeof GUI_DASHBOARD_CARDS !== 'undefined') ? GUI_DASHBOARD_CARDS : [];
-  const ids = defs.map(c => c.id);
-  const order = (guiPrefs && Array.isArray(guiPrefs.dashboardCardOrder)) ? guiPrefs.dashboardCardOrder.filter(id => ids.includes(id)) : [];
-  for (const id of ids) if (!order.includes(id)) order.push(id);
-  return order;
-}
-
-function applyDashboardCardLayout() {
-  const container = document.getElementById('dashboard-cards');
-  if (!container) return;
-  const order = _dashboardCardOrder();
-  for (const id of order) {
-    const el = document.getElementById('dashboard-card-' + id);
-    if (el) container.appendChild(el);
-  }
-  for (const id of ['system', 'liveStats']) {
-    const el = document.getElementById('dashboard-card-' + id);
-    if (el) el.style.display = _dashboardCardVisible(id) ? '' : 'none';
-  }
-  // hide individual system cards
-  document.querySelectorAll('[data-status-card]').forEach(el => {
-    const id = el.dataset.statusCard;
-    el.style.display = _dashboardCardVisible(id) ? '' : 'none';
-  });
-}
+/**
+ * Apply dashboard card layout.
+ *
+ * Kept as a no-op compatibility shim after the GUI "Dashboard cards"
+ * preference was removed. Dashboard cards always use their default
+ * order and visibility.
+ */
+function applyDashboardCardLayout() {}
 
 /** Fetch the dashboard status payload and update system, live and TikTok state. */
 async function loadStatus() {
@@ -115,13 +91,11 @@ async function loadStatus() {
       { id: 'tiktok', label: I18N.t('status.tiktokStream'), value: I18N.t('status.checking'), cls: '', valueId: 'tiktok-status-value' },
     ];
     el.innerHTML = '<div class="status-grid">' + cards.map(c => {
-      const hidden = !_dashboardCardVisible(c.id);
-      return '<div class="status-card" data-status-card="' + c.id + '" style="' + (hidden ? 'display:none' : '') + '">' +
+      return '<div class="status-card" data-status-card="' + c.id + '">' +
         '<span class="status-card__label">' + escapeHtml(c.label) + '</span>' +
         '<span class="status-card__value' + c.cls + '"' + (c.valueId ? ' id="' + c.valueId + '"' : '') + '>' + c.value + '</span>' +
       '</div>';
     }).join('') + '</div>';
-    applyDashboardCardLayout();
 
     // Render Live Statistics
     renderLiveStats(data);

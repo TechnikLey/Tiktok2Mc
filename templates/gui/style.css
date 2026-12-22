@@ -4931,6 +4931,23 @@ html.reduce-motion *::after {
   border-color: var(--color-text);
   box-shadow: 0 0 0 2px var(--color-accent-subtle);
 }
+.gui-accent-picker-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.gui-accent-custom { display: inline-flex; align-items: center; gap: 8px; }
+.gui-accent-color-input {
+  width: 34px; height: 34px; padding: 2px;
+  border: 1px solid var(--color-border); border-radius: 8px;
+  background: var(--color-input); cursor: pointer;
+}
+.gui-accent-color-input::-webkit-color-swatch-wrapper { padding: 0; border-radius: 6px; }
+.gui-accent-color-input::-webkit-color-swatch { border: none; border-radius: 6px; }
+.gui-accent-hex-input {
+  width: 96px; padding: 6px 8px;
+  border: 1px solid var(--color-border); border-radius: 8px;
+  background: var(--color-input); color: var(--color-text);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.9em;
+}
+.gui-accent-hex-input:focus, .gui-accent-color-input:focus { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 .gui-tab-order-list { display: flex; flex-direction: column; gap: 8px; }
 .gui-tab-order-item {
   display: grid;

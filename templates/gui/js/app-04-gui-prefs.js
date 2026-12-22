@@ -19,8 +19,6 @@ const GUI_PREFS_DEFAULTS = Object.freeze({
   startView: 'status',
   rememberLastView: true,
   lastView: 'status',
-  dashboardCardOrder: [],    // [cardId]
-  hiddenDashboardCards: [],  // [cardId]
 });
 
 const GUI_ACCENTS = Object.freeze({
@@ -33,21 +31,20 @@ const GUI_ACCENTS = Object.freeze({
 
 const GUI_PROTECTED_TABS = Object.freeze(['status', 'settings']);
 
-const GUI_DASHBOARD_CARDS = Object.freeze([
-  { id: 'server',    labelKey: 'status.server' },
-  { id: 'plugins',   labelKey: 'status.pluginsActive' },
-  { id: 'config',    labelKey: 'status.configuration' },
-  { id: 'uptime',    labelKey: 'status.uptime' },
-  { id: 'tiktok',    labelKey: 'status.tiktokStream' },
-  { id: 'liveStats', labelKey: 'status.liveStats' },
-]);
-const GUI_PROTECTED_DASHBOARD_CARDS = Object.freeze(['server']);
-
 let guiPrefs = loadGuiPrefs();
 
 /** Return a deep-cloned copy of default GUI prefs. */
 function _guiPrefsDefaults() {
   return JSON.parse(JSON.stringify(GUI_PREFS_DEFAULTS));
+}
+
+function _normalizeHexColor(value) {
+  if (typeof value !== 'string') return null;
+  let v = value.trim();
+  if (!v) return null;
+  if (/^[0-9a-fA-F]{6}$/.test(v)) v = '#' + v;
+  if (/^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase();
+  return null;
 }
 
 /** Clamp/normalize a raw prefs object against defaults. */
@@ -57,7 +54,8 @@ function normalizeGuiPrefs(raw) {
   const out = Object.assign({}, d, p);
   out.version = 1;
   out.theme = ['system', 'dark', 'light'].includes(p.theme) ? p.theme : d.theme;
-  out.accent = GUI_ACCENTS[p.accent] ? p.accent : d.accent;
+  const customHex = _normalizeHexColor(p.accent);
+  out.accent = GUI_ACCENTS[p.accent] ? p.accent : (customHex || d.accent);
   const scale = Number(p.uiScale);
   out.uiScale = [90, 100, 110, 125].includes(scale) ? scale : d.uiScale;
   out.density = ['comfortable', 'compact'].includes(p.density) ? p.density : d.density;
@@ -69,10 +67,6 @@ function normalizeGuiPrefs(raw) {
   out.startView = typeof p.startView === 'string' && p.startView ? p.startView : d.startView;
   out.rememberLastView = p.rememberLastView !== undefined ? !!p.rememberLastView : d.rememberLastView;
   out.lastView = typeof p.lastView === 'string' && p.lastView ? p.lastView : d.lastView;
-  const dashIds = GUI_DASHBOARD_CARDS.map(c => c.id);
-  out.dashboardCardOrder = Array.isArray(p.dashboardCardOrder) ? [...new Set(p.dashboardCardOrder.filter(x => dashIds.includes(x)))] : [];
-  for (const id of dashIds) if (!out.dashboardCardOrder.includes(id)) out.dashboardCardOrder.push(id);
-  out.hiddenDashboardCards = Array.isArray(p.hiddenDashboardCards) ? [...new Set(p.hiddenDashboardCards.filter(x => dashIds.includes(x) && !GUI_PROTECTED_DASHBOARD_CARDS.includes(x)))] : [];
   return out;
 }
 
@@ -98,7 +92,6 @@ function saveGuiPrefs(prefs) {
   try { localStorage.setItem(GUI_PREFS_KEY, JSON.stringify(guiPrefs)); } catch (_) {}
   // Keep legacy key for backward compat with older code paths.
   try { localStorage.setItem(GUI_PREFS_LEGACY_THEME_KEY, resolveGuiTheme(guiPrefs)); } catch (_) {}
-  if (typeof applyDashboardCardLayout === 'function') applyDashboardCardLayout();
   return guiPrefs;
 }
 
@@ -120,11 +113,62 @@ function applyGuiTheme(prefs) {
   return effective;
 }
 
+function _hexToRgb(hex) {
+  const h = _normalizeHexColor(hex);
+  if (!h) return null;
+  return {
+    r: parseInt(h.slice(1, 3), 16),
+    g: parseInt(h.slice(3, 5), 16),
+    b: parseInt(h.slice(5, 7), 16),
+  };
+}
+
+function _rgbToHex(rgb) {
+  const clamp = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  return `#${clamp(rgb.r)}${clamp(rgb.g)}${clamp(rgb.b)}`;
+}
+
+function _mixHex(hex, targetHex, amount) {
+  const rgb = _hexToRgb(hex);
+  const target = _hexToRgb(targetHex);
+  if (!rgb || !target) return _normalizeHexColor(hex) || '#f5c518';
+  return _rgbToHex({
+    r: rgb.r + (target.r - rgb.r) * amount,
+    g: rgb.g + (target.g - rgb.g) * amount,
+    b: rgb.b + (target.b - rgb.b) * amount,
+  });
+}
+
+function _rgbaFromHex(hex, alpha) {
+  const rgb = _hexToRgb(hex);
+  if (!rgb) return `rgba(245,197,24,${alpha})`;
+  return `rgba(${rgb.r},${rgb.g},${rgb.b},${alpha})`;
+}
+
+function _accentFromHex(hex) {
+  const base = _normalizeHexColor(hex) || '#f5c518';
+  const darkAccent = _mixHex(base, '#000000', 0.22);
+  return {
+    accent: base,
+    hover: _mixHex(base, '#ffffff', 0.18),
+    subtle: _rgbaFromHex(base, 0.10),
+    darkAccent,
+    darkHover: _mixHex(base, '#000000', 0.34),
+    darkSubtle: _rgbaFromHex(darkAccent, 0.10),
+  };
+}
+
+function _resolveAccentDef(accent) {
+  if (GUI_ACCENTS[accent]) return GUI_ACCENTS[accent];
+  const hex = _normalizeHexColor(accent);
+  if (hex) return _accentFromHex(hex);
+  return GUI_ACCENTS.gold;
+}
+
 /** Apply accent CSS variables for both dark/light palettes. */
 function applyGuiAccent(prefs) {
   const p = prefs || guiPrefs;
-  const a = GUI_ACCENTS[p.accent] || GUI_ACCENTS.gold;
-  _syncAccentStyleTag(a);
+  _syncAccentStyleTag(_resolveAccentDef(p.accent));
 }
 
 /** Keep a style tag for theme-specific accent overrides (light mode uses different shades). */
@@ -299,17 +343,73 @@ function renderGuiSettingsModal() {
   if (motion) motion.checked = !!guiPrefs.reduceMotion;
   if (sidebar) sidebar.value = guiPrefs.sidebarDefaultMode;
   if (remember) remember.checked = !!guiPrefs.rememberLastView;
+  _initGuiAccentCustomInputs();
   _renderGuiAccentSwatches();
   _renderGuiStartViewSelect();
-  _renderGuiDashboardCardList();
   _renderGuiTabOrderList();
 }
 
 function _renderGuiAccentSwatches() {
+  const accent = guiPrefs.accent;
+  const customHex = _normalizeHexColor(accent);
+  const isPreset = !!GUI_ACCENTS[accent];
+
   document.querySelectorAll('.gui-accent-swatch').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.accent === guiPrefs.accent);
-    btn.setAttribute('aria-pressed', String(btn.dataset.accent === guiPrefs.accent));
+    const active = btn.dataset.accent === accent;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
   });
+
+  const colorInput = document.getElementById('gui-pref-accent-color');
+  const hexInput = document.getElementById('gui-pref-accent-hex');
+  const resolvedHex = isPreset
+    ? (GUI_ACCENTS[accent]?.accent || '#f5c518')
+    : (customHex || '#f5c518');
+
+  if (colorInput && colorInput.value.toLowerCase() !== resolvedHex) {
+    colorInput.value = resolvedHex;
+  }
+  if (hexInput) {
+    const active = document.activeElement === hexInput;
+    // Don't fight the user while typing; only normalize when not focused.
+    if (!active && hexInput.value.trim().toLowerCase() !== resolvedHex) {
+      hexInput.value = resolvedHex;
+    }
+  }
+}
+
+function _initGuiAccentCustomInputs() {
+  const colorInput = document.getElementById('gui-pref-accent-color');
+  const hexInput = document.getElementById('gui-pref-accent-hex');
+  if (colorInput && !colorInput.dataset.bound) {
+    colorInput.dataset.bound = '1';
+    colorInput.addEventListener('input', (e) => {
+      const hex = _normalizeHexColor(e.target.value);
+      if (hex) setGuiPref('accent', hex);
+    });
+  }
+  if (hexInput && !hexInput.dataset.bound) {
+    hexInput.dataset.bound = '1';
+    const commit = () => {
+      const raw = hexInput.value.trim();
+      const hex = _normalizeHexColor(raw) || _normalizeHexColor('#' + raw);
+      if (hex) {
+        setGuiPref('accent', hex);
+      } else {
+        // Restore current value on invalid input.
+        _renderGuiAccentSwatches();
+      }
+    };
+    hexInput.addEventListener('change', commit);
+    hexInput.addEventListener('blur', commit);
+    hexInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commit();
+        hexInput.blur();
+      }
+    });
+  }
 }
 
 function _renderGuiStartViewSelect() {
@@ -373,71 +473,6 @@ function _renderGuiTabOrderList() {
   }
 }
 
-function _guiDashboardCardLabel(def) {
-  return I18N?.t?.(def.labelKey) || def.id;
-}
-function _renderGuiDashboardCardList() {
-  const list = document.getElementById('gui-dashboard-card-list');
-  if (!list) return;
-  list.innerHTML = '';
-  const order = _dashboardCardOrder();
-  const byId = new Map(GUI_DASHBOARD_CARDS.map(c => [c.id, c]));
-  for (const id of order) {
-    const def = byId.get(id);
-    if (!def) continue;
-    const row = document.createElement('div');
-    row.className = 'gui-tab-order-item';
-    row.dataset.card = def.id;
-    row.draggable = true;
-    const handle = document.createElement('span');
-    handle.className = 'gui-tab-drag-handle';
-    handle.textContent = '⋮⋮';
-    const label = document.createElement('span');
-    label.className = 'gui-tab-order-label';
-    label.textContent = _guiDashboardCardLabel(def);
-    const wrap = document.createElement('label');
-    wrap.className = 'gui-tab-hide-toggle';
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.checked = _dashboardCardVisible(def.id);
-    cb.disabled = GUI_PROTECTED_DASHBOARD_CARDS.includes(def.id);
-    cb.addEventListener('change', () => setGuiDashboardCardVisible(def.id, cb.checked));
-    const txt = document.createElement('span');
-    txt.textContent = GUI_PROTECTED_DASHBOARD_CARDS.includes(def.id) ? (I18N?.t?.('guiSettings.required') || 'Required') : (I18N?.t?.('guiSettings.visible') || 'Visible');
-    wrap.append(cb, txt);
-    row.append(handle, label, wrap);
-    _wireGuiDashboardDragRow(row);
-    list.appendChild(row);
-  }
-}
-let _guiDashDragId = null;
-function _wireGuiDashboardDragRow(row) {
-  row.addEventListener('dragstart', (e) => { _guiDashDragId = row.dataset.card; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
-  row.addEventListener('dragend', () => { row.classList.remove('dragging'); _guiDashDragId = null; });
-  row.addEventListener('dragover', (e) => { e.preventDefault(); row.classList.add('drag-over'); });
-  row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
-  row.addEventListener('drop', (e) => {
-    e.preventDefault(); row.classList.remove('drag-over');
-    const from = _guiDashDragId; const to = row.dataset.card;
-    if (!from || !to || from === to) return;
-    const order = _dashboardCardOrder();
-    const fromIdx = order.indexOf(from); const toIdx = order.indexOf(to);
-    if (fromIdx < 0 || toIdx < 0) return;
-    order.splice(fromIdx, 1); order.splice(toIdx, 0, from);
-    guiPrefs.dashboardCardOrder = order;
-    saveGuiPrefs(guiPrefs); applyDashboardCardLayout(); _renderGuiDashboardCardList();
-  });
-}
-function setGuiDashboardCardVisible(id, visible) {
-  if (GUI_PROTECTED_DASHBOARD_CARDS.includes(id)) return;
-  const hidden = new Set(guiPrefs.hiddenDashboardCards || []);
-  if (visible) hidden.delete(id); else hidden.add(id);
-  guiPrefs.hiddenDashboardCards = [...hidden];
-  saveGuiPrefs(guiPrefs);
-  applyDashboardCardLayout();
-  _renderGuiDashboardCardList();
-}
-
 function setGuiPref(key, value) {
   guiPrefs[key] = value;
   saveGuiPrefs(guiPrefs);
@@ -474,10 +509,26 @@ function resetGuiSettingsToDefaults() {
 }
 
 function exportGuiSettingsFile() {
-  const blob = new Blob([exportGuiPrefs()], { type: 'application/json' });
+  const content = exportGuiPrefs();
+  const filename = 'tiktok2mc-gui-settings.json';
+
+  if (typeof pywebview !== 'undefined' && pywebview.api && pywebview.api.download_file) {
+    pywebview.api.download_file(content, filename).then(path => {
+      if (path && !path.startsWith('error:') && path !== 'cancelled') {
+        showToast((I18N?.t?.('guiSettings.exportedPath') || 'GUI settings exported to {path}').replace('{path}', path), 'success');
+      } else if (path && path.startsWith('error:')) {
+        showToast(I18N?.t?.('guiSettings.exportFailed') || 'Export failed.', 'error');
+      }
+    }).catch(() => {
+      showToast(I18N?.t?.('guiSettings.exportFailed') || 'Export failed.', 'error');
+    });
+    return;
+  }
+
+  const blob = new Blob([content], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'tiktok2mc-gui-settings.json';
+  a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
