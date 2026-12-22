@@ -1834,7 +1834,23 @@ def cmd_test(args):
 
 
 def cmd_docs(_args):
+    """Regenerate schema-derived artifacts and the Markdown reference docs."""
     script_dir = Path(__file__).resolve().parent
+    sys.path.insert(0, str(script_dir / "src"))
+    from core import config_schema
+
+    yaml_path = script_dir / "defaults" / "config.yaml"
+    js_path = script_dir / "templates" / "gui" / "js" / "app-65-config-schema.js"
+    yaml_path.write_text(
+        config_schema.render_config_yaml(), encoding="utf-8", newline="\n"
+    )
+    js_path.write_text(
+        config_schema.render_gui_schema_js(), encoding="utf-8", newline="\n"
+    )
+    cprint(
+        "Generated config.yaml and app-65-config-schema.js from config_schema.",
+        Color.GREEN,
+    )
     generator = script_dir / "tools" / "gen_reference.py"
     if not generator.exists():
         cprint(f"Reference generator not found: {generator}", Color.RED)

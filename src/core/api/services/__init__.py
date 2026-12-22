@@ -13,6 +13,7 @@ from ruamel.yaml.comments import CommentedMap
 import core.degraded
 import core.error_codes
 import core.paths
+from core import config_schema
 from core.config_lock import config_transaction
 from core.utils import normalize_config_version
 from core.validation_framework import validate_config_schema
@@ -29,6 +30,8 @@ REDACTED_PLACEHOLDER = "__REDACTED__"
 _SECRET_KEY_NAMES = frozenset(
     {"password", "secret", "token", "api_key", "github_token"}
 )
+# Full dotted paths declared ``secret: true`` in ``core.config_schema``.
+_SCHEMA_SECRET_PATHS = frozenset(config_schema.get_secret_paths())
 
 # URL-bearing config keys (outbound webhooks, callbacks, API endpoints).
 # Their value is not a secret per se, but webhook URLs often embed a token
@@ -129,22 +132,30 @@ def _redact_url(value: str) -> str:
     )
 
 
-def _redact(value: Any, key: Any = None) -> Any:
+def _redact(value: Any, key: Any = None, path: str = "") -> Any:
     """Deep-copy *value*, replacing secret strings with the placeholder.
 
-    URL-bearing keys are passed through :func:`_redact_url` instead of being
-    fully masked, so credentials embedded in webhook URLs are hidden while
-    the rest of the URL stays editable.
+    Secret paths declared in :mod:`core.config_schema` are masked by their
+    full dotted path; the name-based check remains as a fallback for unknown
+    keys.  URL-bearing keys are passed through :func:`_redact_url` instead of
+    being fully masked, so credentials embedded in webhook URLs are hidden
+    while the rest of the URL stays editable.
     """
     if isinstance(value, dict):
-        return {
-            item_key: REDACTED_PLACEHOLDER
-            if _is_secret_key(item_key) and isinstance(item_val, str) and item_val
-            else _redact(item_val, item_key)
-            for item_key, item_val in value.items()
-        }
+        result: dict[Any, Any] = {}
+        for item_key, item_val in value.items():
+            item_path = f"{path}.{item_key}" if path else str(item_key)
+            if (
+                (item_path in _SCHEMA_SECRET_PATHS or _is_secret_key(item_key))
+                and isinstance(item_val, str)
+                and item_val
+            ):
+                result[item_key] = REDACTED_PLACEHOLDER
+            else:
+                result[item_key] = _redact(item_val, item_key, item_path)
+        return result
     if isinstance(value, list):
-        return [_redact(item, key) for item in value]
+        return [_redact(item, key, path) for item in value]
     if isinstance(value, str) and _is_url_key(key):
         return _redact_url(value)
     return value

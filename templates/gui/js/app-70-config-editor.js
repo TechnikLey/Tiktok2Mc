@@ -5,10 +5,25 @@
  * Part of the split dashboard controller; load order is defined by index.html.
  */
 /* ─── Editor Class ─── */
+/** Schema field definitions indexed by dotted path. */
+const CORE_SCHEMA_FIELDS = Object.fromEntries(
+  (CORE_CONFIG_SCHEMA.fields || []).map(f => [f.path, f])
+);
+/** Schema section definitions indexed by top-level key. */
+const CORE_SCHEMA_SECTIONS = Object.fromEntries(
+  (CORE_CONFIG_SCHEMA.sections || []).map(s => [s.key, s])
+);
+/** Return a localized validation message from a schema field. */
+function _schemaMessage(field, enKey, deKey, fallback) {
+  return (_editorLangIsDe() ? field[deKey] : field[enKey]) || fallback;
+}
+
 /**
  * Editor for the main `config.yaml`.
  *
- * Preserves unknown keys, renders typed fields from `SECTION_META`, validates input and supports review/diff before saving through the shared save flow.
+ * Preserves unknown keys, renders typed fields from the schema generated in
+ * `app-65-config-schema.js`, validates input using schema constraints and
+ * supports review/diff before saving through the shared save flow.
  */
 class ConfigEditor {
   /** Create the main config editor and cache its DOM elements. */
@@ -300,14 +315,15 @@ class ConfigEditor {
   /** Build one configuration section. */
   buildSection(key, value) {
     const meta = sectionMeta(key) || { title: toTitle(key), desc: '' };
+    const widget = (CORE_SCHEMA_SECTIONS[key] || {}).widget;
     let body;
-    if (key === 'theme') {
+    if (widget === 'theme') {
       body = this.buildThemeEditor(key, value);
-    } else if (key === 'overlay') {
+    } else if (widget === 'overlay') {
       body = this.buildOverlayEditor(key, value);
-    } else if (key === 'outbound') {
+    } else if (widget === 'outbound') {
       body = this.buildOutboundEditor(key, value);
-    } else if (key === 'like_triggers') {
+    } else if (widget === 'like-triggers') {
       body = this.buildLikeTriggersEditor(key, value);
     } else if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
       body = this.buildObjectFields(key, value);
@@ -349,12 +365,14 @@ class ConfigEditor {
         }
         html += '</div></div>';
       } else if (Array.isArray(v)) {
-        if (path === 'overlay.overlays') {
+        const widget = (CORE_SCHEMA_FIELDS[path] || {}).widget;
+        if (widget === 'overlay-slots') {
           html += this.buildOverlaySlotsEditor(path, v);
-        } else if (path === 'outbound.channels') {
+        } else if (widget === 'outbound-channels') {
           html += this.buildOutboundChannelsEditor(path, v);
-        } else if (path === 'random_triggers.triggers') {
-          html += this.buildTagEditor(path, v, { label: 'Triggers', suggestions: ['likes','like_2','follow','join','comment','gift','share'] });
+        } else if (widget === 'tags') {
+          const field = CORE_SCHEMA_FIELDS[path] || {};
+          html += this.buildTagEditor(path, v, { label: 'Triggers', suggestions: field.tags || [] });
         } else if (path.endsWith('.commands')) {
           html += this.buildTagEditor(path, v, { label: 'Commands' });
         } else if (path.endsWith('.allowed_roles')) {
@@ -1062,7 +1080,7 @@ class ConfigEditor {
   }
 
   /* ─── Validation ─── */
-  /** Validate required, pattern, range and known special fields; return whether all pass. */
+  /** Validate fields against schema constraints; return whether all pass. */
   validate() {
     this.errors.clear();
     // JSON parse failures collected during collect() override the field
@@ -1072,6 +1090,7 @@ class ConfigEditor {
     let ok = this.collectErrors.size === 0;
     for (const path of Object.keys(FIELD_META)) {
       const meta = FIELD_META[path];
+      const field = CORE_SCHEMA_FIELDS[path] || {};
       if (meta.required) {
         const val = this.getValue(path);
         if (val === '' || val === undefined || val === null) {
@@ -1082,7 +1101,7 @@ class ConfigEditor {
       if (meta.pattern) {
         const val = this.getValue(path);
         if (val && !meta.pattern.test(String(val))) {
-          this.errors.set(path, 'Invalid format.');
+          this.errors.set(path, _schemaMessage(field, 'pattern_message_en', 'pattern_message_de', 'Invalid format.'));
           ok = false;
         }
       }
@@ -1101,17 +1120,13 @@ class ConfigEditor {
         }
       }
     }
-    // Validate tiktok.user is not default
-    const tiktokUser = this.getValue('tiktok.user');
-    if (tiktokUser === 'your_tiktok_username') {
-      this.errors.set('tiktok.user', 'Please change the default username to your actual TikTok username.');
-      ok = false;
-    }
-    // Validate server_host
-    const host = this.getValue('server_host');
-    if (host && !/^(\d{1,3}\.){3}\d{1,3}|0\.0\.0\.0|127\.0\.0\.1$/.test(host)) {
-      this.errors.set('server_host', 'Must be a valid IP address like 127.0.0.1 or 0.0.0.0.');
-      ok = false;
+    for (const field of CORE_CONFIG_SCHEMA.fields || []) {
+      if (!field.forbidden || !field.forbidden.length) continue;
+      const val = this.getValue(field.path);
+      if (field.forbidden.includes(val)) {
+        this.errors.set(field.path, _schemaMessage(field, 'forbidden_message_en', 'forbidden_message_de', 'Invalid value.'));
+        ok = false;
+      }
     }
     return ok;
   }

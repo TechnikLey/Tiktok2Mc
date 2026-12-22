@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from core import config_schema
 from core.error_codes import (
     CONFIG_0001,
     CORE_0004,
@@ -540,36 +541,13 @@ def validate_runtime(
 # Config schema validation
 # ==============================================================================
 
-_CONFIG_SCHEMA: dict[str, type | tuple[type, ...]] = {
-    "analytics": dict,
-    "api": dict,
-    "api_key": str,
-    "auto_update_config": bool,
-    "builtins": dict,
-    "config_advanced": bool,
-    # Unquoted YAML versions like ``1.2`` are parsed as int/float by ruamel;
-    # normalize_config_version() accepts those, so the schema must too.
-    "config_version": (str, int, float),
-    "console": dict,
-    "control_method": str,
-    "gifts": dict,
-    "gui": dict,
-    "instances": dict,
-    "java": dict,
-    "like_triggers": list,
-    "mc_version": str,
-    "minecraft_server_api": dict,
-    "overlay": dict,
-    "outbound": dict,
-    "plugin_sandbox": dict,
-    "port_policy": dict,
-    "rcon": dict,
-    "server_host": str,
-    "shutdown": dict,
-    "show_sudo_warning": bool,
-    "tiktok": dict,
-    "update": dict,
-}
+# Derived from the single source of truth in ``core.config_schema``.
+_CONFIG_SCHEMA: dict[str, type | tuple[type, ...]] = config_schema.get_top_level_types()
+# Unquoted YAML versions like ``1.2`` are parsed as int/float by ruamel;
+# normalize_config_version() accepts those, so the schema must too.
+_CONFIG_SCHEMA["config_version"] = (str, int, float)
+# ``shell_actions`` is declared in defaults/config.yaml but has no fields yet.
+_CONFIG_SCHEMA.setdefault("shell_actions", dict)
 
 
 def validate_config_schema(data: Any, path: str = "") -> None:
@@ -595,6 +573,9 @@ def validate_config_schema(data: Any, path: str = "") -> None:
             raise TypeError(
                 f"{full_key!r} must be {expected_name}, got {type(value).__name__}"
             )
+
+    # Nested types and field constraints come from the same schema source.
+    config_schema.validate_config_data(data, path, warn_unknown=False)
 
     raw_ver = data.get("config_version", "")
     try:

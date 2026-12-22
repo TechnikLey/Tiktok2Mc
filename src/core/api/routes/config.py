@@ -4,6 +4,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
+from core import config_schema
 from core.api.models import ConfigResponse, ConfigUpdateRequest
 from core.api.services import ApiService
 
@@ -20,6 +21,17 @@ def _get_service() -> ApiService:
     if _service is None:
         _service = ApiService()
     return _service
+
+
+@router.get("/config/schema")
+def get_config_schema():
+    """Return the declarative main configuration schema.
+
+    The payload contains sections, field defaults, types, constraints,
+    localized help texts, widget IDs and secret paths. It is the same source
+    used to generate ``defaults/config.yaml`` and the GUI schema module.
+    """
+    return config_schema.get_config_schema_payload()
 
 
 @router.get("/config", response_model=ConfigResponse)

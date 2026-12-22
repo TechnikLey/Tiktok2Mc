@@ -58,6 +58,7 @@ const appGlobals = {
   "applyGuiTabLayout": "writable",
   "applyGuiTheme": "writable",
   "builtinEditor": "writable",
+  "CORE_CONFIG_SCHEMA": "writable",
   "CATEGORIES": "writable",
   "categoryLabel": "writable",
   "chatbotEditor": "writable",
