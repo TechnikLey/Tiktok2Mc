@@ -1512,6 +1512,7 @@ def cmd_app(args):
             "templates", OUT_DIR / "core" / "templates", exclude=["gui/node_modules/**"]
         )
         sync_folder("tools/Java", OUT_DIR / "server" / "java")
+        sync_folder("skills", OUT_DIR / "skills")
         # Shipped hooks are no longer part of the release (community-managed).
         # sync_folder("src/hooks", OUT_DIR / "hooks", exclude=["example_hook/**"])
         for hook_src_dir in set(plugin_hook_dirs):
@@ -1527,6 +1528,7 @@ def cmd_app(args):
             ("defaults/comment_commands.yaml", "data/comment_commands.yaml"),
             ("LICENSE", "LICENSE"),
             ("README.md", "README.md"),
+            ("skills/tiktok2mc/SKILL.md", "skills/tiktok2mc/SKILL.md"),
             ("defaults/actions.mca", "data/actions.mca"),
             (
                 "defaults/configServerAPI.yml",
@@ -1556,7 +1558,6 @@ def cmd_app(args):
             ("tools/DelayedTNT.jar", "server/plugins_source/DelayedTNT.jar"),
             ("tools/server.jar", "versions/1.21.11/server.jar"),
             ("tools/mca.vsix", "core/assets/mca.vsix"),
-            ("AIPrompt.md", "AIPrompt.md"),
         ]
 
         for src_rel, dst_rel in FILES:
