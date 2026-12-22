@@ -365,13 +365,6 @@
     'diagnostics.health.failedList': 'Failed components',
     'diagnostics.crashes.title': 'Crash History',
     'diagnostics.crashes.empty': 'No crashes recorded.',
-    'diagnostics.codes.title': 'Error Codes',
-    'diagnostics.codes.subsystem': 'Subsystem',
-    'diagnostics.codes.all': 'All',
-    'diagnostics.codes.empty': 'No error codes found.',
-    'diagnostics.codes.colCode': 'Code',
-    'diagnostics.codes.colSeverity': 'Severity',
-    'diagnostics.codes.colMessage': 'Message',
     'diagnostics.metrics.title': 'Runtime Metrics',
     'diagnostics.metrics.eventsPerMinute': 'Events/min',
     'diagnostics.metrics.rconQueue': 'RCON queue',
@@ -1684,13 +1677,6 @@
     'diagnostics.health.failedList': 'Fehlerhafte Komponenten',
     'diagnostics.crashes.title': 'Absturzhistorie',
     'diagnostics.crashes.empty': 'Keine Abstürze aufgezeichnet.',
-    'diagnostics.codes.title': 'Fehlercodes',
-    'diagnostics.codes.subsystem': 'Subsystem',
-    'diagnostics.codes.all': 'Alle',
-    'diagnostics.codes.empty': 'Keine Fehlercodes gefunden.',
-    'diagnostics.codes.colCode': 'Code',
-    'diagnostics.codes.colSeverity': 'Schweregrad',
-    'diagnostics.codes.colMessage': 'Meldung',
     'diagnostics.metrics.title': 'Laufzeit-Metriken',
     'diagnostics.metrics.eventsPerMinute': 'Events/Min',
     'diagnostics.metrics.rconQueue': 'RCON-Warteschlange',
@@ -2756,3 +2742,4 @@
     init();
   }
 })();
+

@@ -1,9 +1,8 @@
 /**
- * Diagnostics view: health summary, crash history and the error-code catalog.
+ * Diagnostics view: health summary, crash history, event trace and manifest checks.
  *
- * Loads data from the `/diagnostics` endpoints and renders three sections in
- * the `view-diagnostics` container. Everything is escaped before it enters
- * the DOM; the subsystem filter re-queries `/diagnostics/error-codes`.
+ * Loads data from the `/diagnostics` endpoints and renders sections in the
+ * `view-diagnostics` container. Everything is escaped before it enters the DOM.
  */
 
 /* global API, _throwResError, _withApiKey, fetchJSON, I18N, showToast, escapeHtml */
@@ -14,23 +13,19 @@ class DiagnosticsView {
     this.healthEl = document.getElementById('diag-health');
     this.crashListEl = document.getElementById('diag-crash-list');
     this.crashEmptyEl = document.getElementById('diag-crash-empty');
-    this.codesListEl = document.getElementById('diag-codes-list');
-    this.subsystemEl = document.getElementById('diag-subsystem');
     this.metricsEl = document.getElementById('diag-metrics');
     this.traceEl = document.getElementById('diag-trace');
     this.manifestsEl = document.getElementById('diag-manifests');
-    this._subsystemsLoaded = false;
   }
 
-  /** Fetch health, metrics, trace, manifests, crash history and error codes. */
+  /** Fetch health, metrics, trace, manifests and crash history. */
   async load() {
     const health = this._loadHealth();
     const metrics = this._loadMetrics();
     const trace = this._loadTrace();
     const manifests = this._loadManifests();
     const crashes = this._loadCrashes();
-    const codes = this.loadCodes();
-    await Promise.allSettled([health, metrics, trace, manifests, crashes, codes]);
+    await Promise.allSettled([health, metrics, trace, manifests, crashes]);
   }
 
   /**
@@ -248,7 +243,7 @@ class DiagnosticsView {
         <div class="crash-report-item">
           <div class="crash-report-meta">
             <span class="crash-report-time">${escapeHtml(c.timestamp || I18N.t('common.unknown'))}</span>
-            <span class="crash-report-module">${escapeHtml(c.code || '—')}</span>
+            <span class="crash-report-module">${escapeHtml(c.module || c.context?.component || '-')}</span>
           </div>
           <div class="crash-report-type">${escapeHtml(c.exception || I18N.t('common.unknown'))}</div>
           ${c.context ? '<div class="crash-detail-context">' + escapeHtml(typeof c.context === 'string' ? c.context : JSON.stringify(c.context)) + '</div>' : ''}
@@ -259,67 +254,6 @@ class DiagnosticsView {
     }
   }
 
-  /**
-   * Fetch and render the error-code catalog for the selected subsystem.
-   * Also populates the subsystem filter once from an unfiltered response.
-   *
-   * @returns {Promise<void>} resolves regardless of fetch success
-   */
-  async loadCodes() {
-    if (!this.codesListEl) return;
-    const subsystem = this.subsystemEl ? this.subsystemEl.value : '';
-    const url = '/diagnostics/error-codes' + (subsystem ? '?subsystem=' + encodeURIComponent(subsystem) : '');
-    try {
-      const data = await fetchJSON(url);
-      const codes = data.codes || [];
-      if (!subsystem && !this._subsystemsLoaded) {
-        this._populateSubsystems(codes);
-      }
-      if (!codes.length) {
-        this.codesListEl.innerHTML = '<p class="muted">' + I18N.t('diagnostics.codes.empty') + '</p>';
-        return;
-      }
-      this.codesListEl.innerHTML = '<div class="diag-table">' +
-        '<div class="diag-table-head"><span>' + I18N.t('diagnostics.codes.colCode') + '</span>' +
-        '<span>' + I18N.t('diagnostics.codes.colSeverity') + '</span>' +
-        '<span>' + I18N.t('diagnostics.codes.colMessage') + '</span></div>' +
-        codes.map(c => `
-          <div class="diag-table-row">
-            <span class="diag-code">${escapeHtml(c.code || '')}</span>
-            <span class="diag-severity diag-severity-${escapeHtml((c.severity || '').toLowerCase())}">${escapeHtml(c.severity || '')}</span>
-            <span>${escapeHtml(c.message || '')}</span>
-          </div>
-        `).join('') +
-        '</div>';
-    } catch (e) {
-      this.codesListEl.innerHTML = '<p class="muted">' + I18N.t('diagnostics.loadFailed') + '</p>';
-    }
-  }
-
-  /**
-   * Fill the subsystem filter dropdown from the unfiltered code list.
-   *
-   * @param {Array<Object>} codes - error-code dicts with `code` fields
-   * @private
-   */
-  _populateSubsystems(codes) {
-    if (!this.subsystemEl) return;
-    this._subsystemsLoaded = true;
-    const seen = {};
-    codes.forEach(c => {
-      const code = c.code || '';
-      const sub = code.split('-')[0];
-      if (sub && !seen[sub]) seen[sub] = true;
-    });
-    const current = this.subsystemEl.value;
-    Object.keys(seen).sort().forEach(sub => {
-      const opt = document.createElement('option');
-      opt.value = sub;
-      opt.textContent = sub;
-      this.subsystemEl.appendChild(opt);
-    });
-    this.subsystemEl.value = current;
-  }
 
   /**
    * Report a failed diagnostics fetch as a toast.

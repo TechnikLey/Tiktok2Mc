@@ -30,30 +30,6 @@ const crashPayload = {
   ],
 };
 
-const codesPayload = {
-  total: 2,
-  codes: [
-    {
-      code: 'CONFIG-0002',
-      subsystem: 'CONFIG',
-      severity: 'ERROR',
-      message: 'Broken YAML.',
-      description: 'd',
-      recovery_hint: 'r',
-      impact: 'i',
-    },
-    {
-      code: 'TIKTOK-0001',
-      subsystem: 'TIKTOK',
-      severity: 'WARNING',
-      message: 'Connection lost.',
-      description: 'd',
-      recovery_hint: 'r',
-      impact: 'i',
-    },
-  ],
-};
-
 const metricsPayload = {
   bridge: { events_per_minute: 42, rcon_queue_size: 3, trigger_queue_size: 1 },
   event_bus: { subscriber_queues: 2, dropped: 5 },
@@ -105,7 +81,7 @@ describe('DiagnosticsView', () => {
   });
 
   it('renders health stats and component lists', async () => {
-    stubFetch({ '/diagnostics/health': healthPayload, '/diagnostics/crash-history': crashPayload, '/diagnostics/error-codes': codesPayload, '/diagnostics/metrics': metricsPayload, '/events/trace?limit=50': tracePayload, '/plugins/validate': manifestsPayload });
+    stubFetch({ '/diagnostics/health': healthPayload, '/diagnostics/crash-history': crashPayload, '/diagnostics/metrics': metricsPayload, '/events/trace?limit=50': tracePayload, '/plugins/validate': manifestsPayload });
     await diagnosticsView.load();
     const health = document.getElementById('diag-health');
     expect(health.querySelector('.diag-component-list.diag-degraded').textContent).toContain('gift_catalog');
@@ -113,36 +89,16 @@ describe('DiagnosticsView', () => {
   });
 
   it('renders crash history entries and empty state', async () => {
-    stubFetch({ '/diagnostics/crash-history': crashPayload, '/diagnostics/health': healthPayload, '/diagnostics/error-codes': codesPayload });
+    stubFetch({ '/diagnostics/crash-history': crashPayload, '/diagnostics/health': healthPayload });
     await diagnosticsView._loadCrashes();
     const list = document.getElementById('diag-crash-list');
     expect(list.querySelectorAll('.crash-report-item').length).toBe(1);
-    expect(list.textContent).toContain('CONFIG-0002');
+    expect(list.textContent).toContain('core.config_gate');
     // empty state shows the placeholder and clears the list
     stubFetch({ '/diagnostics/crash-history': { crash_count: 0, history: [] } });
     await diagnosticsView._loadCrashes();
     expect(document.getElementById('diag-crash-empty').classList.contains('hidden')).toBe(false);
     expect(list.innerHTML).toBe('');
-  });
-
-  it('renders error codes and populates the subsystem filter once', async () => {
-    stubFetch({ '/diagnostics/error-codes': codesPayload });
-    await diagnosticsView.loadCodes();
-    const rows = document.querySelectorAll('#diag-codes-list .diag-table-row');
-    expect(rows.length).toBe(2);
-    expect(document.querySelector('#diag-codes-list .diag-code').textContent).toBe('CONFIG-0002');
-    const select = document.getElementById('diag-subsystem');
-    const options = [...select.options].map((o) => o.value).filter(Boolean);
-    expect(options).toEqual(['CONFIG', 'TIKTOK']);
-    // filter request passes the selected subsystem
-    let requested = '';
-    globalThis.fetch = async (url) => {
-      requested = String(url);
-      return { ok: true, status: 200, statusText: 'OK', json: async () => ({ total: 0, codes: [] }) };
-    };
-    select.value = 'TIKTOK';
-    await diagnosticsView.loadCodes();
-    expect(requested).toContain('subsystem=TIKTOK');
   });
 
   it('renders runtime metrics from the bridge and event bus', async () => {
