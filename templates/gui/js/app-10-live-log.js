@@ -201,9 +201,9 @@ class LiveLog {
 
     if (typeof pywebview !== 'undefined' && pywebview.api && pywebview.api.download_file) {
       pywebview.api.download_file(content, filename).then(path => {
-        if (path && !path.startsWith('error:')) {
+        if (path && !path.startsWith('error:') && path !== 'cancelled') {
           showToast(I18N.t('log.exportedPath', { path }), 'success');
-        } else {
+        } else if (path && path.startsWith('error:')) {
           showToast(I18N.t('log.exportFailed'), 'error');
         }
       });

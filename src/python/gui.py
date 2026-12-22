@@ -575,14 +575,44 @@ class LauncherAPI:
                 log.warning("Failed to destroy window: %s", e)
         return "closing"
 
-    def download_file(self, content: str, filename: str) -> str:
-        """Save content to the user's Downloads folder and return the path."""
+    def _pick_save_path(self, filename: str) -> Path | None:
+        """Open a native save dialog and return the chosen path.
+
+        Returns None when the user cancels. Falls back to the Downloads folder
+        when no GUI window is available (headless mode).
+        """
+        safe_name = Path(filename).name
+        if _window is not None:
+            try:
+                import webview
+
+                result = _window.create_file_dialog(
+                    webview.SAVE_DIALOG,
+                    save_filename=safe_name,
+                )
+                if not result:
+                    return None
+                # pywebview may return a string or a tuple/list depending on platform.
+                if isinstance(result, (list, tuple)):
+                    result = result[0] if result else None
+                if not result:
+                    return None
+                return Path(str(result))
+            except Exception as e:  # dialog failures should not break export
+                log.warning("Save dialog failed, falling back to Downloads: %s", e)
+
         downloads = Path.home() / "Downloads"
         try:
             downloads.mkdir(parents=True, exist_ok=True)
         except OSError:
             downloads = Path.home()
-        path = downloads / Path(filename).name
+        return downloads / safe_name
+
+    def download_file(self, content: str, filename: str) -> str:
+        """Save text content via a save dialog and return the selected path."""
+        path = self._pick_save_path(filename)
+        if path is None:
+            return "cancelled"
         try:
             path.write_text(content, encoding="utf-8")
             return str(path)
@@ -591,13 +621,10 @@ class LauncherAPI:
             return f"error:{e}"
 
     def download_file_b64(self, data: str, filename: str) -> str:
-        """Save base64-encoded binary content to Downloads and return the path."""
-        downloads = Path.home() / "Downloads"
-        try:
-            downloads.mkdir(parents=True, exist_ok=True)
-        except OSError:
-            downloads = Path.home()
-        path = downloads / Path(filename).name
+        """Save base64-encoded binary content via a save dialog and return the path."""
+        path = self._pick_save_path(filename)
+        if path is None:
+            return "cancelled"
         try:
             path.write_bytes(base64.b64decode(data))
             return str(path)

@@ -216,9 +216,9 @@ async function exportConfigBundle() {
 
     if (typeof pywebview !== 'undefined' && pywebview.api && pywebview.api.download_file_b64) {
       const path = await pywebview.api.download_file_b64(_arrayBufferToBase64(buf), filename);
-      if (path && !path.startsWith('error:')) {
+      if (path && !path.startsWith('error:') && path !== 'cancelled') {
         showToast(I18N.t('backups.bundleExportedPath', { path }), 'success');
-      } else {
+      } else if (path && path.startsWith('error:')) {
         showToast(I18N.t('backups.bundleExportFailed'), 'error');
       }
       return;
