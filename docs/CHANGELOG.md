@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Settings saves are more reliable** - Saving settings is now more reliable when different parts of the tool access the same settings at the same time.
 - **More reliable shutdown and restarts** - Starting, stopping, and restarting parts of the tool now works more reliably and avoids unnecessary error messages during shutdown.
 - **Start button in the launcher** - The **Start System** button now works when the launcher is opened directly from the installed app. It no longer reports that the start program is missing.
+- **Shutdown could hang or take too long** - In some cases, the tool did not stop all parts cleanly during shutdown. This could make shutdown hang, take much longer than expected, or end with a forced stop. Shutdown now completes cleanly and much faster.
 
 ---
 
