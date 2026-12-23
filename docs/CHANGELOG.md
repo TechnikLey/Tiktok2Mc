@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Portable ZIP/tarball downloads** - Portable downloads are no longer offered. If you used an older portable version, install the new installer once; after that, updates work automatically.
 - **Separate update progress window** - Updates no longer open a separate progress window. The launcher shows the update status instead.
+- **Remove the `?` button on the bottem left** - The `?` button in the bottom left of the dashboard was removed because it was not provide useful information.
 
 ### Fixed
 
