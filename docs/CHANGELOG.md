@@ -25,12 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Actions reload automatically** - When you edit your actions file in a text editor, the tool picks up the change automatically. For Minecraft command changes to take effect in-game, the Minecraft server still needs a restart.
 - **Clear errors for broken add-on settings** - If an add-on setting file is broken, the dashboard shows a clear problem message instead of the add-on silently using empty settings.
 - **Settings reload automatically** - When you edit your settings or actions outside the dashboard, the tool notices the change and applies it automatically. If the changed settings file is broken, the previous working settings stay active and the problem is shown.
-- **Diagnostics page** - A new Diagnostics page in the dashboard shows whether important parts of the tool are running normally, shows recent crashes, and lists error explanations with a filter.
+- **Diagnostics page** - A new Diagnostics page in the dashboard shows whether important parts of the tool are running normally and shows recent crashes.
 - **Recent events overview** - The Diagnostics page shows recent events and explains why a reaction was triggered or why it did not run.
 - **Compare and restore backups** - For settings backups, you can now compare a backup with your current settings and restore it with one click after reviewing the difference.
 - **Runtime overview** - The Diagnostics page shows a simple live overview of how the tool is doing (for example activity and connection status).
 - **Check for add-on problems** - The Diagnostics page can check installed add-ons for common file or setup problems and shows clear warnings or errors.
-- **Backup safety check** - Backups can now be checked to make sure they are not damaged. Older backups created before this check are marked as "not checked" instead of "broken".
+- **Backup safety check** - Backups can now be checked to make sure they are not damaged. Older backups created before this check are marked as "not checked".
 - **Clear error for invalid field input** - If you enter an invalid value in a special settings field, the editor now shows a clear error instead of silently keeping the old value.
 - **Restart prompt after Minecraft command changes** - After changing actions that affect Minecraft commands, the dashboard now tells you when the Minecraft server needs a restart and offers a restart button.
 
@@ -43,8 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cleaner installation folder** - New installations no longer include an extra file just for version details. After an update, an old version-details file is removed automatically if it is still there.
 - **No extra add-ons included by default** - Death Counter, Spotify, Timer, and Win Counter are no longer included in the download. If you need them, you can install them separately.
 - **No extra Random add-on needed** - The old separate Random add-on is no longer included because Random is now built in.
-- **Faster startup** - The dashboard window opens sooner when you start the tool.
-- **Random is now built in** - The Random feature is now part of the tool itself and works the same as before.
+- **Faster startup** - The dashboard window opens faster when you start the tool.
 - **Gift list stays up to date** - When the gift list is refreshed, it now matches TikTok's current gift list, so new gifts appear and gifts that are no longer available are removed from the editor.
 
 ### Removed
@@ -54,9 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Outdated gift names and missing gifts** - The gift list was missing many newer TikTok gifts and some renamed gifts still had old names. The gift list can now stay current.
+- **Outdated gift names and missing gifts** - The gift list was missing many newer TikTok gifts and some renamed gifts still had old names. The gift list now updates automatically.
 - **Settings saves are more reliable** - Saving settings is now more reliable when different parts of the tool access the same settings at the same time.
-- **More reliable shutdown and restarts** - Starting, stopping, and restarting parts of the tool now works more reliably and avoids unnecessary error messages during shutdown.
+- **More reliable shutdown and restarts** - Starting, stopping, and restarting parts of the tool now works more reliably and avoids unnecessary error messages.
 - **Start button in the launcher** - The **Start System** button now works when the launcher is opened directly from the installed app. It no longer reports that the start program is missing.
 - **Shutdown could hang or take too long** - In some cases, the tool did not stop all parts cleanly during shutdown. This could make shutdown hang, take much longer than expected, or end with a forced stop. Shutdown now completes cleanly and much faster.
 
