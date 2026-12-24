@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Turn TikTok connection back on quickly** - If the TikTok connection is turned off, you can now turn it back on directly from the sidebar.
 - **Built-in features tab** - A new tab in the dashboard lets you manage features that are already built into the tool (for example the Random feature).
 - **Stream statistics** - The tool now saves your stream history on your computer. In the dashboard you can see session overviews, leaderboards, and top viewers/gifts, including gifts, diamonds, and unique gifters.
 - **Automatic gift list updates** - The gift list used in the Actions editor now updates automatically when the app starts. You can also refresh it manually with the **Sync gifts** button. In Settings you can turn automatic updates on or off and choose the source.
@@ -45,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **No extra Random add-on needed** - The old separate Random add-on is no longer included because Random is now built in.
 - **Faster startup** - The dashboard window opens faster when you start the tool.
 - **Gift list stays up to date** - When the gift list is refreshed, it now matches TikTok's current gift list, so new gifts appear and gifts that are no longer available are removed from the editor.
+- **Missing gift pictures load automatically** - Missing gift pictures are loaded automatically, so gifts can show their picture in the editor. Pictures you already have are kept when you update the tool, and pictures for gifts that no longer exist are removed automatically.
 
 ### Removed
 
@@ -54,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Live status area cleaned up** - The sidebar no longer shows the internal version number above the TikTok live status.
+- **Hooks tab no longer looks empty** - When no hooks are installed, the Hooks tab now shows a clear message instead of a blank page.
+- **Diagnostics page easier to read** - The numbers and labels on the Diagnostics page are now displayed clearly.
 - **Outdated gift names and missing gifts** - The gift list was missing many newer TikTok gifts and some renamed gifts still had old names. The gift list now updates automatically.
 - **Settings saves are more reliable** - Saving settings is now more reliable when different parts of the tool access the same settings at the same time.
 - **More reliable shutdown and restarts** - Starting, stopping, and restarting parts of the tool now works more reliably and avoids unnecessary error messages.
