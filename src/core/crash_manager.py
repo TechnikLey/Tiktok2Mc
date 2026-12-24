@@ -36,6 +36,23 @@ from core.health_monitor import get_health_monitor
 log = logging.getLogger(__name__)
 
 
+def _is_benign_pywebview_navigation_error(
+    exc: BaseException, exc_type: type | None = None
+) -> bool:
+    """Return True for a benign pywebview callback race during navigation.
+
+    When a page navigates away while a ``pywebview.api`` promise is still
+    pending, pywebview can fail to resolve the old callback and raise a
+    ``JavascriptException`` mentioning ``_returnValuesCallbacks``. The
+    navigation itself succeeds, so this should not be recorded as a crash.
+    """
+    name = getattr(exc_type or type(exc), "__name__", "")
+    if name != "JavascriptException":
+        return False
+    msg = str(exc)
+    return "_returnValuesCallbacks" in msg and "is not a function" in msg
+
+
 class CrashManager:
     """Central manager for crash detection, classification, and reporting.
 
@@ -161,6 +178,14 @@ class CrashManager:
             )
             exc_tb = args.exc_traceback
 
+            if _is_benign_pywebview_navigation_error(exc_value, exc_type):
+                logger.debug(
+                    "Ignored benign pywebview navigation callback error in thread '%s': %s",
+                    name,
+                    exc_value,
+                )
+                return
+
             logger.critical(
                 "Unhandled exception in thread '%s': %s: %s",
                 name,
@@ -195,9 +220,18 @@ class CrashManager:
 
         Returns the ErrorInstance for further use.
         """
-        self._crash_count += 1
         exc_type = exc_type or type(exc)
         exc_tb = exc_tb or getattr(exc, "__traceback__", None)
+        if _is_benign_pywebview_navigation_error(exc, exc_type):
+            log.debug("Ignored benign pywebview navigation callback error: %s", exc)
+            instance = error_code.with_context(
+                module=self.module_name,
+                **(context_info or {}),
+            )
+            instance.root_exception = exc
+            instance.timestamp = time.time()
+            return instance
+        self._crash_count += 1
 
         stack = (
             "".join(traceback.format_exception(exc_type, exc, exc_tb))

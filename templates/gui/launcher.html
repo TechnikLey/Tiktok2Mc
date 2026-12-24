@@ -472,12 +472,47 @@
             }, 800);
         }
 
+        let _dashboardNavigationStarted = false;
+        let _pywebviewStatusCallInFlight = false;
+
+        function prepareDashboardNavigation() {
+            _dashboardNavigationStarted = true;
+            if (shutdownPoll) {
+                clearInterval(shutdownPoll);
+                shutdownPoll = null;
+            }
+        }
+
+        function navigateToDashboard(delayMs = 800) {
+            if (_dashboardNavigationStarted) return;
+            prepareDashboardNavigation();
+            const startedAt = Date.now();
+            const go = () => {
+                if (_pywebviewStatusCallInFlight && (Date.now() - startedAt) < 5000) {
+                    setTimeout(go, 100);
+                    return;
+                }
+                window.location.href = GUI_URL;
+            };
+            setTimeout(go, delayMs);
+        }
+
+        window.__t2mPrepareNavigation = prepareDashboardNavigation;
+
         async function getUpdateStatus() {
+            if (_dashboardNavigationStarted) return null;
             try {
                 if (typeof pywebview !== 'undefined' && pywebview.api && pywebview.api.get_update_status) {
-                    return await pywebview.api.get_update_status();
+                    _pywebviewStatusCallInFlight = true;
+                    try {
+                        return await pywebview.api.get_update_status();
+                    } finally {
+                        _pywebviewStatusCallInFlight = false;
+                    }
                 }
-            } catch (_) {}
+            } catch (_) {
+                _pywebviewStatusCallInFlight = false;
+            }
             return null;
         }
 
@@ -601,7 +636,7 @@
                     waitForApi(() => {
                         isStarting = false;
                         showMessage(I18N.t('launcher.started'), 'success');
-                        setTimeout(() => { window.location.href = GUI_URL; }, 600);
+                        navigateToDashboard(800);
                     });
                     return;
                 }
@@ -660,7 +695,7 @@
                 }
                 if (result === 'already_running') {
                     showMessage(I18N.t('launcher.alreadyRunning'), 'success');
-                    window.location.href = GUI_URL;
+                    navigateToDashboard(100);
                     return;
                 }
                 if (result === 'missing' || String(result).startsWith('missing:')) {
@@ -684,7 +719,7 @@
                 waitForApi(() => {
                     isStarting = false;
                     showMessage(I18N.t('launcher.started'), 'success');
-                    setTimeout(() => { window.location.href = GUI_URL; }, 600);
+                    navigateToDashboard(800);
                 });
             } catch (e) {
                 showMessage(I18N.t('launcher.errorPrefix', { msg: e.message || e }), 'error');
@@ -707,7 +742,7 @@
             const ready = await checkApi();
             if (ready) {
                 setStatus('online', I18N.t('common.running'));
-                window.location.href = GUI_URL;
+                navigateToDashboard(100);
             } else {
                 document.getElementById('api-hint').style.display = 'block';
             }

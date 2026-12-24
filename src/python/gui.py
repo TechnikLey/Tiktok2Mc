@@ -1293,28 +1293,18 @@ def _open_window(url: str, is_launcher: bool = False) -> None:
         _nav_lock = _threading.Lock()
 
         def _poll_api():
+            """Watch for the API to come online.
+
+            The launcher page owns navigation. This poller only logs readiness;
+            forcing ``load_url`` from Python races with in-flight pywebview API
+            calls in the launcher (see crash report: missing
+            ``_returnValuesCallbacks.get_update_status`` callback).
+            """
             while True:
                 time.sleep(2.0)
                 try:
                     if _api_ready(timeout=1.0):
-                        with _nav_lock:
-                            if _window is not None and hasattr(_window, "load_url"):
-                                # Short extra wait so JS-based navigation in the launcher can
-                                # fire first if it also detected the API.
-                                time.sleep(0.5)
-                                if _window is not None and hasattr(_window, "load_url"):
-                                    try:
-                                        _window.load_url(GUI_URL)
-                                        log.info(
-                                            "API came online — switched to dashboard."
-                                        )
-                                    except (
-                                        Exception
-                                    ) as nav_err:  # best-effort navigation
-                                        log.warning(
-                                            "Navigation to dashboard failed: %s",
-                                            nav_err,
-                                        )
+                        log.info("API came online - launcher will switch to dashboard.")
                         break
                 except Exception as exc:  # poll loop must never die
                     log.debug("Poll error: %s", exc)
