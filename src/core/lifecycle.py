@@ -1080,6 +1080,8 @@ class ProcessSupervisor:
         with self._lock:
             if proc.state == ProcessState.STOPPED:
                 return True
+            if proc.state == ProcessState.STOPPING:
+                return False
             proc.state = ProcessState.STOPPING
         _update_process_health(name, ProcessState.STOPPING)
 
@@ -1140,14 +1142,15 @@ class ProcessSupervisor:
             return
 
         # Direct Popen stop
-        if proc.proc is None or proc.proc.poll() is not None:
+        p = proc.proc
+        if p is None or p.poll() is not None:
             return
 
         if IS_WINDOWS:
             try:
                 await asyncio.to_thread(
                     subprocess.run,
-                    ["taskkill", "/PID", str(proc.proc.pid)],
+                    ["taskkill", "/PID", str(p.pid)],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     check=False,
@@ -1155,7 +1158,7 @@ class ProcessSupervisor:
                 )
                 # Wait briefly for graceful termination
                 try:
-                    await asyncio.to_thread(proc.proc.wait, timeout=graceful_timeout)
+                    await asyncio.to_thread(p.wait, timeout=graceful_timeout)
                     return
                 except subprocess.TimeoutExpired:
                     pass
@@ -1166,24 +1169,24 @@ class ProcessSupervisor:
             try:
                 await asyncio.to_thread(
                     subprocess.run,
-                    ["taskkill", "/F", "/T", "/PID", str(proc.proc.pid)],
+                    ["taskkill", "/F", "/T", "/PID", str(p.pid)],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     check=False,
                     timeout=force_timeout,
                 )
-                await asyncio.to_thread(proc.proc.wait, timeout=force_timeout)
+                await asyncio.to_thread(p.wait, timeout=force_timeout)
             except (OSError, subprocess.TimeoutExpired) as exc:
                 log.warning("[SUPERVISOR] Force kill failed for %s: %s", proc.name, exc)
         else:
             try:
-                proc.proc.terminate()
-                await asyncio.to_thread(proc.proc.wait, timeout=graceful_timeout)
+                p.terminate()
+                await asyncio.to_thread(p.wait, timeout=graceful_timeout)
                 return
             except subprocess.TimeoutExpired:
                 try:
-                    proc.proc.kill()
-                    await asyncio.to_thread(proc.proc.wait, timeout=force_timeout)
+                    p.kill()
+                    await asyncio.to_thread(p.wait, timeout=force_timeout)
                 except (OSError, subprocess.TimeoutExpired) as exc:
                     log.warning("[SUPERVISOR] Kill failed for %s: %s", proc.name, exc)
             except OSError as exc:
