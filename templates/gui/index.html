@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TikTok2Mc Dashboard</title>
     <link rel="stylesheet" href="./design-system.css?v=3">
-    <link rel="stylesheet" href="./style.css?v=9">
+    <link rel="stylesheet" href="./style.css?v=11">
 </head>
 <body>
     <div class="app-layout">
@@ -105,6 +105,17 @@
                 <div class="sidebar-status-row">
                     <div id="status-pill" class="offline" data-i18n="nav.connecting">Connecting...</div>
                     <div id="tiktok-status-pill" class="tiktok-status offline" data-i18n-title="nav.tiktokStatus" title="TikTok Live connection status" data-i18n="common.offline">Offline</div>
+                    <button type="button" id="btn-tiktok-quick-enable" class="btn btn--primary btn--sm tiktok-quick-enable hidden" onclick="eventTester.quickEnableTiktok()" data-i18n-title="nav.tiktokQuickEnable" data-i18n-aria-label="nav.tiktokQuickEnable" title="Reconnect TikTok" aria-label="Reconnect TikTok">
+                        <svg class="tiktok-quick-enable__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                        <span data-i18n="nav.tiktokQuickEnable">Reconnect TikTok</span>
+                    </button>
+                    <div id="gift-image-progress" class="gift-image-progress hidden" role="status" aria-live="polite">
+                        <div class="gift-image-progress__label">
+                            <span class="gift-image-progress__spinner" aria-hidden="true"></span>
+                            <span id="gift-image-progress-text" data-i18n="status.giftImagesLoading">Downloading gift images...</span>
+                        </div>
+                        <div class="gift-image-progress__bar"><div id="gift-image-progress-fill" class="gift-image-progress__fill"></div></div>
+                    </div>
                 </div>
                 <div class="sidebar-lang-row">
                     <span class="sidebar-lang-label" data-i18n="nav.language">Language</span>
@@ -212,6 +223,43 @@
             </div>
 
             <!-- ─── Hooks ─── -->
+            <div class="view" id="view-hooks">
+                <div id="hook-list-section">
+                    <div class="view-header">
+                        <h2 data-i18n="hooks.title">Hooks</h2>
+                        <button class="btn-help" onclick="Help.openHelp('hooks')" data-i18n-title="help.openTitle" data-i18n-aria-label="help.openTitle" title="Help">?</button>
+                    </div>
+                    <section class="view-section">
+                        <h3 data-i18n="hooks.management">Hook Management</h3>
+                        <div id="hook-manager-table"></div>
+                    </section>
+                </div>
+
+                <div id="hooks-config-section" class="hidden">
+                    <div class="view-header" style="display:flex;align-items:center;justify-content:space-between;">
+                        <h2 id="hooks-config-title" data-i18n="hooks.configuration">Configuration</h2>
+                        <button class="btn btn--secondary" onclick="closeInlineHookConfig()" data-i18n="hooks.backTo">← Back to Hooks</button>
+                    </div>
+                    <div class="plugins-config-layout">
+                        <nav class="editor-sidebar" id="hooks-config-sidebar"></nav>
+                        <div class="editor-main">
+                            <div class="editor-topbar">
+                                <div class="editor-search">
+                                    <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+                                    <input type="text" id="hooks-config-search" data-i18n-placeholder="editor.searchPlaceholder" placeholder="Search settings..." oninput="hookEditor.onInlineSearch(this.value)">
+                                </div>
+                                <div class="header-actions">
+                                    <button class="btn btn-advanced" id="hooks-config-advanced-btn" onclick="hookEditor._toggleAdvanced()" data-i18n="common.advanced">Advanced</button>
+                                    <button class="btn btn--primary btn-save-disabled" id="hooks-config-save" onclick="hookEditor.save()" disabled data-i18n="editor.saveChanges">Save Changes</button><span class="kbd-hint">Ctrl+S</span>
+                                </div>
+                            </div>
+                            <div class="editor-content" id="hooks-config-content"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ─── Built-ins ─── -->
             <div class="view" id="view-builtins">
                 <div id="builtin-list-section">
                     <div class="view-header"><h2 data-i18n="builtins.title">Built-ins</h2></div>
@@ -1455,7 +1503,7 @@
     <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
     <script src="./help.js?v=2"></script>
-    <script src="./i18n.js?v=2"></script>
+    <script src="./i18n.js?v=4"></script>
     <script src="./shortcuts.js?v=1"></script>
     <script src="./accessibility.js?v=1"></script>
     <script src="./actions-editor.js?v=3"></script>
@@ -1572,7 +1620,7 @@
     <script src="./js/app-04-gui-prefs.js?v=2"></script>
     <script src="./js/app-05-ui-shell.js?v=9"></script>
     <script src="./js/app-10-live-log.js?v=9"></script>
-    <script src="./js/app-15-dashboard.js?v=10"></script>
+    <script src="./js/app-15-dashboard.js?v=12"></script>
     <script src="./js/app-20-servers.js?v=9"></script>
     <script src="./js/app-25-revenue.js?v=10"></script>
     <script src="./js/app-30-sessions.js?v=9"></script>
@@ -1589,11 +1637,11 @@
     <script src="./js/app-85-reaction-editor.js?v=9"></script>
     <script src="./js/app-90-comment-commands-editor.js?v=9"></script>
     <script src="./js/app-92-editor-lifecycle.js?v=9"></script>
-    <script src="./js/app-93-diagnostics.js?v=9"></script>
+    <script src="./js/app-93-diagnostics.js?v=10"></script>
     <script src="./js/app-94-updates.js?v=9"></script>
-    <script src="./js/app-96-console.js?v=9"></script>
-    <script src="./js/app-97-navigation.js?v=10"></script>
-    <script src="./js/app-98-event-tester.js?v=9"></script>
+    <script src="./js/app-96-console.js?v=10"></script>
+    <script src="./js/app-97-navigation.js?v=11"></script>
+    <script src="./js/app-98-event-tester.js?v=10"></script>
     <script src="./app.js?v=11"></script>
 </div>
 </body>

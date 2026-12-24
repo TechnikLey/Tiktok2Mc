@@ -99,6 +99,16 @@ class StatusDetail(BaseModel):
     gift_value_usd_today: float | None = Field(
         None, description="Total gift value in USD today"
     )
+    gift_images: dict[str, Any] = Field(
+        default_factory=lambda: {
+            "active": False,
+            "total": 0,
+            "downloaded": 0,
+            "failed": 0,
+            "error": "",
+        },
+        description="Progress of the background gift image download",
+    )
 
 
 # ── Reaction Catalog ─────────────────────────────────────────────────

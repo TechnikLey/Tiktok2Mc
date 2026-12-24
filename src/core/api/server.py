@@ -28,6 +28,7 @@ from .api_key import set_api_key
 from .chatbot_status import get_chatbot_status_tracker
 from .dashboard_publisher import get_dashboard_publisher
 from .eventbus import event_bus
+from .gift_image_loader import get_gift_image_loader
 from .models import API_VERSION
 from .outbound_dispatcher import get_outbound_dispatcher
 from .plugin_event_bridge import get_plugin_event_bridge
@@ -304,8 +305,9 @@ async def lifespan(app: FastAPI):
     """Start and stop all API-owned background services.
 
     Startup prepares the shutdown secret, event loop bindings, watchers,
-    health monitoring, event bridges, trackers, the gift catalog and RCON.
-    Shutdown disconnects RCON and stops every service in reverse order.
+    health monitoring, event bridges, trackers, the background gift catalog
+    and image loader, and RCON. Shutdown disconnects RCON and stops every
+    service in reverse order.
     Individual optional steps are best effort so the API still starts when
     they fail; ``CancelledError`` during shutdown is propagated so uvicorn can
     close its listener and the supervisor process can exit."""
@@ -337,39 +339,18 @@ async def lifespan(app: FastAPI):
     get_dashboard_publisher().start()
     get_tiktok_live_tracker().start()
     get_chatbot_status_tracker().start()
-    # Auto-sync the gift catalog once at boot (config-gated, best-effort).
-    # Failures never block startup — the stale catalog keeps serving.
+    # Auto-sync the gift catalog and download missing icons in a supervised
+    # background task at boot so startup (and image serving) never blocks.
+    # Failures are reported via the loader without affecting the stale catalog.
     # Tests set T2M_DISABLE_GIFT_SYNC=1 so the boot sync never hits the network.
+    get_gift_image_loader().bind_loop()
     try:
         cfg = ApiService().read_config()
         gifts_cfg = cfg.get("gifts", {}) or {}
         disable_sync = os.environ.get("T2M_DISABLE_GIFT_SYNC", "") in ("1", "true")
         if gifts_cfg.get("auto_sync", True) and not disable_sync:
-            try:
-                from core.gift_sync import sync_gifts
-
-                summary = sync_gifts(source=gifts_cfg.get("source", "auto"))
-                if summary.get("ok"):
-                    log.info(
-                        "Gift catalog synced at boot: %d gifts (%s)",
-                        summary.get("total", 0),
-                        summary.get("source"),
-                    )
-                else:
-                    log.warning("Gift catalog sync failed: %s", summary.get("error"))
-                    report_degraded(
-                        CONFIG_0009,
-                        "gift_catalog",
-                        f"Gift catalog sync at boot failed: {summary.get('error')}",
-                    )
-            except Exception as exc:
-                log.warning("Gift catalog sync failed: %s", exc)
-                report_degraded(
-                    CONFIG_0009,
-                    "gift_catalog",
-                    f"Gift catalog sync at boot failed: {exc}",
-                )
-    except Exception as exc:  # RCON-style: config read may fail; sync optional
+            get_gift_image_loader().start(source=gifts_cfg.get("source", "auto"))
+    except Exception as exc:  # config read may fail; sync is optional
         log.warning("Gift catalog sync skipped: could not read config")
         report_degraded(
             CONFIG_0009,
@@ -405,6 +386,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        await get_gift_image_loader().stop()
         await get_rcon_service().disconnect()
         await get_plugin_event_bridge().stop()
         await get_outbound_dispatcher().stop()
@@ -566,14 +548,17 @@ def create_app(
             name="gui",
         )
 
-    # Serve gift images at /gifts-pictures
-    pics_candidates = []
-    if _active is not None:
-        pics_candidates.append(_active / "core" / "assets" / "gifts_picture")
-    pics_candidates.append(root / "core" / "assets" / "gifts_picture")
-    pics_candidates.append(root / "assets" / "gifts_picture")
-    gifts_pics = next((p for p in pics_candidates if p.exists()), None)
-    if gifts_pics is not None:
+    # Serve gift images at /gifts-pictures. Release builds omit the bundled
+    # picture directory, so create it before mounting (best-effort under the
+    # test WriteGuard) to serve background-downloaded icons without a restart.
+    from core.paths import get_gift_pictures_dir
+
+    gifts_pics = get_gift_pictures_dir()
+    try:
+        gifts_pics.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+    if gifts_pics.is_dir():
         app.mount(
             "/gifts-pictures",
             StaticFiles(directory=str(gifts_pics)),

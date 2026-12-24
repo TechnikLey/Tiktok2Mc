@@ -4,6 +4,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
+from core.api.gift_image_loader import get_gift_image_loader
 from core.api.models import (
     API_VERSION,
     TOOL_VERSION,
@@ -74,6 +75,7 @@ async def status():
             trigger_queue_size=bridge_metrics.get("trigger_queue_size"),
             events_per_minute=bridge_metrics.get("events_per_minute"),
             gift_value_usd_today=bridge_metrics.get("gift_value_usd_today"),
+            gift_images=get_gift_image_loader().snapshot(),
         )
     except Exception as e:  # any unexpected error becomes an HTTP 500
         log.exception("Failed to get status")

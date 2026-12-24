@@ -20,6 +20,12 @@ factory template (``defaults/gifts.json``) is never touched, so the
 shipped baseline always remains as fallback. A centralized backup of the
 previous catalog is created before overwriting (best-effort).
 
+Alongside the catalog, missing gift icons are downloaded from the CDN URLs
+in the fetched entries into the gift-picture directory served by the API.
+Release builds do not bundle gift pictures, so every icon is fetched on
+first start (in the background via :mod:`core.api.gift_image_loader`).
+Icon downloads are best-effort and never fail a catalog sync.
+
 The catalog file is a *runtime artifact* by design: the actions route
 already resolves ``core/gifts.json`` with a ``defaults/gifts.json``
 fallback, so visuals/consumers need no changes.
@@ -29,9 +35,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from logging import Logger, getLogger
 from pathlib import Path
+from urllib.parse import urlparse
 
 import requests
 
@@ -80,6 +90,9 @@ FALLBACK_URL = (
 
 _SYNC_ATTEMPTS = 3
 _RETRY_DELAY_SECONDS = 2.0
+_ALLOWED_IMAGE_HOSTS = ("tiktokcdn.com", "tiktokcdn-us.com")
+_MAX_IMAGE_BYTES = 5 * 1024 * 1024
+_IMAGE_WORKERS = 8
 
 
 # ---------------------------------------------------------------------------
@@ -176,6 +189,388 @@ def normalize_entries(raw_entries: list) -> list[dict]:
     )
 
 
+def normalize_gift_name(name: str) -> str:
+    """Normalise a gift display name for image filename matching.
+
+    Lowercases, treats underscores and punctuation as spaces, and collapses
+    repeated whitespace. Shared with
+    :func:`core.api.routes.actions._normalize_name` and kept identical to
+    ``tools/check_gift_assets.py``.
+
+    Args:
+        name: Gift display name or image filename stem.
+
+    Returns:
+        The normalised name (empty string when no alphanumeric characters remain).
+    """
+    name = name.lower().strip()
+    name = name.replace("_", " ")
+    name = re.sub(r"[^a-z0-9\s]", " ", name)
+    name = re.sub(r"\s+", " ", name)
+    return name.strip()
+
+
+def _is_allowed_image_url(url: str) -> bool:
+    """Return ``True`` for HTTPS URLs on TikTok's gift-icon CDN hosts."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and any(
+        host == domain or host.endswith(f".{domain}") for domain in _ALLOWED_IMAGE_HOSTS
+    )
+
+
+def extract_image_urls(entry: dict) -> list[str]:
+    """Collect allowed CDN icon URLs from a raw gift entry.
+
+    Prefers ``icon``, then ``image``, then ``preview_image``; duplicate URLs
+    are removed while preserving order. Non-CDN and non-HTTPS URLs are ignored.
+
+    Args:
+        entry: A raw gift dict from the official or fallback source.
+
+    Returns:
+        Ordered list of downloadable image URLs (possibly empty).
+    """
+    urls: list[str] = []
+    seen: set[str] = set()
+    for key in ("icon", "image", "preview_image"):
+        media = entry.get(key)
+        if not isinstance(media, dict):
+            continue
+        candidates = media.get("url_list")
+        if not isinstance(candidates, list):
+            continue
+        for url in candidates:
+            if isinstance(url, str) and url not in seen and _is_allowed_image_url(url):
+                seen.add(url)
+                urls.append(url)
+    return urls
+
+
+def _detect_image_extension(content: bytes) -> str | None:
+    """Return the file extension matching the image's magic bytes, or ``None``."""
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if content.startswith(b"RIFF") and content[8:12] == b"WEBP":
+        return ".webp"
+    if content.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if content.startswith((b"GIF87a", b"GIF89a")):
+        return ".gif"
+    return None
+
+
+def _existing_image_stems(pictures_dir: Path) -> dict[str, Path]:
+    """Map normalised stems of existing picture files to their paths.
+
+    PNG files take precedence when several extensions share a normalised stem.
+    """
+    from core.paths import GIFT_IMAGE_EXTENSIONS
+
+    existing: dict[str, Path] = {}
+    for path in sorted(
+        pictures_dir.iterdir(),
+        key=lambda p: (p.suffix.lower() != ".png", p.name),
+    ):
+        if not path.is_file() or path.suffix.lower() not in GIFT_IMAGE_EXTENSIONS:
+            continue
+        stem = normalize_gift_name(path.stem)
+        if stem:
+            existing.setdefault(stem, path)
+    return existing
+
+
+def _seed_legacy_gift_images(pictures_dir: Path) -> int:
+    """Copy images from legacy bundled locations into the persistent dir.
+
+    Avoids a one-time full re-download when updating from a release that
+    bundled ``gifts_picture`` inside ``app-<ver>/`` or shipped them in the
+    versioned assets payload.
+
+    Args:
+        pictures_dir: Persistent target directory.
+
+    Returns:
+        Number of files copied.
+    """
+    from core.paths import GIFT_IMAGE_EXTENSIONS, get_active_app_dir, get_root_dir
+
+    target = pictures_dir.resolve()
+    candidates: list[Path] = []
+    try:
+        active = get_active_app_dir()
+    except Exception:  # noqa: BLE001 - path resolution is best-effort
+        active = None
+    if active is not None:
+        candidates.append((active / "core" / "assets" / "gifts_picture").resolve())
+    root = get_root_dir().resolve()
+    # Older versioned installs may still have images in non-active app dirs.
+    for app_dir in sorted(root.glob("app-*/core/assets/gifts_picture")):
+        candidates.append(app_dir.resolve())
+
+    copied = 0
+    for legacy in candidates:
+        if legacy == target or not legacy.is_dir():
+            continue
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+            existing_names = {p.name.lower() for p in target.iterdir() if p.is_file()}
+        except OSError:
+            return copied
+        for src in legacy.iterdir():
+            if (
+                not src.is_file()
+                or src.suffix.lower() not in GIFT_IMAGE_EXTENSIONS
+                or src.name.lower() in existing_names
+            ):
+                continue
+            dst = target / src.name
+            try:
+                with open(src, "rb") as fh:
+                    data = fh.read()
+                with open(dst, "xb") as out:
+                    out.write(data)
+                existing_names.add(src.name.lower())
+                copied += 1
+            except FileExistsError:
+                continue
+            except OSError:
+                continue
+        if copied:
+            log.info("Seeded %d legacy gift images from %s", copied, legacy)
+            return copied
+    return copied
+
+
+def _download_gift_image(urls: list[str], timeout: float) -> tuple[bytes, str] | None:
+    """Fetch the first valid image from *urls*, trying each URL in order."""
+    for url in urls[:2]:
+        try:
+            response = requests.get(url, timeout=timeout)
+            response.raise_for_status()
+            content = response.content
+        except (requests.RequestException, OSError) as exc:
+            log.debug("Gift image download failed (%s): %s", url, exc)
+            continue
+        if not (16 <= len(content) <= _MAX_IMAGE_BYTES):
+            log.debug("Gift image size rejected (%s): %d bytes", url, len(content))
+            continue
+        ext = _detect_image_extension(content)
+        if ext is None:
+            log.debug("Gift image content is not a known image (%s)", url)
+            continue
+        return content, ext
+    return None
+
+
+def _write_image_file(pictures_dir: Path, stem: str, content: bytes, ext: str) -> bool:
+    """Atomically write an image as ``<stem><ext>``; ``False`` if already present."""
+    target = pictures_dir / f"{stem}{ext}"
+    if target.exists():
+        return False
+    tmp_file = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        with tmp_file.open("wb") as fh:
+            fh.write(content)
+        os.replace(tmp_file, target)
+    finally:
+        if tmp_file.exists():
+            try:
+                tmp_file.unlink()
+            except OSError:  # pragma: no cover - best-effort cleanup
+                pass
+    return True
+
+
+def prune_unused_gift_images(
+    catalog_entries: list[dict],
+    *,
+    pictures_dir: Path | None = None,
+) -> dict[str, int]:
+    """Delete local gift images that no longer belong to the catalog.
+
+    Only files with known gift-image extensions are considered. Files whose
+    normalised stem matches a current catalog gift name are kept. The
+    operation is skipped for an empty catalog to avoid deleting the whole
+    cache on a bad/empty sync result.
+
+    Args:
+        catalog_entries: Normalised catalog rows.
+        pictures_dir: Explicit directory; defaults to
+            :func:`core.paths.get_gift_pictures_dir`.
+
+    Returns:
+        Summary dict with ``removed`` and ``kept`` counts.
+    """
+    from core.paths import GIFT_IMAGE_EXTENSIONS, get_gift_pictures_dir
+
+    pictures_dir = (
+        Path(pictures_dir) if pictures_dir is not None else get_gift_pictures_dir()
+    )
+    wanted = {
+        normalize_gift_name(str(gift.get("name") or ""))
+        for gift in catalog_entries
+        if isinstance(gift, dict)
+    }
+    wanted.discard("")
+    if not wanted or not pictures_dir.is_dir():
+        return {"removed": 0, "kept": 0}
+
+    removed = 0
+    kept = 0
+    for path in pictures_dir.iterdir():
+        if not path.is_file() or path.suffix.lower() not in GIFT_IMAGE_EXTENSIONS:
+            continue
+        stem = normalize_gift_name(path.stem)
+        if stem and stem in wanted:
+            kept += 1
+            continue
+        try:
+            path.unlink()
+            removed += 1
+            log.info("Removed unused gift image: %s", path.name)
+        except OSError as exc:
+            log.debug("Could not remove unused gift image %s: %s", path, exc)
+            kept += 1
+    return {"removed": removed, "kept": kept}
+
+
+def download_missing_gift_images(
+    raw_entries: list[dict],
+    catalog_entries: list[dict],
+    *,
+    pictures_dir: Path | None = None,
+    timeout: float = 20.0,
+    max_downloads: int | None = None,
+    workers: int = _IMAGE_WORKERS,
+    on_progress: Callable[[int, int, int], None] | None = None,
+) -> dict[str, int]:
+    """Download icons for catalog gifts that have no local picture.
+
+    Files are named ``<normalised gift name>.<ext>`` (extension derived from
+    the image's magic bytes, e.g. ``.webp`` or ``.png``) inside the same
+    directory used by ``GET /gifts`` and ``/gifts-pictures``. Existing files
+    are never overwritten; individual download or write errors are logged
+    and counted so a partial failure cannot break the catalog sync. There is
+    no download cap by default: a fresh release fetches every missing icon.
+
+    Args:
+        raw_entries: Raw gift entries from the fetcher (carrying icon URLs).
+        catalog_entries: Normalised catalog rows to match against pictures.
+        pictures_dir: Explicit target directory; defaults to
+            :func:`core.paths.get_gift_pictures_dir`.
+        timeout: Per-request HTTP timeout in seconds.
+        max_downloads: Optional maximum number of new images in one call;
+            ``None`` means unlimited.
+        workers: Maximum number of concurrent download threads.
+        on_progress: Optional callback invoked after each completed image
+            with ``(downloaded, failed, total)``; errors are ignored so a
+            broken progress listener cannot abort the downloads.
+
+    Returns:
+        Summary dict with ``downloaded``, ``skipped`` and ``failed`` counts.
+
+    Raises:
+        OSError: If the existing picture directory cannot be listed.
+    """
+    from core.paths import get_gift_pictures_dir
+
+    pictures_dir = (
+        Path(pictures_dir) if pictures_dir is not None else get_gift_pictures_dir()
+    )
+    try:
+        pictures_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+    _seed_legacy_gift_images(pictures_dir)
+    raw_by_id: dict[int, dict] = {}
+    raw_by_name: dict[str, dict] = {}
+    for entry in raw_entries:
+        if not isinstance(entry, dict):
+            continue
+        try:
+            raw_by_id[int(entry.get("id"))] = entry
+        except (TypeError, ValueError):
+            pass
+        name = normalize_gift_name(str(entry.get("name") or ""))
+        if name:
+            raw_by_name[name] = entry
+
+    existing = _existing_image_stems(pictures_dir) if pictures_dir.is_dir() else {}
+    skipped = 0
+    tasks: list[tuple[str, list[str]]] = []
+    seen_stems: set[str] = set()
+    for gift in catalog_entries:
+        if not isinstance(gift, dict) or (
+            max_downloads is not None and len(tasks) >= max_downloads
+        ):
+            continue
+        stem = normalize_gift_name(str(gift.get("name") or ""))
+        if not stem or stem in existing or stem in seen_stems:
+            skipped += 1
+            continue
+        seen_stems.add(stem)
+        try:
+            raw = raw_by_id.get(int(gift.get("id"))) or raw_by_name.get(stem)
+        except (TypeError, ValueError):
+            raw = raw_by_name.get(stem)
+        urls = extract_image_urls(raw or {})
+        if not urls:
+            skipped += 1
+            continue
+        tasks.append((stem, urls))
+
+    if not tasks:
+        return {"downloaded": 0, "skipped": skipped, "failed": 0}
+
+    try:
+        pictures_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        log.warning("Gift picture directory unavailable (%s): %s", pictures_dir, exc)
+        return {"downloaded": 0, "skipped": skipped, "failed": len(tasks)}
+
+    downloaded = 0
+    failed = 0
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        futures = {
+            pool.submit(_download_gift_image, urls, timeout): stem
+            for stem, urls in tasks
+        }
+        for future in as_completed(futures):
+            stem = futures[future]
+            try:
+                result = future.result()
+            except Exception as exc:  # noqa: BLE001 - one bad gift must not break sync
+                log.debug("Gift image worker failed for %s: %s", stem, exc)
+                result = None
+            if result is None:
+                failed += 1
+                continue
+            content, ext = result
+            try:
+                if _write_image_file(pictures_dir, stem, content, ext):
+                    downloaded += 1
+                else:
+                    skipped += 1
+            except OSError as exc:
+                log.debug("Gift image write failed for %s: %s", stem, exc)
+                failed += 1
+            if on_progress is not None:
+                try:
+                    on_progress(downloaded, failed, len(tasks))
+                except Exception as exc:  # noqa: BLE001 - progress is best-effort
+                    log.debug("Gift image progress callback failed: %s", exc)
+
+    log.info(
+        "Gift images: %d downloaded, %d skipped, %d failed → %s",
+        downloaded,
+        skipped,
+        failed,
+        pictures_dir,
+    )
+    return {"downloaded": downloaded, "skipped": skipped, "failed": failed}
+
+
 def read_catalog(catalog_file: Path) -> list[dict]:
     """Read a local gifts.json catalog; invalid/missing files read as ``[]``.
 
@@ -261,6 +656,8 @@ def sync_gifts(
     *,
     source: str = "auto",
     timeout: float = 20.0,
+    download_images: bool = True,
+    image_progress: Callable[[int, int, int], None] | None = None,
 ) -> dict:
     """Refresh the gift catalog from the configured source chain.
 
@@ -268,10 +665,21 @@ def sync_gifts(
     ``fallback``. The fetched catalog fully replaces the file at
     *target_file* (default: :func:`core.paths.get_gifts_file`); the
     factory template is never modified. A backup of the previous file is
-    created through the centralized BackupManager (best-effort).
+    created through the centralized BackupManager (best-effort). Unless
+    *download_images* is ``False``, missing gift icons are downloaded into
+    the served gift-picture directory (best-effort, never fails the sync).
 
-    Returns a summary dict: ``ok / source / total / added / removed /
-    renamed / target``.
+    Args:
+        target_file: Optional explicit catalog path (defaults to runtime path).
+        source: Fetcher chain: ``auto``, ``official`` or ``fallback``.
+        timeout: Per-request HTTP timeout in seconds.
+        download_images: Whether to download missing gift icons.
+        image_progress: Optional callback receiving ``(downloaded, failed,
+            total)`` as icon downloads complete.
+
+    Returns:
+        Summary dict: ``ok / source / total / added / removed / renamed /
+        target`` plus ``images_downloaded`` and ``images_failed`` on success.
     """
     if target_file is None:
         from core.paths import get_gifts_file
@@ -319,13 +727,30 @@ def sync_gifts(
     if target_file.exists():
         _backup_existing(target_file)
     write_catalog(target_file, new_entries)
+    try:
+        prune_stats = prune_unused_gift_images(new_entries)
+    except Exception as exc:  # noqa: BLE001 - pruning must never block sync
+        log.warning("Gift image prune skipped: %s", exc)
+        prune_stats = {"removed": 0, "kept": 0}
+    if download_images:
+        try:
+            image_stats = download_missing_gift_images(
+                raw_entries, new_entries, timeout=timeout, on_progress=image_progress
+            )
+        except Exception as exc:  # noqa: BLE001 - images must never block sync
+            log.warning("Gift image download skipped: %s", exc)
+            image_stats = {"downloaded": 0, "skipped": 0, "failed": 0}
+    else:
+        image_stats = {"downloaded": 0, "skipped": 0, "failed": 0}
     log.info(
-        "Gift catalog synced from %s: %d gifts (+%d/-%d, %d renamed) → %s",
+        "Gift catalog synced from %s: %d gifts (+%d/-%d, %d renamed, %d images, -%d stale) → %s",
         used_source,
         len(new_entries),
         diff["added"],
         diff["removed"],
         diff["renamed"],
+        image_stats["downloaded"],
+        prune_stats["removed"],
         target_file,
     )
     return {
@@ -335,5 +760,8 @@ def sync_gifts(
         "added": diff["added"],
         "removed": diff["removed"],
         "renamed": diff["renamed"],
+        "images_downloaded": image_stats["downloaded"],
+        "images_failed": image_stats["failed"],
+        "images_removed": prune_stats["removed"],
         "target": str(target_file),
     }

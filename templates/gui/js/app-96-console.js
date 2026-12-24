@@ -77,6 +77,8 @@ function connectLogStream() {
           _lastTiktokEventTime = Date.now();
           _updateTiktokStatusDisplay();
         }
+      } else if (type === 'gift_images.progress') {
+        updateGiftImageProgress(payload);
       } else if (type === 'dashboard.ecm_diagnostics') {
         updateEcmDiagnostics(payload);
       } else if (type === 'chatbot.status') {

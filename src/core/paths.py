@@ -11,6 +11,15 @@ SUFFIX = ".exe" if sys.platform == "win32" else ".bin"
 # User-data directories that identify "user data lives here" (P3a §3).
 _USER_DATA_DIRS: Final[tuple[str, ...]] = ("config", "data", "server", "versions")
 
+# Image formats accepted by the gift picture map and static mount.
+GIFT_IMAGE_EXTENSIONS: Final[tuple[str, ...]] = (
+    ".png",
+    ".webp",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+)
+
 
 def get_base_dir() -> Path:
     """Return the directory of the running executable, or of this module when running from source."""
@@ -64,6 +73,39 @@ def get_gifts_file() -> Path:
             return c.resolve()
     # Fall back to the (possibly not-yet-synced) root location.
     return (root / "core" / "gifts.json").resolve()
+
+
+def get_gift_pictures_dir() -> Path:
+    """Return the persistent gift-picture directory used by the API.
+
+    Release builds do not bundle gift images; they are downloaded at runtime.
+    The directory must therefore live outside versioned ``app-<ver>/`` payloads
+    so updates do not discard already-downloaded icons. Resolution prefers the
+    existing dev layout (``assets/gifts_picture``) and the persistent release
+    layout (``core/assets/gifts_picture`` under the install root). A legacy
+    bundled location inside the active app directory is used only as a
+    read-only fallback when no persistent directory exists yet.
+    """
+    try:
+        active = get_active_app_dir()
+    except Exception:
+        active = None
+    root = get_root_dir().resolve()
+    persistent_release = root / "core" / "assets" / "gifts_picture"
+    dev_layout = root / "assets" / "gifts_picture"
+    legacy_app = (
+        (active / "core" / "assets" / "gifts_picture").resolve()
+        if active is not None
+        else None
+    )
+
+    for candidate in (dev_layout, persistent_release):
+        if candidate.exists():
+            return candidate.resolve()
+    if legacy_app is not None and legacy_app.exists():
+        return legacy_app
+    # Fresh release: use the persistent root location (survives updates).
+    return persistent_release.resolve()
 
 
 def get_base_file() -> Path:

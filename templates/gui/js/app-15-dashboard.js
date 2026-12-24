@@ -9,9 +9,10 @@
 /** Fetch the health endpoint and update the health summary cards. */
 async function loadHealth() {
   try {
-    const data = await fetchJSON('/health');
+    await fetchJSON('/health');
     const pill = document.getElementById('status-pill');
-    pill.textContent = data.tool_version || ('API v' + data.api_version);
+    // Version info is not user-facing; show connection state only.
+    pill.textContent = I18N.t('common.online');
     pill.className = 'online';
   } catch (e) {
     const pill = document.getElementById('status-pill');
@@ -106,6 +107,7 @@ async function loadStatus() {
       _tiktokLiveState = data.tiktok_live;
     }
     _updateTiktokStatusDisplay();
+    updateGiftImageProgress(data.gift_images);
   } catch (e) {
     const el = document.getElementById('system-info');
     if (el) el.innerHTML = '<span class="log-err">' + I18N.t('status.failedLoad', { msg: escapeHtml(e.message) }) + '</span>';
@@ -168,6 +170,40 @@ function renderLiveStats(data) {
       '<span class="status-card__value ' + s.class + '">' + escapeHtml(String(s.value)) + '</span>' +
     '</div>'
   ).join('');
+}
+
+/**
+ * Show or hide the sidebar gift-image download progress indicator.
+ *
+ * @param {object|null} progress Snapshot from `/status` or a
+ *   `gift_images.progress` SSE event with `active`, `total`, `downloaded`
+ *   and `failed` fields.
+ */
+function updateGiftImageProgress(progress) {
+  const box = document.getElementById('gift-image-progress');
+  const text = document.getElementById('gift-image-progress-text');
+  const fill = document.getElementById('gift-image-progress-fill');
+  if (!box || !text || !fill) return;
+  const state = progress || {};
+  if (state.active !== true) {
+    box.classList.add('hidden');
+    return;
+  }
+  const total = Number(state.total) || 0;
+  const downloaded = Number(state.downloaded) || 0;
+  const failed = Number(state.failed) || 0;
+  let label = I18N.t('status.giftImagesLoading');
+  if (total > 0) {
+    label = I18N.t('status.giftImagesProgress', { downloaded, total });
+    if (failed > 0) label += ' · ' + I18N.t('status.giftImagesFailed', { failed });
+  }
+  text.textContent = label;
+  box.title = label;
+  const pct = total > 0
+    ? Math.min(100, Math.round(((downloaded + failed) / total) * 100))
+    : 10;
+  fill.style.width = pct + '%';
+  box.classList.remove('hidden');
 }
 
 /** Update the TikTok status indicator, falling back to a recent event while the live state is unknown. */

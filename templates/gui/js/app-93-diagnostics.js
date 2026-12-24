@@ -58,8 +58,8 @@ class DiagnosticsView {
     const degraded = data.degraded_components || [];
     const failed = data.failed_components || [];
     const row = (label, value) =>
-      '<div class="diag-stat"><span class="diag-stat-label">' + label + '</span>' +
-      '<span class="diag-stat-value">' + value + '</span></div>';
+      '<div class="diag-stat"><span class="diag-stat-label">' + escapeHtml(String(label)) + '</span>' +
+      '<span class="diag-stat-value">' + escapeHtml(String(value)) + '</span></div>';
     const list = (items, emptyKey, cls) => items.length
       ? '<ul class="diag-component-list ' + cls + '">' +
         items.map(c => '<li>' + escapeHtml(c) + '</li>').join('') + '</ul>'

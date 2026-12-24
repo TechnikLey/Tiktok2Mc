@@ -239,6 +239,77 @@ body {
 #tiktok-status-pill.online { background: var(--color-success-subtle); color: var(--color-success); }
 #tiktok-status-pill.offline { background: var(--color-danger-subtle); color: var(--color-danger); }
 #tiktok-status-pill.connecting { background: var(--color-warning-subtle); color: var(--color-warning); }
+.tiktok-quick-enable {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+  box-shadow: 0 0 0 2px var(--color-accent-subtle);
+}
+.sidebar.icons .tiktok-quick-enable {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
+  border-radius: var(--radius-full);
+  align-self: center;
+  box-shadow: none;
+}
+.sidebar.icons .tiktok-quick-enable span { display: none; }
+.gift-image-progress {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-elevated);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+.gift-image-progress__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  line-height: 1.3;
+}
+.gift-image-progress__spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--color-border);
+  border-top-color: var(--color-accent);
+  animation: gift-image-spin 0.8s linear infinite;
+}
+@keyframes gift-image-spin { to { transform: rotate(360deg); } }
+.gift-image-progress__bar {
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--color-border);
+  overflow: hidden;
+}
+.gift-image-progress__fill {
+  height: 100%;
+  width: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  transition: width var(--transition-fast);
+}
+.sidebar.icons .gift-image-progress {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
+  border-radius: var(--radius-full);
+  align-items: center;
+  justify-content: center;
+}
+.sidebar.icons .gift-image-progress__label span:not(.gift-image-progress__spinner),
+.sidebar.icons .gift-image-progress__bar { display: none; }
 .theme-toggle {
   display: inline-flex;
   align-items: center;
@@ -1568,27 +1639,37 @@ tr:last-child td { border-bottom: none; }
 /* ─── Diagnostics view ─── */
 .diag-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: var(--space-3);
   margin-bottom: var(--space-4);
 }
 .diag-stat {
-  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  background: var(--color-elevated);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
 }
 .diag-stat-label {
+  display: block;
   font-size: var(--text-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  margin-bottom: var(--space-1);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 .diag-stat-value {
-  font-size: var(--text-lg);
+  display: block;
+  font-size: var(--text-xl);
   font-weight: var(--weight-semibold);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 .diag-stat-value.diag-ok { color: var(--color-success); }
 .diag-stat-value.diag-warn { color: var(--color-warning); }
@@ -1633,6 +1714,11 @@ tr:last-child td { border-bottom: none; }
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
+}
+.diag-table-head span,
+.diag-table-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .diag-code { font-family: var(--font-mono); font-weight: var(--weight-semibold); }
 .diag-severity {

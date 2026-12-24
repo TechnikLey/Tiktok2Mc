@@ -157,6 +157,7 @@
 
     'nav.connecting': 'Connecting...',
     'nav.tiktokStatus': 'TikTok Live connection status',
+    'nav.tiktokQuickEnable': 'Reconnect TikTok',
     'nav.shutdown': 'Shutdown',
     'nav.language': 'Language',
     'lang.en': 'English',
@@ -246,6 +247,10 @@
     'status.eventsPerMinute': 'Events/Min',
     'status.giftValueToday': 'Gift Value Today',
     'status.noLiveData': 'No live data available (bridge not connected)',
+    'status.giftImagesLoading': 'Downloading gift images...',
+    'status.giftImagesProgress': 'Gift images: {downloaded}/{total}',
+    'status.giftImagesFailed': 'Gift images: {failed} failed',
+    'status.giftImagesError': 'Gift images unavailable',
 
     /* ── Plugins ── */
     'plugins.title': 'Plugins',
@@ -1471,6 +1476,7 @@
 
     'nav.connecting': 'Verbinde...',
     'nav.tiktokStatus': 'TikTok-Live-Verbindungsstatus',
+    'nav.tiktokQuickEnable': 'TikTok verbinden',
     'nav.shutdown': 'Beenden',
     'nav.language': 'Sprache',
     'lang.en': 'English',
@@ -1560,6 +1566,10 @@
     'status.eventsPerMinute': 'Events/Min',
     'status.giftValueToday': 'Geschenk-Wert heute',
     'status.noLiveData': 'Keine Live-Daten verfügbar (Bridge nicht verbunden)',
+    'status.giftImagesLoading': 'Gift-Bilder werden geladen...',
+    'status.giftImagesProgress': 'Gift-Bilder: {downloaded}/{total}',
+    'status.giftImagesFailed': 'Gift-Bilder: {failed} fehlgeschlagen',
+    'status.giftImagesError': 'Gift-Bilder nicht verfügbar',
 
     /* ── Plugins ── */
     'plugins.title': 'Plugins',

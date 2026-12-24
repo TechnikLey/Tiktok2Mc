@@ -1507,7 +1507,9 @@ def cmd_app(args):
             with ThreadPoolExecutor(max_workers=threads) as pool:
                 pool.map(copy_one, all_files)
 
-        sync_folder("assets", OUT_DIR / "core" / "assets")
+        # Gift icons are downloaded on app start into the persistent
+        # <root>/core/assets/gifts_picture instead of being shipped.
+        sync_folder("assets", OUT_DIR / "core" / "assets", exclude=["gifts_picture/**"])
         sync_folder(
             "templates", OUT_DIR / "core" / "templates", exclude=["gui/node_modules/**"]
         )

@@ -161,7 +161,8 @@ describe('loadHealth', () => {
     });
     const pill = document.getElementById('status-pill');
     await loadHealth();
-    expect(pill.textContent).toContain('v2.0.0');
+    expect(pill.textContent).toBe('Online');
+    expect(pill.textContent).not.toContain('v2.0.0');
     expect(pill.className).toBe('online');
   });
 
@@ -171,6 +172,29 @@ describe('loadHealth', () => {
     await loadHealth();
     expect(pill.textContent).toBe('Offline');
     expect(pill.className).toBe('offline');
+  });
+});
+
+/* ─── updateGiftImageProgress ─── */
+describe('updateGiftImageProgress', () => {
+  it('hides indicator when inactive', () => {
+    updateGiftImageProgress({ active: true, total: 5, downloaded: 2, failed: 0 });
+    updateGiftImageProgress({ active: false, total: 5, downloaded: 5, failed: 0 });
+    expect(document.getElementById('gift-image-progress').classList.contains('hidden')).toBe(true);
+  });
+
+  it('shows indeterminate label before the total is known', () => {
+    updateGiftImageProgress({ active: true, total: 0, downloaded: 0, failed: 0 });
+    expect(document.getElementById('gift-image-progress').classList.contains('hidden')).toBe(false);
+    expect(document.getElementById('gift-image-progress-text').textContent).toMatch(/gift images/i);
+  });
+
+  it('shows count and progress percentage and includes failures', () => {
+    updateGiftImageProgress({ active: true, total: 20, downloaded: 7, failed: 3 });
+    const text = document.getElementById('gift-image-progress-text').textContent;
+    expect(text).toContain('7/20');
+    expect(text).toContain('3 failed');
+    expect(document.getElementById('gift-image-progress-fill').style.width).toBe('50%');
   });
 });
 
@@ -191,6 +215,24 @@ describe('loadStatus', () => {
     await loadStatus();
     expect(el.innerHTML).toContain('running');
     expect(el.innerHTML).toContain('2 / 4');
+  });
+
+  it('restores gift image progress from status payload', async () => {
+    globalThis.fetch = async () => ({
+      ok: true, status: 200, statusText: 'OK',
+      json: async () => ({
+        server: 'running',
+        plugins_active: 0,
+        plugins_total: 0,
+        config_loaded: true,
+        uptime_seconds: 1,
+        gift_images: { active: true, total: 10, downloaded: 3, failed: 0 },
+      }),
+    });
+    await loadStatus();
+    const box = document.getElementById('gift-image-progress');
+    expect(box.classList.contains('hidden')).toBe(false);
+    expect(document.getElementById('gift-image-progress-text').textContent).toContain('3/10');
   });
 
   it('shows error on failure', async () => {
@@ -860,6 +902,42 @@ describe('EventTester TikTok connection state', () => {
     expect(document.getElementById('confirm-title').textContent).toBe('Toggle TikTok Connection');
     document.getElementById('btn-confirm-cancel').click();
     await promise;
+  });
+
+  it('shows the sidebar quick-enable shortcut only while the connection is disabled', () => {
+    seedTesterDom('testuser');
+    eventTester._updateTiktokStateUI();
+    expect(document.getElementById('btn-tiktok-quick-enable').classList.contains('hidden')).toBe(true);
+    _tiktokConnectDisabled = true;
+    eventTester._updateTiktokStateUI();
+    expect(document.getElementById('btn-tiktok-quick-enable').classList.contains('hidden')).toBe(false);
+  });
+
+  it('re-enables TikTok in one click from the sidebar shortcut without a dialog', async () => {
+    seedTesterDom('testuser');
+    _tiktokConnectDisabled = true;
+    eventTester._updateTiktokStateUI();
+    let posted = false;
+    globalThis.fetch = async () => {
+      posted = true;
+      return { ok: true, status: 200, statusText: 'OK', json: async () => ({ status: 'ok', connected: true }) };
+    };
+    await eventTester.quickEnableTiktok();
+    expect(posted).toBe(true);
+    expect(_tiktokConnectDisabled).toBe(false);
+    expect(document.getElementById('confirm-dialog').classList.contains('hidden')).toBe(true);
+    expect(document.getElementById('btn-tiktok-quick-enable').classList.contains('hidden')).toBe(true);
+  });
+});
+
+/* ─── Hooks view ─── */
+describe('Hooks view', () => {
+  it('provides a management section and renders the empty state when there are no hooks', () => {
+    expect(document.getElementById('view-hooks')).not.toBeNull();
+    expect(document.getElementById('view-hooks').textContent).toContain('Hook Management');
+    currentHooks = [];
+    renderHookManager();
+    expect(document.getElementById('hook-manager-table').textContent).toContain('No hooks found.');
   });
 });
 

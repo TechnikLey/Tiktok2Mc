@@ -140,6 +140,14 @@ function switchViewNow(viewId) {
     pluginEditor._detachInputListeners();
     document.getElementById('plugin-review-modal')?.classList.add('hidden');
   }
+  // Close inline hook config if open
+  const hookInline = document.getElementById('hooks-config-section');
+  if (hookInline && !hookInline.classList.contains('hidden')) {
+    hookInline.classList.add('hidden');
+    document.getElementById('hook-list-section')?.classList.remove('hidden');
+    hookEditor._detachInputListeners();
+    document.getElementById('hook-review-modal')?.classList.add('hidden');
+  }
   // Close inline builtin config if open
   const builtinInline = document.getElementById('builtins-config-section');
   if (builtinInline && !builtinInline.classList.contains('hidden')) {

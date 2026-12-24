@@ -152,6 +152,7 @@ const appGlobals = {
   "toggleMobileSidebar": "writable",
   "toTitle": "writable",
   "triggerToolUpdate": "writable",
+  "updateGiftImageProgress": "writable",
   "updateRestartBanner": "writable",
   "validateServerCreateForm": "writable",
   "validateServerCustomForm": "writable",

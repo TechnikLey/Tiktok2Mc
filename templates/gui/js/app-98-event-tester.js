@@ -175,23 +175,36 @@ class EventTester {
     this._renderGiftSelect(filtered);
   }
 
-  /** Toggle the TikTok connection from the tester. */
-  async toggleTiktok() {
+  /** Re-enable the TikTok connection in one click from the sidebar shortcut. */
+  async quickEnableTiktok() {
+    if (!_tiktokConnectDisabled) return;
+    await this.toggleTiktok(true);
+  }
+
+  /**
+   * Toggle the TikTok connection from the tester.
+   *
+   * @param {boolean} [skipConfirmOnEnable=false] - skip the confirmation dialog when turning the connection on
+   */
+  async toggleTiktok(skipConfirmOnEnable = false) {
     if (this._cooldown) {
       this._showError(I18N.t('triggers.pleaseWait'));
       return;
     }
     const turningOff = !_tiktokConnectDisabled;
-    const confirmed = await showConfirmDialog(
-      turningOff && _tiktokLiveState === true
-        ? I18N.t('triggers.disconnectTitle')
-        : I18N.t('triggers.toggleTitle'),
-      turningOff && _tiktokLiveState === true
-        ? I18N.t('triggers.disconnectWarning')
-        : I18N.t('triggers.turnWarning', { state: turningOff ? I18N.t('triggers.off') : I18N.t('triggers.on') }),
-      I18N.t('triggers.toggle'),
-      'btn-danger'
-    );
+    let confirmed = true;
+    if (!(skipConfirmOnEnable && !turningOff)) {
+      confirmed = await showConfirmDialog(
+        turningOff && _tiktokLiveState === true
+          ? I18N.t('triggers.disconnectTitle')
+          : I18N.t('triggers.toggleTitle'),
+        turningOff && _tiktokLiveState === true
+          ? I18N.t('triggers.disconnectWarning')
+          : I18N.t('triggers.turnWarning', { state: turningOff ? I18N.t('triggers.off') : I18N.t('triggers.on') }),
+        I18N.t('triggers.toggle'),
+        'btn-danger'
+      );
+    }
     if (!confirmed) return;
 
     this._cooldown = true;
@@ -242,6 +255,8 @@ class EventTester {
     label.className = labelCls;
     btn.textContent = I18N.t('triggers.toggleConnection');
     btn.className = 'btn btn--secondary';
+    const quickBtn = document.getElementById('btn-tiktok-quick-enable');
+    if (quickBtn) quickBtn.classList.toggle('hidden', !_tiktokConnectDisabled);
   }
 
   /** Set the tester status message and style. */

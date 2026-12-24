@@ -2,12 +2,10 @@
 
 import json
 import logging
-import re
 from typing import cast
 
 from fastapi import APIRouter, HTTPException
 
-import core.paths
 from core.api.models import (
     ActionsResponse,
     ActionsUpdateRequest,
@@ -48,43 +46,34 @@ def _parse_triggers() -> list[ActionTrigger]:
 def _normalize_name(name: str) -> str:
     """Normalise a display name for gift-image matching.
 
-    Lowercases, treats underscores and punctuation as spaces, and collapses
-    repeated whitespace."""
+    Delegates to :func:`core.gift_sync.normalize_gift_name` so catalog sync
+    and the API resolve filenames identically."""
+    from core.gift_sync import normalize_gift_name
 
-    name = name.lower().strip()
-    name = name.replace("_", " ")
-    name = re.sub(r"[^a-z0-9\s]", " ", name)
-    name = re.sub(r"\s+", " ", name)
-    return name.strip()
+    return normalize_gift_name(name)
 
 
 def _build_gift_image_map() -> dict[str, str]:
     """Map normalised gift names to served image URLs.
 
-    Checks the active versioned app directory first, then the install root.
-    Missing directories simply produce an empty map."""
+    Uses :func:`core.paths.get_gift_pictures_dir` for the same directory the
+    static mount and automatic icon downloads use. PNG files take precedence
+    when several extensions share a normalised name. Missing directories
+    simply produce an empty map."""
+    from core.paths import GIFT_IMAGE_EXTENSIONS, get_gift_pictures_dir
 
-    try:
-        from core.paths import get_active_app_dir
-
-        active = get_active_app_dir()
-    except Exception:
-        active = None
-    root = core.paths.get_root_dir()
-    candidates = []
-    if active is not None:
-        candidates.append(active / "core" / "assets" / "gifts_picture")
-    candidates.append(root / "core" / "assets" / "gifts_picture")
-    candidates.append(root / "assets" / "gifts_picture")
-    pics_dir = next((p for p in candidates if p.exists()), None)
-    if pics_dir is None:
+    pics_dir = get_gift_pictures_dir()
+    if not pics_dir.is_dir():
         return {}
     mapping = {}
-    for f in pics_dir.iterdir():
-        if f.suffix.lower() != ".png":
+    for f in sorted(
+        pics_dir.iterdir(), key=lambda p: (p.suffix.lower() != ".png", p.name)
+    ):
+        if not f.is_file() or f.suffix.lower() not in GIFT_IMAGE_EXTENSIONS:
             continue
         normalized = _normalize_name(f.stem)
-        mapping[normalized] = f"/gifts-pictures/{f.name}"
+        if normalized:
+            mapping.setdefault(normalized, f"/gifts-pictures/{f.name}")
     return mapping
 
 
@@ -224,15 +213,24 @@ def get_gifts():
 
 @router.post("/gifts/sync")
 def sync_gifts_catalog(body: GiftSyncRequest | None = None):
-    """Fetch and persist an updated gift catalog (``POST /gifts/sync``)."""
+    """Refresh the gift catalog and trigger background image loading.
+
+    The HTTP response returns the catalog diff immediately; missing gift
+    images are downloaded asynchronously by the shared gift image loader so
+    the request never waits on hundreds of CDN requests.
+    """
     import core.gift_sync as gift_sync
 
     if body is None:
         body = GiftSyncRequest()
     try:
-        return gift_sync.sync_gifts(source=body.source)
+        result = gift_sync.sync_gifts(source=body.source, download_images=False)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+    from core.api.gift_image_loader import get_gift_image_loader
+
+    get_gift_image_loader().start(source=body.source)
+    return result
 
 
 @router.get("/actions/scripts")
