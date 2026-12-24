@@ -685,58 +685,36 @@ describe('ActionsEditor', () => {
       currentConfig = origConfig;
     });
 
-    it('sends send_minecraft_reload=true when restart now is chosen', async () => {
+    it('reloads actions without opening a restart dialog', async () => {
       currentConfig = { rcon: { enabled: true } };
       let captured;
-      postJSON = async (url, body) => { captured = { url, body }; };
-      showToast = () => {};
-      let pending = null;
-      setRestartPending = (p) => { pending = p; };
-      const dlg = document.getElementById('actions-restart-dialog');
-      dlg.classList.add('hidden');
-
-      const promise = actionsEditor._askAndReloadActions();
-      document.getElementById('btn-actions-restart-now').click();
-      await promise;
-
-      expect(captured.url).toBe('/reload');
-      expect(captured.body.send_minecraft_reload).toBe(true);
-      expect(pending).toBe(null);
-    });
-
-    it('does not restart and marks restart pending when later is chosen', async () => {
-      currentConfig = { rcon: { enabled: true } };
-      let captured;
-      postJSON = async (url, body) => { captured = { url, body }; };
-      showToast = () => {};
-      let pending = null;
-      setRestartPending = (p) => { pending = p; };
-      const dlg = document.getElementById('actions-restart-dialog');
-      dlg.classList.add('hidden');
-
-      const promise = actionsEditor._askAndReloadActions();
-      document.getElementById('btn-actions-restart-later').click();
-      await promise;
-
-      expect(captured.body.send_minecraft_reload).toBe(false);
-      expect(pending).toBe(true);
-    });
-
-    it('skips the dialog when rcon is disabled', async () => {
-      currentConfig = { rcon: { enabled: false } };
-      let captured;
-      postJSON = async (url, body) => { captured = body; };
-      showToast = () => {};
+      let toastMsg = '';
       let pending = 'untouched';
+      postJSON = async (url, body) => { captured = { url, body }; };
+      showToast = (msg) => { toastMsg = msg; };
       setRestartPending = (p) => { pending = p; };
       const dlg = document.getElementById('actions-restart-dialog');
       dlg.classList.add('hidden');
 
       await actionsEditor._askAndReloadActions();
 
-      expect(captured.send_minecraft_reload).toBe(false);
-      expect(pending).toBe(true);
+      expect(captured.url).toBe('/reload');
+      expect(captured.body).toEqual({ config: false, actions: true, send_minecraft_reload: false });
       expect(dlg.classList.contains('hidden')).toBe(true);
+      expect(pending).toBe('untouched');
+      expect(toastMsg).toMatch(/saved/i);
+    });
+
+    it('does not request minecraft reload when rcon is disabled', async () => {
+      currentConfig = { rcon: { enabled: false } };
+      let captured;
+      postJSON = async (url, body) => { captured = body; };
+      showToast = () => {};
+      setRestartPending = () => { throw new Error('should not set restart pending'); };
+
+      await actionsEditor._askAndReloadActions();
+
+      expect(captured.send_minecraft_reload).toBe(false);
     });
   });
 });

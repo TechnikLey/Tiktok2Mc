@@ -118,6 +118,8 @@ function connectLogStream() {
 
 /* ─── Datapack Function Change ─── */
 
+let _datapackRestartPromptOpen = false;
+
 /**
  * Ask the user whether to restart the Minecraft servers after the bridge
  * reports that datapack function content changed (from datapack.changed SSE).
@@ -129,6 +131,8 @@ function connectLogStream() {
  * @param {object} payload - {changed: boolean, instances: string[]} from the bridge.
  */
 function handleDatapackFunctionChange(payload) {
+  if (_datapackRestartPromptOpen) return;
+  _datapackRestartPromptOpen = true;
   const instances = Array.isArray(payload.instances) && payload.instances.length
     ? payload.instances
     : ['default'];
@@ -157,7 +161,8 @@ function handleDatapackFunctionChange(payload) {
         }
       });
     })
-    .catch((e) => showToast(e.message || I18N.t('common.unknown'), 'error'));
+    .catch((e) => showToast(e.message || I18N.t('common.unknown'), 'error'))
+    .finally(() => { _datapackRestartPromptOpen = false; });
 }
 
 /* ─── Degraded Component Banner ─── */

@@ -768,19 +768,15 @@ class ActionsEditor {
     }
   }
 
-  /** Trigger an actions reload and optionally ask the Minecraft server to reload. */
+  /**
+   * Trigger an actions reload after saving.
+   *
+   * The bridge emits a ``datapack.changed`` event when a server restart is
+   * actually needed, so this method does not show a second restart prompt.
+   */
   async _askAndReloadActions() {
-    let sendReload = false;
-    if (currentConfig && currentConfig.rcon && currentConfig.rcon.enabled) {
-      sendReload = await this._askServerRestart();
-    }
-    await postJSON('/reload', { config: false, actions: true, send_minecraft_reload: sendReload });
-    if (sendReload) {
-      showToast(I18N.t('actions.savedReload'), 'success');
-    } else {
-      showToast(I18N.t('actions.savedRunReload'), 'info');
-      setRestartPending(true);
-    }
+    await postJSON('/reload', { config: false, actions: true, send_minecraft_reload: false });
+    showToast(I18N.t('actions.savedRunReload'), 'info');
   }
 
   /**
