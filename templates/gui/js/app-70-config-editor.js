@@ -1171,7 +1171,7 @@ class ConfigEditor {
       currentConfig = JSON.parse(JSON.stringify(this.data));
       this._updateSaveButton();
       await loadConfig();
-      await postJSON('/reload', {});
+      await postJSON('/reload', { actions: false, comment_commands: false });
       if (rconPasswordSet) {
         await postJSON('/server/restart', {});
       }

@@ -228,7 +228,7 @@ async function wizardSave() {
     }
     cfg.rcon.enabled = true;
     await putJSON('/config', { config: cfg, backup: true });
-    await postJSON('/reload', {});
+    await postJSON('/reload', { actions: false, comment_commands: false });
     if (cfg.rcon && cfg.rcon.password) {
       await postJSON('/server/restart', {});
       log('Setup saved and Minecraft Server restart requested.');

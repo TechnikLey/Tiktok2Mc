@@ -104,7 +104,7 @@ async function _saveAllEditors() {
     pluginChanged = true;
   }
 
-  await postJSON('/reload', {});
+  await postJSON('/reload', { actions: false, comment_commands: false });
   if (rconPasswordSet) {
     await postJSON('/server/restart', {});
   }
