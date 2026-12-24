@@ -53,10 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Portable ZIP/tarball downloads** - Portable downloads are no longer offered. If you used an older portable version, install the new installer once; after that, updates work automatically.
 - **Separate update progress window** - Updates no longer open a separate progress window. The launcher shows the update status instead.
 - **Remove the `?` button on the bottem left** - The `?` button in the bottom left of the dashboard was removed because it was not provide useful information.
+- **Version number removed** - The sidebar no longer shows the internal version number above the TikTok live status.
 
 ### Fixed
 
-- **Live status area cleaned up** - The sidebar no longer shows the internal version number above the TikTok live status.
 - **Hooks tab no longer looks empty** - When no hooks are installed, the Hooks tab now shows a clear message instead of a blank page.
 - **Diagnostics page easier to read** - The numbers and labels on the Diagnostics page are now displayed clearly.
 - **Outdated gift names and missing gifts** - The gift list was missing many newer TikTok gifts and some renamed gifts still had old names. The gift list now updates automatically.
