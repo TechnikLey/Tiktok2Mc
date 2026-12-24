@@ -1293,18 +1293,41 @@ def _open_window(url: str, is_launcher: bool = False) -> None:
         _nav_lock = _threading.Lock()
 
         def _poll_api():
-            """Watch for the API to come online.
+            """Watch for the API to come online and switch the launcher safely.
 
-            The launcher page owns navigation. This poller only logs readiness;
-            forcing ``load_url`` from Python races with in-flight pywebview API
-            calls in the launcher (see crash report: missing
-            ``_returnValuesCallbacks.get_update_status`` callback).
+            The launcher JS also tries to navigate, but in packaged WebView2
+            file:// contexts the JS health-check can fail; Python remains the
+            reliable fallback. Before forcing navigation, ask the launcher to
+            stop its update-status polling so no in-flight ``pywebview.api``
+            callback is resolved after page teardown.
             """
             while True:
                 time.sleep(2.0)
                 try:
                     if _api_ready(timeout=1.0):
-                        log.info("API came online - launcher will switch to dashboard.")
+                        with _nav_lock:
+                            if _window is not None and hasattr(_window, "load_url"):
+                                # Give JS navigation a chance first.
+                                time.sleep(0.8)
+                                try:
+                                    _window.evaluate_js(
+                                        "window.__t2mPrepareNavigation && window.__t2mPrepareNavigation();"
+                                    )
+                                except Exception:
+                                    pass
+                                # Let any in-flight get_update_status callback settle.
+                                time.sleep(1.0)
+                                if _window is not None and hasattr(_window, "load_url"):
+                                    try:
+                                        _window.load_url(GUI_URL)
+                                        log.info(
+                                            "API came online - switched to dashboard."
+                                        )
+                                    except Exception as nav_err:
+                                        log.warning(
+                                            "Navigation to dashboard failed: %s",
+                                            nav_err,
+                                        )
                         break
                 except Exception as exc:  # poll loop must never die
                     log.debug("Poll error: %s", exc)
