@@ -9,18 +9,17 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
 
+from core.api_base import get_api_base_url
 from core.models import AppConfig
 
 log = logging.getLogger(__name__)
 
-_API_BASE = os.environ.get("API_BASE_URL", "http://127.0.0.1:29185/api/v1")
 _TIMEOUT = 5
 
 
@@ -67,7 +66,7 @@ class PluginAPIClient:
             base_url: API root; defaults to ``API_BASE_URL`` or the local control
                 plane."""
 
-        self.base_url = (base_url or _API_BASE).rstrip("/")
+        self.base_url = (base_url or get_api_base_url()).rstrip("/")
 
     def _url(self, path: str) -> str:
         """Join the API base URL with *path*."""
@@ -211,7 +210,7 @@ def register_plugin(config: AppConfig | dict[str, Any]) -> AppConfig:
     if result is None:
         raise ConnectionError(
             f"Cannot register '{body.get('name')}': "
-            f"API at {_API_BASE} unreachable or returned an error"
+            f"API at {get_api_base_url()} unreachable or returned an error"
         )
 
     log.info(

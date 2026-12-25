@@ -11,13 +11,15 @@ Lets viewers control your Spotify playback through TikTok chat.
 ## Overlay URL
 
 ```
-http://127.0.0.1:29185/api/v1/plugins/spotify-control/overlay
+http://127.0.0.1:<api.port>/api/v1/plugins/spotify-control/overlay
 ```
+
+`<api.port>` is your configured API port (default `29185`).
 
 ## How to enable
 
 1. Go to [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and create an app.
-2. Add `http://127.0.0.1:29185/api/v1/plugins/oauth/callback?name=spotify-control` as a Redirect URI.
+2. Add `http://127.0.0.1:<api.port>/api/v1/plugins/oauth/callback?name=spotify-control` as a Redirect URI (using the resolved API port).
 3. Enter your **Client ID** and **Client Secret** in the Dashboard (Plugins → Spotify Control → Config), or directly in `plugins/spotify/config.yaml`.
 4. Enable the plugin in the Dashboard (Plugins → toggle **Spotify Control** on).
 5. On first start, your browser will open for Spotify login.
@@ -36,7 +38,7 @@ Configure via the Dashboard (Plugins → Spotify Control) or edit `plugins/spoti
 | `volume_step` | Percent change per volume up/down command | `10` |
 | `playtrack_mode` | `replace` (play immediately) or `queue` (add to queue) | `replace` |
 | `device_id` | Spotify device to control (empty = active device) | `""` |
-| `redirect_uri` | OAuth redirect URI | `http://127.0.0.1:29185/api/v1/plugins/oauth/callback?name=spotify-control` |
+| `redirect_uri` | OAuth redirect URI (`{api_port}` is resolved at runtime) | `http://127.0.0.1:{api_port}/api/v1/plugins/oauth/callback?name=spotify-control` |
 | `signal_on` | Events published to the EventBus | `["track_changed", "play", "pause"]` |
 
 ### Theme settings

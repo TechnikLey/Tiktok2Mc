@@ -17,6 +17,8 @@ from typing import Any
 
 from ruamel.yaml.error import YAMLError
 
+from core.api_base import DEFAULT_API_PORT
+
 log = logging.getLogger(__name__)
 
 RUNTIME_FILE = "ports_resolved.json"
@@ -26,7 +28,7 @@ BIND_PORTS: list[dict[str, Any]] = [
     {
         "key": "api_port",
         "config_path": "api.port",
-        "default": 29185,
+        "default": DEFAULT_API_PORT,
         "desc": "Central API server (FastAPI)",
     },
     {

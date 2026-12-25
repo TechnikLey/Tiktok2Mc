@@ -28,8 +28,8 @@ _src = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _src not in sys.path:
     sys.path.insert(0, _src)
 
-from core.api.server import DEFAULT_PORT  # noqa: E402
 from core.api.shutdown_signature import make_headers  # noqa: E402
+from core.api_base import get_api_port  # noqa: E402
 from core.crash_manager import get_crash_manager  # noqa: E402
 from core.error_codes import CHATBOT_0004  # noqa: E402
 from core.health_monitor import HealthState, get_health_monitor  # noqa: E402
@@ -48,7 +48,7 @@ BASE_DIR = get_base_dir()
 ROOT_DIR = get_root_dir()
 # The supervisor exports RESOLVED_PORT_API_PORT when port_policy.auto_resolve
 # relocated the API port; fall back to the default when unset (standalone runs).
-API_PORT = os.environ.get("RESOLVED_PORT_API_PORT", str(DEFAULT_PORT))
+API_PORT = str(get_api_port())
 API_URL = f"http://127.0.0.1:{API_PORT}"
 GUI_URL = f"{API_URL}/gui/index.html"
 # Release layout: <active-app-dir>/core/templates/gui/  |  <root>/core/templates/gui/  |  Dev: templates/gui/
@@ -963,13 +963,16 @@ class LauncherAPI:
         with _login_lock:
             return dict(_login_state)
 
-    def connect_remote(self, host: str, port: str = "29185", api_key: str = "") -> str:
+    def connect_remote(
+        self, host: str, port: str | None = None, api_key: str = ""
+    ) -> str:
         """Verify a remote TikTok2Mc instance and navigate to its dashboard.
 
+        An omitted *port* defaults to the locally resolved API port.
         Returns "ok" on success, or "error:<message>" on failure.
         """
         host = (host or "").strip()
-        port = (port or "29185").strip()
+        port = str(port or get_api_port()).strip()
         if not host:
             return "error:empty host"
 

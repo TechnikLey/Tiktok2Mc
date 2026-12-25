@@ -21,7 +21,7 @@ if _src not in sys.path:
 
 from ruamel.yaml.error import YAMLError  # noqa: E402
 
-from core.api.server import DEFAULT_PORT  # noqa: E402
+from core.api_base import get_api_port  # noqa: E402
 from core.crash_manager import get_crash_manager  # noqa: E402
 from core.health_monitor import HealthState, get_health_monitor  # noqa: E402
 from core.logger import (  # noqa: E402
@@ -39,7 +39,7 @@ log = initialize_logging(__name__)
 BASE_DIR = get_base_dir()
 # The supervisor exports RESOLVED_PORT_API_PORT when port_policy.auto_resolve
 # relocated the API port; fall back to the default when unset (standalone runs).
-API_PORT = os.environ.get("RESOLVED_PORT_API_PORT", str(DEFAULT_PORT))
+API_PORT = str(get_api_port())
 API_URL = f"http://127.0.0.1:{API_PORT}"
 
 

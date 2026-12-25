@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from core import get_base_dir, parse_args
+from core.api_base import get_api_base_url, get_api_port
 from core.health_monitor import HealthState, get_health_monitor
 from core.plugin_config import load_plugin_config
 from core.theme import load_plugin_theme, theme_css
@@ -58,8 +59,8 @@ PLUGIN_PERMISSIONS = ("store", "network", "plugins", "events")
 #  Helpers
 # ---------------------------------------------------------------------------
 
-_API_PORT = int(os.environ.get("RESOLVED_PORT_API_PORT", "29185"))
-_API_BASE = os.environ.get("API_BASE_URL", f"http://127.0.0.1:{_API_PORT}/api/v1")
+_API_PORT = get_api_port()
+_API_BASE = get_api_base_url()
 _SERVER_HOST = os.environ.get("SERVER_HOST", "127.0.0.1")
 
 

@@ -53,6 +53,7 @@ from TikTokLive.events import (
 from core import mcrcon_compat  # noqa: F401  (thread-safe mcrcon timeouts)
 from core.analytics import AnalyticsConfig, get_analytics_aggregator
 from core.api.services.datapack import sync_datapack
+from core.api_base import get_api_base_url
 from core.bridge_auth import BRIDGE_TOKEN_HEADER, read_bridge_secret
 from core.config_lock import read_config_version
 from core.crash_manager import get_crash_manager
@@ -1411,12 +1412,9 @@ async def trigger_worker():
                 ctx.trigger_queue.task_done()
 
 
-# Central API base URL. The supervisor exports RESOLVED_PORT_API_PORT when
-# the port scanner had to relocate the API — honour it like the webhook
-# port above instead of assuming the default.
-API_BASE = "http://127.0.0.1:{}/api/v1".format(
-    os.environ.get("RESOLVED_PORT_API_PORT", "29185")
-)
+# Central API base URL. Resolved from RESOLVED_PORT_API_PORT (exported by
+# the supervisor) or API_BASE_URL, falling back to the default port.
+API_BASE = get_api_base_url()
 
 
 def _api_post_headers() -> dict[str, str]:

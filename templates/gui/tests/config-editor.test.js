@@ -69,6 +69,31 @@ describe('ConfigEditor', () => {
     });
   });
 
+  /* ─── advanced mode ─── */
+  describe('advanced mode', () => {
+    it('locks rcon.enabled until advanced mode is unlocked', () => {
+      editor._advancedMode = false;
+      editor.open({ rcon: { enabled: true, port: 25575 } });
+      expect(editor.content.querySelector('input[data-path="rcon.enabled"]')).toBeNull();
+      expect(Array.from(editor.content.querySelectorAll('.editor-field--locked'))
+        .some((el) => el.textContent.includes('Enabled'))).toBe(true);
+
+      editor._advancedMode = true;
+      editor.render();
+      expect(editor.content.querySelector('input[data-path="rcon.enabled"]')).not.toBeNull();
+    });
+
+    it('locks api.port until advanced mode is unlocked', () => {
+      editor._advancedMode = false;
+      editor.open({ api: { port: 29185 } });
+      expect(editor.content.querySelector('input[data-path="api.port"]')).toBeNull();
+
+      editor._advancedMode = true;
+      editor.render();
+      expect(editor.content.querySelector('input[data-path="api.port"]')).not.toBeNull();
+    });
+  });
+
   /* ─── nested settings ─── */
   describe('nested settings', () => {
     it('renders the like rate limit controls', () => {

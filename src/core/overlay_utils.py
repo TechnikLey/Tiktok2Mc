@@ -12,13 +12,12 @@ import logging
 import urllib.error
 import urllib.request
 
+from core.api_base import get_api_base_url
 from core.overlay_base import (
     OverlayManagerBase,
 )
 
 log = logging.getLogger(__name__)
-
-API_BASE = "http://127.0.0.1:29185/api/v1"
 
 
 # ---------------------------------------------------------------------------
@@ -57,7 +56,7 @@ class OverlayManager(OverlayManagerBase):
                 }
             ).encode()
             req = urllib.request.Request(
-                f"{API_BASE}/overlay/display",
+                f"{get_api_base_url()}/overlay/display",
                 data=body,
                 headers={"Content-Type": "application/json"},
                 method="POST",

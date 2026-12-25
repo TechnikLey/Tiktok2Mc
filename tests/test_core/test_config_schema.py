@@ -62,6 +62,13 @@ class TestSchemaDeclarations:
         assert config_schema.get_field("like_triggers[3].every") is not None
         assert config_schema.get_field("like_triggers[0].enabled") is not None
 
+    def test_api_port_is_advanced_with_valid_range(self) -> None:
+        field = config_schema.get_field("api.port")
+        assert field is not None
+        assert field.advanced is True
+        assert field.min == 1
+        assert field.max == 65535
+
 
 class TestSchemaValidation:
     def test_default_config_passes_backend_validation(self) -> None:

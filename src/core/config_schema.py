@@ -24,6 +24,8 @@ from dataclasses import field as dc_field
 from dataclasses import replace as dc_replace
 from typing import Any
 
+from core.api_base import DEFAULT_API_PORT
+
 logger = logging.getLogger(__name__)
 
 CATEGORY_LABELS_DE: dict[str, str] = {
@@ -224,8 +226,23 @@ SECTIONS: tuple[ConfigSection, ...] = (
         title_de="API-Server",
         desc_de="Konfiguration des zentralen API-Servers, der das Dashboard und die interne Kommunikation antreibt.",
         yaml_header="# ---------------------------------------------------------------------------\n#  API SERVER CONFIGURATION\n# ---------------------------------------------------------------------------\n# The central API server address and port.\n# Interactive API documentation: http://localhost:<port>/docs\napi:\n",
-        yaml_body="  # Port that the central API server listens on (default: 29185).\n  # Change this if you have another service on the same port.\n  port: 29185\n",
-        fields=(F(path="api.port", type="number", default=29185),),
+        yaml_body=(
+            f"  # Port that the central API server listens on (default: {DEFAULT_API_PORT}).\n"
+            "  # Change this if you have another service on the same port.\n"
+            f"  port: {DEFAULT_API_PORT}\n"
+        ),
+        fields=(
+            F(
+                path="api.port",
+                type="number",
+                default=DEFAULT_API_PORT,
+                advanced=True,
+                min=1,
+                max=65535,
+                help_en="Port that the central API server listens on. Default: 29185. Only change if you need a different port; the dashboard and internal services follow this setting.",
+                help_de="Port, auf dem der zentrale API-Server lauscht. Standard: 29185. Nur ändern, wenn du einen anderen Port benötigst; Dashboard und interne Dienste folgen dieser Einstellung.",
+            ),
+        ),
     ),
     ConfigSection(
         key="server_host",
@@ -243,8 +260,8 @@ SECTIONS: tuple[ConfigSection, ...] = (
                 default="127.0.0.1",
                 advanced=False,
                 required=True,
-                help_en='Controls which network interfaces the servers listen on. "127.0.0.1" means local access only (default, safe). "0.0.0.0" allows access from other devices on your network. The central API always runs on port 29185.',
-                help_de='Steuert, an welchen Netzwerkschnittstellen die Server lauschen. "127.0.0.1" bedeutet nur lokaler Zugriff (Standard, sicher). "0.0.0.0" erlaubt Zugriff von anderen Geräten in deinem Netzwerk. Der zentrale API-Server läuft immer auf Port 29185.',
+                help_en='Controls which network interfaces the servers listen on. "127.0.0.1" means local access only (default, safe). "0.0.0.0" allows access from other devices on your network. The API port is configured under api.port.',
+                help_de='Steuert, an welchen Netzwerkschnittstellen die Server lauschen. "127.0.0.1" bedeutet nur lokaler Zugriff (Standard, sicher). "0.0.0.0" erlaubt Zugriff von anderen Geräten in deinem Netzwerk. Der API-Port wird unter api.port konfiguriert.',
                 pattern="^(\\d{1,3}\\.){3}\\d{1,3}$|^0\\.0\\.0\\.0$|^127\\.0\\.0\\.1$",
                 pattern_message_en="Must be a valid IP address like 127.0.0.1 or 0.0.0.0.",
                 pattern_message_de="Muss eine gültige IP-Adresse wie 127.0.0.1 oder 0.0.0.0 sein.",
@@ -391,6 +408,7 @@ SECTIONS: tuple[ConfigSection, ...] = (
                 path="rcon.enabled",
                 type="boolean",
                 default=True,
+                advanced=True,
                 help_en="RCON allows the tool to send commands to your Minecraft server. IMPORTANT: Keep this enabled — disabling it breaks most functionality.",
                 help_de="RCON erlaubt dem Tool, Befehle an deinen Minecraft-Server zu senden. WICHTIG: Lasse dies aktiviert — Deaktivieren bricht die meisten Funktionen.",
             ),
@@ -1022,7 +1040,7 @@ SECTIONS: tuple[ConfigSection, ...] = (
         desc_en="Checks for new versions on startup and installs them automatically. Strongly recommended.",
         title_de="Auto-Updater",
         desc_de="Überprüft beim Start auf neue Versionen und installiert sie automatisch. Dringend empfohlen.",
-        yaml_header="# --- AUTO-UPDATER ---\n# Checks for new versions on startup and installs them automatically.\n# It is strongly recommended to keep this enabled.\n# You can also check for updates manually via the API:\n#   GET http://localhost:29185/api/v1/updates/check\nupdate:\n",
+        yaml_header="# --- AUTO-UPDATER ---\n# Checks for new versions on startup and installs them automatically.\n# It is strongly recommended to keep this enabled.\n# You can also check for updates manually via the API:\n#   GET http://localhost:<api.port>/api/v1/updates/check\nupdate:\n",
         yaml_body="  enabled: true\n\n  # When true, updates are installed automatically on startup.\n  # When false, you will be notified in the GUI when an update is\n  # available and can install it manually from the Updates tab.\n  auto_install: true\n\n  # Maximum number of update log files to keep in logs/update_logs/.\n  #  0  = delete all logs after each update\n  #  -1 = never delete logs\n  max_update_logs: 20\n",
         fields=(
             F(

@@ -201,7 +201,7 @@ The built-in overlay subsystem displays text messages on stream. It runs as a co
 
 ## `update`
 
---- AUTO-UPDATER --- Checks for new versions on startup and installs them automatically. It is strongly recommended to keep this enabled. You can also check for updates manually via the API: GET http://localhost:29185/api/v1/updates/check
+--- AUTO-UPDATER --- Checks for new versions on startup and installs them automatically. It is strongly recommended to keep this enabled. You can also check for updates manually via the API: GET http://localhost:<api.port>/api/v1/updates/check
 
 - **`enabled`** (default: `true`)
 - **`auto_install`** — When true, updates are installed automatically on startup. When false, you will be notified in the GUI when an update is available and can install it manually from the Updates tab (default: `true`)

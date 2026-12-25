@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 
 import requests
 
+from core.api_base import DEFAULT_API_PORT, get_api_port
 from core.base_plugin import BasePlugin
 from core.secure_storage import secure_storage
 from core.yaml_utils import load_yaml, save_yaml
@@ -22,9 +23,31 @@ SPOTIFY_API = "https://api.spotify.com/v1"
 SPOTIFY_AUTH = "https://accounts.spotify.com/authorize"
 SPOTIFY_TOKEN = "https://accounts.spotify.com/api/token"
 SCOPES = "user-read-playback-state user-modify-playback-state user-library-modify user-read-currently-playing"
+_OAUTH_CALLBACK_PATH = "/api/v1/plugins/oauth/callback?name=spotify-control"
 
 # OAuth state values are single-use and expire after this many seconds.
 _OAUTH_STATE_TTL_SECONDS = 600
+
+
+def _resolve_redirect_uri(redirect_uri: str) -> str:
+    """Resolve the OAuth redirect URI against the effective API port.
+
+    Supports the ``{api_port}`` placeholder used by the shipped default
+    config and upgrades legacy configs that pin the old default port.
+
+    Args:
+        redirect_uri: Configured redirect URI (may be empty).
+
+    Returns:
+        Redirect URI pointing at the resolved local API port, or the
+        caller's custom URI unchanged.
+    """
+    legacy_default = f"http://127.0.0.1:{DEFAULT_API_PORT}{_OAUTH_CALLBACK_PATH}"
+    if "{api_port}" in redirect_uri:
+        return redirect_uri.replace("{api_port}", str(get_api_port()))
+    if not redirect_uri or redirect_uri == legacy_default:
+        return f"http://127.0.0.1:{get_api_port()}{_OAUTH_CALLBACK_PATH}"
+    return redirect_uri
 
 
 def validate_spotify_client_secret(secret: str) -> tuple[bool, str]:
@@ -448,9 +471,8 @@ class SpotifyControlPlugin(BasePlugin):
             log.warning("[SPOTIFY] %s", msg)
         else:
             log.debug("[SPOTIFY] %s", msg)
-        self._redirect_uri = cfg.get(
-            "redirect_uri",
-            "http://127.0.0.1:29185/api/v1/plugins/oauth/callback?name=spotify-control",
+        self._redirect_uri = _resolve_redirect_uri(
+            str(cfg.get("redirect_uri", "") or "")
         )
         self._device_id = cfg.get("device_id", "")
         self._volume_step = cfg.get("volume_step", 10)

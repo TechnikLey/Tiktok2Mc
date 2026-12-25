@@ -450,7 +450,7 @@ outbound:
 # Checks for new versions on startup and installs them automatically.
 # It is strongly recommended to keep this enabled.
 # You can also check for updates manually via the API:
-#   GET http://localhost:29185/api/v1/updates/check
+#   GET http://localhost:<api.port>/api/v1/updates/check
 update:
   enabled: true
 

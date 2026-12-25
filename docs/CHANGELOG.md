@@ -66,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **More reliable shutdown and restarts** - Starting, stopping, and restarting parts of the tool now works more reliably and avoids unnecessary error messages.
 - **Start button in the launcher** - The **Start System** button now works when the launcher is opened directly from the installed app. It no longer reports that the start program is missing.
 - **Shutdown could hang or take too long** - In some cases, the tool did not stop all parts cleanly during shutdown. This could make shutdown hang, take much longer than expected, or end with a forced stop. Shutdown now completes cleanly and much faster.
+- **API Port change could break the Tool** - When the API port was changed, the tool may have stopped working because the new port was not used consistently. The tool now uses the new port correctly after a change.
 
 ---
 

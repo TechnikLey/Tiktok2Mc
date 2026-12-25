@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 from starlette.status import HTTP_401_UNAUTHORIZED
 
+from core.api_base import DEFAULT_API_PORT
 from core.bridge_auth import ensure_bridge_secret
 from core.degraded import report_degraded
 from core.error_codes import CONFIG_0009
@@ -42,7 +43,7 @@ from .tiktok_live import get_tiktok_live_tracker
 
 log = logging.getLogger(__name__)
 
-DEFAULT_PORT = 29185
+DEFAULT_PORT = DEFAULT_API_PORT
 
 _LOCALHOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 

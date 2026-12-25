@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -29,6 +28,7 @@ from typing import Any
 
 from core.api.dependency import get_dependency_order
 from core.api.models import PluginManifest, PluginRegistration
+from core.api_base import get_api_base_url
 from core.models import AppConfig
 
 log = logging.getLogger(__name__)
@@ -38,7 +38,7 @@ _TIMEOUT = 5
 
 def _get_api_base() -> str:
     """Return the API base URL, checking the environment on every call."""
-    return os.environ.get("API_BASE_URL", "http://127.0.0.1:29185/api/v1")
+    return get_api_base_url()
 
 
 _PLUGINS_DIR_NAME = "plugins"

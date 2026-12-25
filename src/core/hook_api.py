@@ -5,13 +5,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import re
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from typing import Any
 
+from core.api_base import get_api_base_url, get_api_port
 from core.crash_manager import get_crash_manager
 from core.error_codes import HOOK_0011
 
@@ -72,8 +72,8 @@ HOOK_PERMISSIONS: frozenset[str] = frozenset(
     }
 )
 
-_API_PORT = int(os.environ.get("RESOLVED_PORT_API_PORT", "29185"))
-_API_BASE = os.environ.get("API_BASE_URL", f"http://127.0.0.1:{_API_PORT}/api/v1")
+_API_PORT = get_api_port()
+_API_BASE = get_api_base_url()
 
 _STORE_TIMEOUT = 5
 _NAMESPACE_OK = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
