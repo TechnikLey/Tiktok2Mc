@@ -346,45 +346,59 @@ class ConfigEditor {
     for (const [k, v] of Object.entries(obj)) {
       if (k === 'config_version') continue;
       const path = `${prefix}.${k}`;
-      const meta = getMeta(path);
       if (this.searchQuery && !this.fieldMatchesSearch(path, k)) continue;
-      if (meta.basic === false && !this._advancedMode) {
-        html += this._buildLockedField(k, path, getHelp(path));
-        continue;
-      }
-      if (typeof v === 'object' && v !== null && !Array.isArray(v)) {
-        // Nested object (e.g., follow_tracking)
-        html += `<div style="margin-bottom:1rem;"><strong style="font-size:0.9rem;color:var(--text);">${escapeHtml(toTitle(k))}</strong>`;
-        if (getHelp(path)) html += `<p class="field-desc" style="margin:0.25rem 0 0.5rem 0;">${escapeHtml(getHelp(path))}</p>`;
-        html += `<div style="padding-left:1rem;border-left:2px solid var(--border);">`;
-        for (const [k2, v2] of Object.entries(v)) {
-          const p2 = `${path}.${k2}`;
-          const m2 = getMeta(p2);
-          if (this.searchQuery && !this.fieldMatchesSearch(p2, k2)) continue;
-          html += this.buildField(k2, v2, p2);
-        }
-        html += '</div></div>';
-      } else if (Array.isArray(v)) {
-        const widget = (CORE_SCHEMA_FIELDS[path] || {}).widget;
-        if (widget === 'overlay-slots') {
-          html += this.buildOverlaySlotsEditor(path, v);
-        } else if (widget === 'outbound-channels') {
-          html += this.buildOutboundChannelsEditor(path, v);
-        } else if (widget === 'tags') {
-          const field = CORE_SCHEMA_FIELDS[path] || {};
-          html += this.buildTagEditor(path, v, { label: 'Triggers', suggestions: field.tags || [] });
-        } else if (path.endsWith('.commands')) {
-          html += this.buildTagEditor(path, v, { label: 'Commands' });
-        } else if (path.endsWith('.allowed_roles')) {
-          html += this.buildRoleSelector(path, v);
-        } else {
-          html += this.buildPrimitiveArray(path, v);
-        }
-      } else {
-        html += this.buildField(k, v, path);
-      }
+      html += this.buildFieldEntry(k, v, path);
     }
     return html;
+  }
+
+  /**
+   * Build one config field entry, including nested objects and typed arrays.
+   *
+   * @param {string} key - Field key within its parent object.
+   * @param {unknown} value - Current field value.
+   * @param {string} path - Dot path to the field in the config.
+   * @returns {string} HTML for the field entry.
+   */
+  buildFieldEntry(key, value, path) {
+    const meta = getMeta(path);
+    if (meta.basic === false && !this._advancedMode) {
+      return this._buildLockedField(key, path, getHelp(path));
+    }
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      // Nested object (e.g., follow_tracking)
+      let html = `<div style="margin-bottom:1rem;"><strong style="font-size:0.9rem;color:var(--text);">${escapeHtml(toTitle(key))}</strong>`;
+      if (getHelp(path)) html += `<p class="field-desc" style="margin:0.25rem 0 0.5rem 0;">${escapeHtml(getHelp(path))}</p>`;
+      html += `<div style="padding-left:1rem;border-left:2px solid var(--border);">`;
+      for (const [k2, v2] of Object.entries(value)) {
+        const p2 = `${path}.${k2}`;
+        if (this.searchQuery && !this.fieldMatchesSearch(p2, k2)) continue;
+        html += this.buildFieldEntry(k2, v2, p2);
+      }
+      html += '</div></div>';
+      return html;
+    }
+    if (Array.isArray(value)) {
+      const widget = (CORE_SCHEMA_FIELDS[path] || {}).widget;
+      if (widget === 'overlay-slots') {
+        return this.buildOverlaySlotsEditor(path, value);
+      }
+      if (widget === 'outbound-channels') {
+        return this.buildOutboundChannelsEditor(path, value);
+      }
+      if (widget === 'tags') {
+        const field = CORE_SCHEMA_FIELDS[path] || {};
+        return this.buildTagEditor(path, value, { label: 'Triggers', suggestions: field.tags || [] });
+      }
+      if (path.endsWith('.commands')) {
+        return this.buildTagEditor(path, value, { label: 'Commands' });
+      }
+      if (path.endsWith('.allowed_roles')) {
+        return this.buildRoleSelector(path, value);
+      }
+      return this.buildPrimitiveArray(path, value);
+    }
+    return this.buildField(key, value, path);
   }
 
   /** Return whether a field path matches the search query. */

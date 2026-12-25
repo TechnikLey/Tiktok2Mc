@@ -365,6 +365,34 @@ describe('ConfigEditor', () => {
     });
   });
 
+  /* ─── collect / nested array fields ─── */
+  describe('collect with nested array fields', () => {
+    it('keeps tag arrays unchanged when saving without edits', () => {
+      editor.open({
+        builtins: { random: { mode: 'deny-all', triggers: ['likes', 'like_2'] } },
+      });
+
+      editor.collect();
+      const diff = editor.computeDiff();
+
+      expect(editor.getValue('builtins.random.triggers')).toEqual(['likes', 'like_2']);
+      expect(diff).toEqual([]);
+    });
+
+    it('renders nested tag arrays as a tag editor, not a text input', () => {
+      editor.open({
+        builtins: { random: { mode: 'deny-all', triggers: ['likes', 'like_2'] } },
+      });
+
+      expect(
+        editor.content.querySelector('input[data-path="builtins.random.triggers"]')
+      ).toBeNull();
+      expect(
+        editor.content.querySelector('.tag-box input[onkeydown*="builtins.random.triggers"]')
+      ).not.toBeNull();
+    });
+  });
+
   /* ─── tagKey / removeTagByIndex ─── */
   describe('tagKey / removeTagByIndex', () => {
     it('tagKey adds value to array on Enter', () => {
