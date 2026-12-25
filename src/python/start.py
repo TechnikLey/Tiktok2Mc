@@ -85,7 +85,6 @@ from core.port_scanner import (  # noqa: E402
     scan_bind_ports,
     write_runtime_file,
 )
-from core.sandbox import PluginSandbox, resolve_plugin_sandbox  # noqa: E402
 from core.shutdown import (  # noqa: E402
     ShutdownReason,
     get_shutdown_controller,
@@ -237,16 +236,6 @@ if sys.platform != "win32" and cfg.get("show_sudo_warning", True):
                 "Not running as root. Some features may fail (e.g. port binding, "
                 "tmux/screen session management). Continuing anyway (no TTY)."
             )
-
-# -----------------------------
-# Plugin sandbox
-# -----------------------------
-_sandbox_cfg = cfg.get("plugin_sandbox", {})
-_plugin_sandbox = (
-    PluginSandbox.from_config(_sandbox_cfg)
-    if _sandbox_cfg.get("enabled", False)
-    else None
-)
 
 # -----------------------------
 # Settings
@@ -694,13 +683,7 @@ def _get_popen_kwargs(hidden: bool) -> dict[str, Any]:
     kwargs: dict[str, Any] = {}
     if IS_WINDOWS:
         flags = subprocess.CREATE_NO_WINDOW if hidden else subprocess.CREATE_NEW_CONSOLE
-        if _plugin_sandbox:
-            sandbox_kwargs = _plugin_sandbox.get_popen_kwargs()
-            kwargs["creationflags"] = flags | sandbox_kwargs.get("creationflags", 0)
-        else:
-            kwargs["creationflags"] = flags
-    elif _plugin_sandbox:
-        kwargs.update(_plugin_sandbox.get_popen_kwargs())
+        kwargs["creationflags"] = flags
     return kwargs
 
 
@@ -767,35 +750,10 @@ def _register_plugins(plugins: list[AppConfig]) -> None:
         if app.ics and CONTROL_METHOD == "DCS":
             cmd.append("--gui-hidden")
 
-        sb = resolve_plugin_sandbox(_plugin_sandbox, app.name, path.parent)
-
-        post_spawn = None
-        if sb and IS_WINDOWS:
-
-            def make_post_spawn(sb):
-                """Build a callback that applies sandbox settings after spawning.
-
-                Args:
-                    sb: Sandbox descriptor for the plugin process.
-
-                Returns:
-                    A callback accepting the spawned process and applying
-                    ``sb`` to it.
-                """
-
-                def _post_spawn(proc):
-                    """Apply sandbox settings to a freshly spawned process."""
-                    sb.apply_post_spawn(proc)
-
-                return _post_spawn
-
-            post_spawn = make_post_spawn(sb)
-
         supervisor.register(
             app.name,
             cmd,
             hidden=hidden,
-            post_spawn=post_spawn,
             enabled=app.enable,
         )
         if app.enable:

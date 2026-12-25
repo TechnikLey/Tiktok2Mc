@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Separate update progress window** - Updates no longer open a separate progress window. The launcher shows the update status instead.
 - **Remove the `?` button on the bottem left** - The `?` button in the bottom left of the dashboard was removed because it was not provide useful information.
 - **Version number removed** - The sidebar no longer shows the internal version number above the TikTok live status.
+- **Plugin Sandbox removed** - The optional Plugin Sandbox feature and its settings were removed because they could cause unexpected and hard-to-understand errors in some setups. Existing `plugin_sandbox` entries in your settings file are simply ignored.
 
 ### Fixed
 

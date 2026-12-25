@@ -207,18 +207,6 @@ The built-in overlay subsystem displays text messages on stream. It runs as a co
 - **`auto_install`** — When true, updates are installed automatically on startup. When false, you will be notified in the GUI when an update is available and can install it manually from the Updates tab (default: `true`)
 - **`max_update_logs`** — Maximum number of update log files to keep in logs/update_logs/. 0 = delete all logs after each update -1 = never delete logs (default: `20`)
 
-## `plugin_sandbox`
-
---- PLUGIN SANDBOX --- Restricts plugin subprocess resources to limit the impact of misbehaving or compromised plugins. enabled: true/false to enable sandboxing profile: Built-in profile name: "light", "moderate" or "strict". When set, it overrides the raw values below. Individual plugins can override it via "sandbox_profile" in their plugin.json. max_memory_mb: Maximum RAM per plugin (Linux direct / Windows job) max_cpu_time: Maximum CPU seconds per plugin (Linux only) max_files: Maximum open file descriptors (Linux only) max_processes: Maximum child processes per plugin (Linux only) priority_class: Windows process priority (below_normal / idle)
-
-- **`enabled`** (default: `false`)
-- **`profile`** (default: `""`)
-- **`max_memory_mb`** (default: `512`)
-- **`max_cpu_time`** (default: `3600`)
-- **`max_files`** (default: `256`)
-- **`max_processes`** (default: `32`)
-- **`priority_class`** (default: `"below_normal"`)
-
 ## `builtins`
 
 Internal $-actions provided by the tool itself (not community hooks).

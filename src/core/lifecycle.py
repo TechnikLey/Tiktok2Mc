@@ -134,8 +134,6 @@ class ManagedProcess:
     cwd: Path | None = None
     # Optional environment overrides.
     env: dict[str, str] | None = None
-    # Optional post-spawn callback (e.g. sandbox limits).
-    post_spawn: Callable[[subprocess.Popen], None] | None = None
     # If False, the supervisor knows about the process but will not start it.
     enabled: bool = True
     # Optional async readiness check (returns True when fully online).
@@ -553,7 +551,6 @@ class ProcessSupervisor:
         hidden: bool = False,
         cwd: Path | None = None,
         env: dict[str, str] | None = None,
-        post_spawn: Callable[[subprocess.Popen], None] | None = None,
         enabled: bool = True,
         readiness_check: Callable[[], Awaitable[bool]] | None = None,
         readiness_timeout: float = 120.0,
@@ -574,7 +571,6 @@ class ProcessSupervisor:
                 hidden=hidden,
                 cwd=cwd,
                 env=env,
-                post_spawn=post_spawn,
                 enabled=enabled,
                 readiness_check=readiness_check,
                 readiness_timeout=readiness_timeout,
@@ -1009,14 +1005,6 @@ class ProcessSupervisor:
             await self._spawn_screen(proc, cmd, cwd, env)
         else:
             await self._spawn_with_log(proc, cmd, cwd, env)
-
-        if proc.proc and proc.post_spawn:
-            try:
-                proc.post_spawn(proc.proc)
-            except (
-                Exception
-            ) as exc:  # post_spawn is a hook — failure must not abort startup
-                log.warning("[SUPERVISOR] post_spawn failed for %s: %s", proc.name, exc)
 
         # Brief wait to catch immediate startup failures.
         await self._check_immediate_exit(proc, cmd)

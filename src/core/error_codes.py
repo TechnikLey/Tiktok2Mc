@@ -26,10 +26,9 @@ Subsystem prefixes:
     DIAG       Diagnostics / health
     SHUTDOWN   Shutdown procedures
     STARTUP    Startup procedures
-    SECURITY   Authentication / sandbox
+    SECURITY   Authentication
     BACKUP     Backup subsystem
     UPDATE     Update subsystem
-    SANDBOX    Plugin sandbox
     HEARTBEAT  Heartbeat monitoring
 
 Severity levels:
@@ -104,7 +103,6 @@ class Subsystem(str, enum.Enum):
     SECURITY = "SECURITY"
     BACKUP = "BACKUP"
     UPDATE = "UPDATE"
-    SANDBOX = "SANDBOX"
     HEARTBEAT = "HEARTBEAT"
     NOTIF = "NOTIF"
 
@@ -386,15 +384,6 @@ PLUGIN_0007 = ErrorCode(
     description="A plugin is present but disabled in the registry or config.",
     recovery_hint="Enable the plugin from the GUI or configuration.",
     impact="Plugin will not start.",
-)
-PLUGIN_0008 = ErrorCode(
-    code="PLUGIN-0008",
-    subsystem=Subsystem.PLUGIN,
-    severity=Severity.CRITICAL,
-    message="Plugin sandbox violation detected.",
-    description="A plugin exceeded its sandbox limits (memory, CPU, files, processes).",
-    recovery_hint="Adjust sandbox limits or fix the plugin.",
-    impact="Plugin may be terminated.",
 )
 PLUGIN_0009 = ErrorCode(
     code="PLUGIN-0009",
@@ -1599,17 +1588,6 @@ DIAG_0002 = ErrorCode(
     description="A runtime diagnostics report was generated.",
     recovery_hint="No action needed.",
     impact="None.",
-)
-
-# -------------------------------------------------------------- SANDBOX ----
-SANDBOX_0001 = ErrorCode(
-    code="SANDBOX-0001",
-    subsystem=Subsystem.SANDBOX,
-    severity=Severity.WARNING,
-    message="Plugin sandbox resource limit hit.",
-    description="A plugin hit a sandbox limit (memory, CPU, files, or processes).",
-    recovery_hint="Increase sandbox limits or optimize the plugin.",
-    impact="Plugin may be restricted or terminated.",
 )
 
 # ------------------------------------------------------------- SECURITY ----

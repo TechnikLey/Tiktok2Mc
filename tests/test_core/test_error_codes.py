@@ -273,7 +273,6 @@ class TestErrorCodeConstants:
             Subsystem.STARTUP,
             Subsystem.VALIDATE,
             Subsystem.DIAG,
-            Subsystem.SANDBOX,
             Subsystem.SECURITY,
             Subsystem.BACKUP,
             Subsystem.UPDATE,

@@ -22,7 +22,6 @@ const CORE_CONFIG_SCHEMA = {
       "auto_update_config",
       "show_sudo_warning",
       "gui",
-      "plugin_sandbox",
       "analytics",
       "port_policy",
       "api_key",
@@ -60,7 +59,6 @@ const CORE_CONFIG_SCHEMA = {
     "auto_update_config",
     "show_sudo_warning",
     "gui",
-    "plugin_sandbox",
     "analytics",
     "port_policy",
     "api_key",
@@ -332,17 +330,6 @@ const CORE_CONFIG_SCHEMA = {
       "title_de": "Auto-Updater",
       "desc_en": "Checks for new versions on startup and installs them automatically. Strongly recommended.",
       "desc_de": "Überprüft beim Start auf neue Versionen und installiert sie automatisch. Dringend empfohlen.",
-      "widget": null,
-      "in_yaml": true
-    },
-    {
-      "key": "plugin_sandbox",
-      "category": "System",
-      "order": 16,
-      "title_en": "Plugin Sandbox",
-      "title_de": "Plugin-Sandbox",
-      "desc_en": "Restricts plugin subprocess resources to limit the impact of misbehaving or compromised plugins.",
-      "desc_de": "Beschränkt Ressourcen von Plugin-Subprozessen, um die Auswirkungen fehlerhafter oder kompromittierter Plugins zu begrenzen.",
       "widget": null,
       "in_yaml": true
     },
@@ -2721,203 +2708,6 @@ const CORE_CONFIG_SCHEMA = {
       "sample": null
     },
     {
-      "path": "plugin_sandbox.enabled",
-      "type": "boolean",
-      "default": false,
-      "required": false,
-      "secret": false,
-      "advanced": true,
-      "readonly": false,
-      "category": "",
-      "help_en": "Enable sandboxing to restrict plugin subprocess resources.",
-      "help_de": "Sandboxing aktivieren, um Ressourcen von Plugin-Subprozessen einzuschränken.",
-      "label_en": "",
-      "label_de": "",
-      "widget": null,
-      "options": [],
-      "min": null,
-      "max": null,
-      "pattern": null,
-      "pattern_message_en": "",
-      "pattern_message_de": "",
-      "forbidden": [],
-      "forbidden_message_en": "",
-      "forbidden_message_de": "",
-      "tags": [],
-      "item_schema": {},
-      "sample": null
-    },
-    {
-      "path": "plugin_sandbox.profile",
-      "type": "string",
-      "default": "",
-      "required": false,
-      "secret": false,
-      "advanced": true,
-      "readonly": false,
-      "category": "",
-      "help_en": "Built-in preset: \"light\" (1 GB RAM, no CPU cap), \"moderate\" (512 MB, 1 h CPU) or \"strict\" (256 MB, 15 min CPU). When set, it overrides the raw values below. Individual plugins can override it via \"sandbox_profile\" in their plugin.json.",
-      "help_de": "Built-in-Profil: \"light\" (1 GB RAM, kein CPU-Limit), \"moderate\" (512 MB, 1 h CPU) oder \"strict\" (256 MB, 15 min CPU). Wenn gesetzt, überschreibt es die Rohwerte unten. Einzelne Plugins können es via \"sandbox_profile\" in ihrer plugin.json überschreiben.",
-      "label_en": "",
-      "label_de": "",
-      "widget": null,
-      "options": [
-        "",
-        "light",
-        "moderate",
-        "strict"
-      ],
-      "min": null,
-      "max": null,
-      "pattern": null,
-      "pattern_message_en": "",
-      "pattern_message_de": "",
-      "forbidden": [],
-      "forbidden_message_en": "",
-      "forbidden_message_de": "",
-      "tags": [],
-      "item_schema": {},
-      "sample": null
-    },
-    {
-      "path": "plugin_sandbox.max_memory_mb",
-      "type": "number",
-      "default": 512,
-      "required": false,
-      "secret": false,
-      "advanced": true,
-      "readonly": false,
-      "category": "",
-      "help_en": "Maximum RAM per plugin process in megabytes.",
-      "help_de": "Maximaler RAM pro Plugin-Prozess in Megabyte.",
-      "label_en": "",
-      "label_de": "",
-      "widget": null,
-      "options": [],
-      "min": 1,
-      "max": null,
-      "pattern": null,
-      "pattern_message_en": "",
-      "pattern_message_de": "",
-      "forbidden": [],
-      "forbidden_message_en": "",
-      "forbidden_message_de": "",
-      "tags": [],
-      "item_schema": {},
-      "sample": null
-    },
-    {
-      "path": "plugin_sandbox.max_cpu_time",
-      "type": "number",
-      "default": 3600,
-      "required": false,
-      "secret": false,
-      "advanced": true,
-      "readonly": false,
-      "category": "",
-      "help_en": "Maximum CPU seconds per plugin (Linux only).",
-      "help_de": "Maximale CPU-Sekunden pro Plugin (nur Linux).",
-      "label_en": "",
-      "label_de": "",
-      "widget": null,
-      "options": [],
-      "min": 0,
-      "max": null,
-      "pattern": null,
-      "pattern_message_en": "",
-      "pattern_message_de": "",
-      "forbidden": [],
-      "forbidden_message_en": "",
-      "forbidden_message_de": "",
-      "tags": [],
-      "item_schema": {},
-      "sample": null
-    },
-    {
-      "path": "plugin_sandbox.max_files",
-      "type": "number",
-      "default": 256,
-      "required": false,
-      "secret": false,
-      "advanced": true,
-      "readonly": false,
-      "category": "",
-      "help_en": "Maximum open file descriptors per plugin (Linux only).",
-      "help_de": "Maximale offene Dateideskriptoren pro Plugin (nur Linux).",
-      "label_en": "",
-      "label_de": "",
-      "widget": null,
-      "options": [],
-      "min": 1,
-      "max": null,
-      "pattern": null,
-      "pattern_message_en": "",
-      "pattern_message_de": "",
-      "forbidden": [],
-      "forbidden_message_en": "",
-      "forbidden_message_de": "",
-      "tags": [],
-      "item_schema": {},
-      "sample": null
-    },
-    {
-      "path": "plugin_sandbox.max_processes",
-      "type": "number",
-      "default": 32,
-      "required": false,
-      "secret": false,
-      "advanced": true,
-      "readonly": false,
-      "category": "",
-      "help_en": "Maximum child processes per plugin (Linux only).",
-      "help_de": "Maximale Kindprozesse pro Plugin (nur Linux).",
-      "label_en": "",
-      "label_de": "",
-      "widget": null,
-      "options": [],
-      "min": 1,
-      "max": null,
-      "pattern": null,
-      "pattern_message_en": "",
-      "pattern_message_de": "",
-      "forbidden": [],
-      "forbidden_message_en": "",
-      "forbidden_message_de": "",
-      "tags": [],
-      "item_schema": {},
-      "sample": null
-    },
-    {
-      "path": "plugin_sandbox.priority_class",
-      "type": "string",
-      "default": "below_normal",
-      "required": false,
-      "secret": false,
-      "advanced": true,
-      "readonly": false,
-      "category": "",
-      "help_en": "Windows process priority for plugin subprocesses. below_normal reduces impact on the main tool.",
-      "help_de": "Windows-Prozesspriorität für Plugin-Subprozesse. below_normal reduziert die Auswirkungen auf das Haupt-Tool.",
-      "label_en": "",
-      "label_de": "",
-      "widget": null,
-      "options": [
-        "below_normal",
-        "idle"
-      ],
-      "min": null,
-      "max": null,
-      "pattern": null,
-      "pattern_message_en": "",
-      "pattern_message_de": "",
-      "forbidden": [],
-      "forbidden_message_en": "",
-      "forbidden_message_de": "",
-      "tags": [],
-      "item_schema": {},
-      "sample": null
-    },
-    {
       "path": "builtins.random",
       "type": "object",
       "default": null,
@@ -3448,33 +3238,6 @@ const CORE_CONFIG_SCHEMA = {
       "sample": null
     },
     {
-      "path": "plugin_sandbox",
-      "type": "object",
-      "default": null,
-      "required": false,
-      "secret": false,
-      "advanced": false,
-      "readonly": false,
-      "category": "",
-      "help_en": "",
-      "help_de": "",
-      "label_en": "",
-      "label_de": "",
-      "widget": null,
-      "options": [],
-      "min": null,
-      "max": null,
-      "pattern": null,
-      "pattern_message_en": "",
-      "pattern_message_de": "",
-      "forbidden": [],
-      "forbidden_message_en": "",
-      "forbidden_message_de": "",
-      "tags": [],
-      "item_schema": {},
-      "sample": null
-    },
-    {
       "path": "builtins",
       "type": "object",
       "default": null,
@@ -3520,7 +3283,6 @@ const SECTION_ORDER = [
   "auto_update_config",
   "show_sudo_warning",
   "gui",
-  "plugin_sandbox",
   "analytics",
   "port_policy",
   "api_key",
@@ -3551,7 +3313,6 @@ const CATEGORIES = {
     "auto_update_config",
     "show_sudo_warning",
     "gui",
-    "plugin_sandbox",
     "analytics",
     "port_policy",
     "api_key",
@@ -3663,10 +3424,6 @@ const SECTION_META = {
     "title": "Auto-Updater",
     "desc": "Checks for new versions on startup and installs them automatically. Strongly recommended."
   },
-  "plugin_sandbox": {
-    "title": "Plugin Sandbox",
-    "desc": "Restricts plugin subprocess resources to limit the impact of misbehaving or compromised plugins."
-  },
   "builtins": {
     "title": "Builtins",
     "desc": ""
@@ -3769,10 +3526,6 @@ const SECTION_META_DE = {
     "title": "Auto-Updater",
     "desc": "Überprüft beim Start auf neue Versionen und installiert sie automatisch. Dringend empfohlen."
   },
-  "plugin_sandbox": {
-    "title": "Plugin-Sandbox",
-    "desc": "Beschränkt Ressourcen von Plugin-Subprozessen, um die Auswirkungen fehlerhafter oder kompromittierter Plugins zu begrenzen."
-  },
   "builtins": {
     "title": "Builtins",
     "desc": ""
@@ -3806,7 +3559,6 @@ const HELP_TEXT = {
   "gui": "The graphical user interface is served by the central API server and shown in a window.",
   "overlay": "Overlay subsystem for displaying text messages on stream.",
   "update": "Checks for new versions on startup and installs them automatically. Strongly recommended.",
-  "plugin_sandbox": "Restricts plugin subprocess resources to limit the impact of misbehaving or compromised plugins.",
   "instances": "Legacy multi-instance configuration (read-only compatibility).",
   "config_advanced": "This key is managed by the Web GUI and has no effect on the backend.",
   "port_policy.auto_resolve": "When enabled, automatically find the next free port if the default port is already in use. When disabled, logs an error and exits.",
@@ -3875,13 +3627,6 @@ const HELP_TEXT = {
   "update.enabled": "Checks for new versions on startup and installs them automatically. It is strongly recommended to keep this enabled.",
   "update.auto_install": "When enabled, updates are installed automatically on startup. When disabled, you will be notified in the GUI when an update is available and can install it manually from the Updates tab.",
   "update.max_update_logs": "Maximum number of update log files to keep in logs/update_logs/. 0 = delete all after each update. -1 = keep forever.",
-  "plugin_sandbox.enabled": "Enable sandboxing to restrict plugin subprocess resources.",
-  "plugin_sandbox.profile": "Built-in preset: \"light\" (1 GB RAM, no CPU cap), \"moderate\" (512 MB, 1 h CPU) or \"strict\" (256 MB, 15 min CPU). When set, it overrides the raw values below. Individual plugins can override it via \"sandbox_profile\" in their plugin.json.",
-  "plugin_sandbox.max_memory_mb": "Maximum RAM per plugin process in megabytes.",
-  "plugin_sandbox.max_cpu_time": "Maximum CPU seconds per plugin (Linux only).",
-  "plugin_sandbox.max_files": "Maximum open file descriptors per plugin (Linux only).",
-  "plugin_sandbox.max_processes": "Maximum child processes per plugin (Linux only).",
-  "plugin_sandbox.priority_class": "Windows process priority for plugin subprocesses. below_normal reduces impact on the main tool.",
   "builtins.random.mode": "deny-all means ONLY triggers in the list are eligible for $random. allow-all means ALL triggers are eligible EXCEPT those in the list.",
   "builtins.random.triggers": "List of trigger names. Which ones are used depends on the mode. Triggers containing \"$random\" are automatically excluded to prevent infinite recursion."
 };
@@ -3906,7 +3651,6 @@ const HELP_TEXT_DE = {
   "gui": "Die grafische Benutzeroberfläche wird vom zentralen API-Server bereitgestellt und in einem Fenster angezeigt.",
   "overlay": "Overlay-Subsystem zur Anzeige von Textnachrichten im Stream.",
   "update": "Überprüft beim Start auf neue Versionen und installiert sie automatisch. Dringend empfohlen.",
-  "plugin_sandbox": "Beschränkt Ressourcen von Plugin-Subprozessen, um die Auswirkungen fehlerhafter oder kompromittierter Plugins zu begrenzen.",
   "config_advanced": "Dieser Key wird von der Web-GUI verwaltet und hat keine Auswirkung auf das Backend.",
   "port_policy.auto_resolve": "Wenn aktiviert, wird automatisch der nächste freie Port gefunden, falls der Standardport bereits belegt ist. Wenn deaktiviert, wird ein Fehler protokolliert und beendet.",
   "port_policy.session_only": "Wenn aktiviert, werden aufgelöste Ports nur für die aktuelle Sitzung verwendet. Wenn deaktiviert, werden aufgelöste Ports dauerhaft in der Konfiguration gespeichert.",
@@ -3973,13 +3717,6 @@ const HELP_TEXT_DE = {
   "outbound.channels": "Webhook-Channels. Jeder Channel POSTet passende Events an seine URL. Patterns sind exakte Namen (tiktok.gift) oder Wildcards (tiktok.*); * passt auf alles.",
   "update.enabled": "Überprüft beim Start auf neue Versionen und installiert sie automatisch. Es wird dringend empfohlen, dies aktiviert zu lassen.",
   "update.max_update_logs": "Maximale Anzahl der Update-Logdateien, die in logs/update_logs/ aufbewahrt werden. 0 = nach jedem Update alle löschen. -1 = für immer behalten.",
-  "plugin_sandbox.enabled": "Sandboxing aktivieren, um Ressourcen von Plugin-Subprozessen einzuschränken.",
-  "plugin_sandbox.profile": "Built-in-Profil: \"light\" (1 GB RAM, kein CPU-Limit), \"moderate\" (512 MB, 1 h CPU) oder \"strict\" (256 MB, 15 min CPU). Wenn gesetzt, überschreibt es die Rohwerte unten. Einzelne Plugins können es via \"sandbox_profile\" in ihrer plugin.json überschreiben.",
-  "plugin_sandbox.max_memory_mb": "Maximaler RAM pro Plugin-Prozess in Megabyte.",
-  "plugin_sandbox.max_cpu_time": "Maximale CPU-Sekunden pro Plugin (nur Linux).",
-  "plugin_sandbox.max_files": "Maximale offene Dateideskriptoren pro Plugin (nur Linux).",
-  "plugin_sandbox.max_processes": "Maximale Kindprozesse pro Plugin (nur Linux).",
-  "plugin_sandbox.priority_class": "Windows-Prozesspriorität für Plugin-Subprozesse. below_normal reduziert die Auswirkungen auf das Haupt-Tool.",
   "builtins.random.mode": "deny-all bedeutet, dass NUR Trigger in der Liste für $random infrage kommen. allow-all bedeutet, dass ALLE Trigger infrage kommen AUSSER den aufgelisteten.",
   "builtins.random.triggers": "Liste der Triggernamen. Welche verwendet werden, hängt vom Modus ab. Trigger, die „$random\" enthalten, werden automatisch ausgeschlossen, um Endlosrekursion zu verhindern."
 };
@@ -4415,48 +4152,6 @@ for (const [path, meta] of Object.entries({
     "basic": true,
     "type": "number"
   },
-  "plugin_sandbox.enabled": {
-    "basic": false,
-    "type": "bool"
-  },
-  "plugin_sandbox.profile": {
-    "basic": false,
-    "type": "text",
-    "options": [
-      "",
-      "light",
-      "moderate",
-      "strict"
-    ]
-  },
-  "plugin_sandbox.max_memory_mb": {
-    "basic": false,
-    "type": "number",
-    "min": 1
-  },
-  "plugin_sandbox.max_cpu_time": {
-    "basic": false,
-    "type": "number",
-    "min": 0
-  },
-  "plugin_sandbox.max_files": {
-    "basic": false,
-    "type": "number",
-    "min": 1
-  },
-  "plugin_sandbox.max_processes": {
-    "basic": false,
-    "type": "number",
-    "min": 1
-  },
-  "plugin_sandbox.priority_class": {
-    "basic": false,
-    "type": "text",
-    "options": [
-      "below_normal",
-      "idle"
-    ]
-  },
   "builtins.random": {
     "basic": true,
     "type": "json"
@@ -4535,10 +4230,6 @@ for (const [path, meta] of Object.entries({
     "type": "json"
   },
   "update": {
-    "basic": true,
-    "type": "json"
-  },
-  "plugin_sandbox": {
     "basic": true,
     "type": "json"
   },

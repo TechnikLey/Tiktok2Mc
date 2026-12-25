@@ -202,8 +202,6 @@ Provides: `register_handler()`, `push_state()`, `get_overlay_html()`, `run()`, `
   guard against accidental dangerous imports — **not** a security sandbox.
   Hooks are trusted code: they run with full Python capabilities and read
   access to the config.
-- OS-level resource limits (CPU/memory) for plugin *subprocesses* live in
-  `src/core/sandbox.py` (`plugin_sandbox` config section).
 
 ---
 
@@ -223,7 +221,7 @@ Provides: `register_handler()`, `push_state()`, `get_overlay_html()`, `run()`, `
 - `tiktok` (user, reconnect_delay_seconds, follow_tracking, like_rate_limit, failed_connection_popup_enabled, max_connect_fails)
 - `like_triggers` (top-level like milestone config)
 - `overlay` (overlays[], display_mode)
-- `gui`, `update`, `plugin_sandbox`, `shutdown`
+- `gui`, `update`, `shutdown`
 
 Chat Commands live in a separate file: `data/comment_commands.yaml`
 (template: `defaults/comment_commands.yaml`).
