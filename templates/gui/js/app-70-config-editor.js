@@ -952,7 +952,7 @@ class ConfigEditor {
 
   /** Track the visible section while scrolling. */
   setupScrollSpy() {
-    const main = document.querySelector('.editor-main');
+    const main = document.querySelector('#config-editor .editor-main');
     if (!main) return;
     if (this._observer) this._observer.disconnect();
 

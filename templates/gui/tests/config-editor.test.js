@@ -69,6 +69,62 @@ describe('ConfigEditor', () => {
     });
   });
 
+  /* ─── scroll spy ─── */
+  describe('scroll spy', () => {
+    it('observes section cards inside the config editor scroll container', () => {
+      const observers = [];
+      const originalIO = window.IntersectionObserver;
+      window.IntersectionObserver = class {
+        constructor(callback, options) {
+          this.callback = callback;
+          this.options = options;
+          this.elements = [];
+          observers.push(this);
+        }
+        observe(el) { this.elements.push(el); }
+        disconnect() {}
+        unobserve() {}
+      };
+      try {
+        editor.open({ tiktok: { user: 'u' }, rcon: { enabled: true } });
+        const spy = observers[observers.length - 1];
+        expect(spy.options.root).toBe(document.querySelector('#config-editor .editor-main'));
+        expect(spy.elements).toEqual(
+          Array.from(editor.content.querySelectorAll('.section-card'))
+        );
+      } finally {
+        window.IntersectionObserver = originalIO;
+      }
+    });
+
+    it('moves the sidebar highlight when scrolling to another section', () => {
+      let spy = null;
+      const originalIO = window.IntersectionObserver;
+      window.IntersectionObserver = class {
+        constructor(callback, options) {
+          this.callback = callback;
+          this.options = options;
+          spy = this;
+        }
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      };
+      try {
+        editor.open({ tiktok: { user: 'u' }, rcon: { enabled: true } });
+        const cards = Array.from(editor.content.querySelectorAll('.section-card'));
+        const target = cards[1];
+        spy.callback([{ target, intersectionRatio: 1 }]);
+        const active = editor.sidebar.querySelector('.sidebar-item.active');
+        expect(active.getAttribute('onclick')).toContain(
+          `section_${target.id.replace(/^section_/, '')}`
+        );
+      } finally {
+        window.IntersectionObserver = originalIO;
+      }
+    });
+  });
+
   /* ─── advanced mode ─── */
   describe('advanced mode', () => {
     it('locks rcon.enabled until advanced mode is unlocked', () => {
