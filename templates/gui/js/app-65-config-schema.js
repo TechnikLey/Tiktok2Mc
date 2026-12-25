@@ -64,11 +64,11 @@ const CORE_CONFIG_SCHEMA = {
     "analytics",
     "port_policy",
     "api_key",
-    "outbound",
-    "like_triggers",
     "gifts",
     "shell_actions",
-    "builtins"
+    "builtins",
+    "outbound",
+    "like_triggers"
   ],
   "sections": [
     {
@@ -217,7 +217,7 @@ const CORE_CONFIG_SCHEMA = {
     {
       "key": "shell_actions",
       "category": "System",
-      "order": 100,
+      "order": 21,
       "title_en": "Shell Actions",
       "title_de": "Shell Actions",
       "desc_en": "",
@@ -250,7 +250,7 @@ const CORE_CONFIG_SCHEMA = {
     {
       "key": "gifts",
       "category": "System",
-      "order": 22,
+      "order": 20,
       "title_en": "Gifts",
       "title_de": "Geschenke",
       "desc_en": "Gift synchronization settings.",
@@ -261,7 +261,7 @@ const CORE_CONFIG_SCHEMA = {
     {
       "key": "like_triggers",
       "category": "Chat & Commands",
-      "order": 21,
+      "order": 24,
       "title_en": "Like Triggers",
       "title_de": "Like-Trigger",
       "desc_en": "Fire actions when total stream likes reach a threshold. Each trigger activates at a defined interval and runs a command from actions.mca.",
@@ -316,7 +316,7 @@ const CORE_CONFIG_SCHEMA = {
     {
       "key": "outbound",
       "category": "Integration",
-      "order": 20,
+      "order": 23,
       "title_en": "Outbound",
       "title_de": "Outbound",
       "desc_en": "",
@@ -349,7 +349,7 @@ const CORE_CONFIG_SCHEMA = {
     {
       "key": "builtins",
       "category": "System",
-      "order": 100,
+      "order": 22,
       "title_en": "Builtins",
       "title_de": "Builtins",
       "desc_en": "",
@@ -3524,11 +3524,11 @@ const SECTION_ORDER = [
   "analytics",
   "port_policy",
   "api_key",
-  "outbound",
-  "like_triggers",
   "gifts",
   "shell_actions",
-  "builtins"
+  "builtins",
+  "outbound",
+  "like_triggers"
 ];
 const CATEGORIES = {
   "Connection": [

@@ -425,7 +425,7 @@ SECTIONS: tuple[ConfigSection, ...] = (
     ConfigSection(
         key="shell_actions",
         category="System",
-        order=100,
+        order=21,
         title_en="Shell Actions",
         desc_en="",
         title_de="Shell Actions",
@@ -656,7 +656,7 @@ SECTIONS: tuple[ConfigSection, ...] = (
     ConfigSection(
         key="gifts",
         category="System",
-        order=22,
+        order=20,
         title_en="Gifts",
         desc_en="Gift synchronization settings.",
         title_de="Geschenke",
@@ -676,7 +676,7 @@ SECTIONS: tuple[ConfigSection, ...] = (
     ConfigSection(
         key="like_triggers",
         category="Chat & Commands",
-        order=21,
+        order=24,
         title_en="Like Triggers",
         desc_en="Fire actions when total stream likes reach a threshold. Each trigger activates at a defined interval and runs a command from actions.mca.",
         title_de="Like-Trigger",
@@ -929,7 +929,7 @@ SECTIONS: tuple[ConfigSection, ...] = (
     ConfigSection(
         key="outbound",
         category="Integration",
-        order=20,
+        order=23,
         title_en="Outbound",
         desc_en="",
         title_de="Outbound",
@@ -1125,7 +1125,7 @@ SECTIONS: tuple[ConfigSection, ...] = (
     ConfigSection(
         key="builtins",
         category="System",
-        order=100,
+        order=22,
         title_en="Builtins",
         desc_en="",
         title_de="Builtins",
@@ -1350,7 +1350,12 @@ def get_config_schema_payload() -> dict[str, Any]:
 
 
 def get_gui_schema_payload() -> dict[str, Any]:
-    """Return the derived payload embedded in ``app-65-config-schema.js``."""
+    """Return the derived payload embedded in ``app-65-config-schema.js``.
+
+    Section ``order`` values must follow the flattened ``CATEGORIES`` sequence
+    so the settings sidebar and the rendered section cards stay in the same
+    order (enforced by ``tests/test_core/test_config_schema.py``).
+    """
     visible_sections = [
         s
         for s in SECTIONS

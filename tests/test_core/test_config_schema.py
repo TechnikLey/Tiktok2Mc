@@ -30,6 +30,12 @@ class TestSchemaParity:
         ).read_text(encoding="utf-8")
         assert config_schema.render_gui_schema_js() == module
 
+    def test_sidebar_categories_match_content_section_order(self) -> None:
+        """The grouped sidebar and the flat section cards must share one order."""
+        payload = config_schema.get_gui_schema_payload()
+        sidebar_order = [key for keys in payload["categories"].values() for key in keys]
+        assert sidebar_order == payload["section_order"]
+
     def test_every_top_level_yaml_key_has_a_field(self) -> None:
         defaults = config_schema.get_config_defaults()
         fields = {f.path.split(".")[0] for f in config_schema.get_fields()}

@@ -43,6 +43,32 @@ describe('ConfigEditor', () => {
     });
   });
 
+  /* ─── section order ─── */
+  describe('section order', () => {
+    it('renders sidebar items in the same order as content sections', () => {
+      const fullConfig = {};
+      for (const field of CORE_CONFIG_SCHEMA.fields) {
+        if (field.default == null) continue;
+        const parts = field.path.split('.');
+        let target = fullConfig;
+        for (let i = 0; i < parts.length - 1; i++) {
+          target[parts[i]] ||= {};
+          target = target[parts[i]];
+        }
+        target[parts[parts.length - 1]] = field.default;
+      }
+      editor.open(fullConfig);
+
+      const sidebarKeys = Array.from(editor.sidebar.querySelectorAll('.sidebar-item'))
+        .map((el) => (el.getAttribute('onclick') || '').match(/scrollTo\('section_(.+)'\)/)?.[1])
+        .filter(Boolean);
+      const contentKeys = Array.from(editor.content.querySelectorAll('.section-card'))
+        .map((el) => el.id.replace(/^section_/, ''));
+
+      expect(sidebarKeys).toEqual(contentKeys);
+    });
+  });
+
   /* ─── nested settings ─── */
   describe('nested settings', () => {
     it('renders the like rate limit controls', () => {
