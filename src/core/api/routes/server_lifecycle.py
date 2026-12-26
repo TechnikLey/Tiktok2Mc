@@ -208,6 +208,25 @@ def _find_server_exe() -> Path | None:
         base / f"server{SUFFIX}",
         base.parent / "core" / f"server{SUFFIX}",
     ]
+
+    # P3a versioned release: program binaries live in the active app dir
+    # (e.g. <root>/app-vX.Y.Z/core/server.exe), while the API process may run
+    # from the install root (start.exe). Without this, dynamic server starts
+    # fail with "Minecraft server executable not found".
+    try:
+        from core.paths import get_active_app_dir
+
+        active_app = get_active_app_dir()
+    except Exception:
+        active_app = None
+    if active_app is not None:
+        candidates.extend(
+            [
+                active_app / "core" / f"server{SUFFIX}",
+                active_app / f"server{SUFFIX}",
+            ]
+        )
+
     for candidate in candidates:
         if candidate.exists():
             return candidate.resolve()
