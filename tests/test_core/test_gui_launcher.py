@@ -220,7 +220,10 @@ class TestLauncherAPIStartSystem:
         monkeypatch.setattr(gui_module, "IS_WINDOWS", False)
         monkeypatch.setattr(gui_module, "START_EXE", root / "start.bin")
         monkeypatch.setattr(gui_module, "_full_system_proc", None)
-        monkeypatch.setattr("shutil.which", lambda _name: "/usr/bin/sudo")
+        monkeypatch.setattr(
+            "shutil.which",
+            lambda name: "/usr/bin/sudo" if name == "sudo" else f"/bin/{name}",
+        )
 
         popen_calls = []
 
@@ -240,7 +243,14 @@ class TestLauncherAPIStartSystem:
         assert result == "started"
         assert (root / "_internal" / "libpython3.12.so.1.0").is_file()
         assert popen_calls
-        assert popen_calls[0] == ["/usr/bin/sudo", "-S", str(root / "start.bin")]
+        cmd = popen_calls[0]
+        assert cmd[:4] == ["/usr/bin/sudo", "-S", "-p", ""]
+        # Password must never be passed as an argument.
+        assert "secret" not in cmd
+        # The started program gets /dev/null on stdin so an unused sudo
+        # password cannot leak into the app console/logs.
+        assert 'exec </dev/null; exec "$1"' in cmd
+        assert cmd[-1] == str(root / "start.bin")
 
     def test_wrong_password_returns_error(self, monkeypatch, tmp_path):
         """Wrong sudo password is reported instead of getting stuck in Starting."""

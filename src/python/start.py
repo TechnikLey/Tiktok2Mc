@@ -1199,6 +1199,12 @@ async def command_loop() -> None:
     cancellable and never blocks process shutdown.
     """
     global _console_reader_started
+    if not sys.stdin or not sys.stdin.isatty():
+        log.info(
+            "Console input unavailable (no TTY); interactive commands are disabled. "
+            "The application continues to run."
+        )
+        return
     if not _console_reader_started:
         _console_reader_started = True
         threading.Thread(
