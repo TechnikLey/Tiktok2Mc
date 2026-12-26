@@ -170,7 +170,19 @@ class WriteGuard:
             return guard._originals["os.remove"](name, *args, **kwargs)
 
         def _os_rmdir(name, *args, **kwargs):
-            guard._check(name, "os.rmdir")
+            dir_fd = kwargs.get("dir_fd")
+            check_path = name
+            if dir_fd is not None:
+                # shutil.rmtree on POSIX uses fd-relative basenames. Resolve
+                # them against the directory behind dir_fd instead of CWD,
+                # where a bare basename would falsely look like a repo write.
+                try:
+                    check_path = Path(os.readlink(f"/proc/self/fd/{dir_fd}")) / name
+                except OSError:
+                    # No procfs to inspect the fd; the enclosing shutil.rmtree
+                    # call already checked its root against allowed_roots.
+                    return guard._originals["os.rmdir"](name, *args, **kwargs)
+            guard._check(check_path, "os.rmdir")
             return guard._originals["os.rmdir"](name, *args, **kwargs)
 
         def _os_rename(src, dst, *args, **kwargs):

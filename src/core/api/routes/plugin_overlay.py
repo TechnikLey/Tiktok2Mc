@@ -161,7 +161,7 @@ async def plugin_event_stream(name: str):
                 try:
                     msg = await asyncio.wait_for(q.get(), timeout=30)
                     yield f"data: {json.dumps(msg['data'])}\n\n"
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     yield ": keepalive\n\n"
                 except (ConnectionResetError, ConnectionAbortedError, OSError) as exc:
                     log.debug("Plugin SSE client disconnected abruptly: %s", exc)
@@ -219,7 +219,7 @@ async def poll_commands(name: str, wait: int = 0):
     if wait:
         try:
             await command_queue.wait_for_commands(name, timeout=30.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             pass
     cmds = command_queue.dequeue_all(name)
     # Record heartbeat for health monitoring
@@ -316,7 +316,7 @@ async def query_plugin(name: str, body: dict):
     log.info("[QUERY] '%s' sent to plugin '%s' (id=%s)", query, name, query_id)
     try:
         outcome = await asyncio.wait_for(future, timeout=timeout)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         log.warning(
             "[QUERY] %s timed out waiting for '%s' from plugin '%s'",
             PLUGIN_0018.code,
@@ -400,7 +400,7 @@ async def plugin_rpc(name: str, body: dict):
     log.info("[RPC] %s %s sent to plugin '%s' (id=%s)", method, path, name, rpc_id)
     try:
         outcome = await asyncio.wait_for(future, timeout=timeout)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         log.warning(
             "[RPC] %s timed out waiting for %s %s on plugin '%s'",
             PLUGIN_0018.code,

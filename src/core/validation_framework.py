@@ -157,7 +157,7 @@ async def run_with_timeout(
         result = await asyncio.wait_for(coro, timeout=timeout)
         elapsed = time.time() - start
         return TimeoutResult(success=True, result=result, elapsed=elapsed)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         elapsed = time.time() - start
         log.warning(
             "[CORE-0004] Operation '%s' timed out after %.1fs (timeout=%.1fs)",
@@ -430,7 +430,7 @@ def validate_shutdown(
                         loop.run_until_complete(
                             asyncio.wait_for(asyncio.shield(task), timeout=timeout)
                         )
-                except (asyncio.TimeoutError, asyncio.CancelledError, RuntimeError):
+                except (TimeoutError, asyncio.CancelledError, RuntimeError):
                     suite.add(
                         ValidationResult(
                             name=f"Task '{task.get_name()}' terminated",

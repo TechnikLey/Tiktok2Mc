@@ -107,9 +107,10 @@ class TestAssembleVersionedRelease:
         link = out_dir / "_internal"
         assert link.is_symlink()
         assert (link / "libpython3.12.so.1.0").is_file()
-        assert link.resolve() == (
-            out_dir / "app-1.0.0" / "core" / "runtime" / "_internal"
-        ).resolve()
+        assert (
+            link.resolve()
+            == (out_dir / "app-1.0.0" / "core" / "runtime" / "_internal").resolve()
+        )
 
     def test_pointer_written_for_fresh_install(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

@@ -61,9 +61,7 @@ class TestEnsureLauncherRuntimeLink:
 
     def test_explicit_runtime_internal_wins(self, tmp_path: Path) -> None:
         app_dir, runtime = self._make_layout(tmp_path)
-        rel = ensure_launcher_runtime_link(
-            tmp_path, app_dir, runtime_internal=runtime
-        )
+        rel = ensure_launcher_runtime_link(tmp_path, app_dir, runtime_internal=runtime)
         assert rel == "app-1.2.0/core/runtime/_internal"
 
     def test_missing_runtime_is_noop(self, tmp_path: Path) -> None:

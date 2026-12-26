@@ -1246,7 +1246,7 @@ class ProcessSupervisor:
         task = self._api_server_task
         try:
             await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             log.warning(
                 "[SUPERVISOR] API server did not stop within %.1fs — cancelling",
                 timeout,
@@ -1254,7 +1254,7 @@ class ProcessSupervisor:
             task.cancel()
             try:
                 await asyncio.wait_for(task, timeout=2.0)
-            except (asyncio.TimeoutError, asyncio.CancelledError):
+            except (TimeoutError, asyncio.CancelledError):
                 log.warning("[SUPERVISOR] API server task did not cancel cleanly")
         except asyncio.CancelledError:
             log.warning("[SUPERVISOR] API server task was cancelled")
@@ -1441,7 +1441,7 @@ class ProcessSupervisor:
                     self.clear_shutdown_status()
                     return False
                 remaining -= 1
-        except asyncio.TimeoutError:
+        except TimeoutError:
             pass
 
         self.write_shutdown_status(0, SupervisorState.SHUTTING_DOWN.value)

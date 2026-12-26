@@ -247,7 +247,7 @@ class PluginEventBridge:
             while self._running:
                 try:
                     msg = await asyncio.wait_for(q.get(), timeout=5.0)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     continue
                 try:
                     self._dispatch(msg.get("type", ""), msg.get("data", {}))

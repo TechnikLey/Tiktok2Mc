@@ -204,9 +204,7 @@ class TestLauncherAPIStartSystem:
         result = api.start_system()
         assert result == "needs_password"
 
-    def test_repairs_runtime_link_before_elevated_start(
-        self, monkeypatch, tmp_path
-    ):
+    def test_repairs_runtime_link_before_elevated_start(self, monkeypatch, tmp_path):
         """Broken root _internal symlink is repaired before sudo start.bin."""
         root = tmp_path / "release"
         app_core = root / "app-v2.0.0" / "core"

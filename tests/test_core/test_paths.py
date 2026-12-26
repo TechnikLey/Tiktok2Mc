@@ -25,6 +25,7 @@ the write guard is never triggered.
 
 from __future__ import annotations
 
+import sys
 import tempfile
 from pathlib import Path
 
@@ -155,6 +156,19 @@ def isolated_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("LOCALAPPDATA", raising=False)
 
 
+@pytest.fixture()
+def windows_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make ``core.paths`` take its Windows branch on any host OS."""
+
+    class _WindowsSys:
+        platform = "win32"
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(sys, name)
+
+    monkeypatch.setattr(paths_mod, "sys", _WindowsSys())
+
+
 class TestVersionedLayout:
     def test_flat_layout_resolves_none(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_env
@@ -196,7 +210,10 @@ class TestDataHome:
         assert paths_mod.get_data_home_base() == tmp_path.resolve()
 
     def test_alt_home_when_it_exists(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        windows_platform: None,
     ) -> None:
         monkeypatch.setattr(paths_mod, "get_root_dir", lambda: tmp_path)
         home = tmp_path / "var"
@@ -211,7 +228,10 @@ class TestDataHome:
         assert paths_mod.get_data_home_base() == tmp_path.resolve()
 
     def test_config_file_follows_data_home(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        windows_platform: None,
     ) -> None:
         monkeypatch.setattr(paths_mod, "get_root_dir", lambda: tmp_path)
         home = tmp_path / "var"

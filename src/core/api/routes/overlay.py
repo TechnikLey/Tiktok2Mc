@@ -51,7 +51,7 @@ async def overlay_event_stream():
                 try:
                     msg = await asyncio.wait_for(q.get(), timeout=30)
                     yield f"data: {json.dumps(msg['data'])}\n\n"
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     yield ": keepalive\n\n"
                 except (ConnectionResetError, ConnectionAbortedError, OSError) as exc:
                     log.debug("Overlay SSE client disconnected abruptly: %s", exc)

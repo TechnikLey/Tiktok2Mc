@@ -43,7 +43,7 @@ async def logs_stream():
                 try:
                     msg = await asyncio.wait_for(q.get(), timeout=30)
                     yield f"data: {json.dumps(msg)}\n\n"
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     yield ": keepalive\n\n"
                 except (ConnectionResetError, ConnectionAbortedError, OSError) as exc:
                     log.debug("SSE log client disconnected abruptly: %s", exc)
