@@ -120,6 +120,8 @@ const appGlobals = {
   "reactionEditor": "writable",
   "ReactionEditor": "writable",
   "refreshConsoleInstanceSelector": "writable",
+  "consoleTerminal": "writable",
+  "_consoleInstanceId": "writable",
   "saveGuiPrefs": "writable",
   "renderBuiltinManager": "writable",
   "renderHookManager": "writable",

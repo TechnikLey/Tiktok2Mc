@@ -30,6 +30,7 @@ async function loadServerManager() {
     _serverManagerCache = data;
     renderServerManager();
     refreshConsoleInstanceSelector();
+    if (typeof consoleTerminal !== 'undefined') consoleTerminal.syncWithServerStatus();
     loadJavaStatus();
   } catch (e) {
     log('Server Manager load failed: ' + e.message, 'err');
@@ -533,6 +534,11 @@ async function serverCardAction(instanceId, action) {
     const endpoint = '/server/' + instanceId + '/' + action;
     const res = await postJSON(endpoint);
     showToast(res.message || I18N.t('servers.actionInProgress', { action }), 'info');
+    if ((action === 'stop' || action === 'restart') && consoleTerminal._connected) {
+      if (!_consoleInstanceId || _consoleInstanceId === instanceId) {
+        consoleTerminal._setDisconnectedUI(I18N.t('console.disconnectedMsg'));
+      }
+    }
     loadServerManager();
   } catch (e) {
     showToast(I18N.t('servers.actionFailed', { action, msg: e.message }), 'error');

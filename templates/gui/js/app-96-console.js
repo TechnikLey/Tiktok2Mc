@@ -481,21 +481,45 @@ const consoleTerminal = {
   /** Disconnect the console stream. */
   async disconnect() {
     const btn = document.getElementById('btn-console-connect');
-    const input = document.getElementById('console-input');
-    const status = document.getElementById('console-status');
-    const output = document.getElementById('console-output');
-    btn.disabled = true;
+    if (btn) btn.disabled = true;
     try {
       await fetch(API + '/rcon/disconnect', { method: 'POST', headers: _withApiKey({}) });
     } catch (_) {}
     this._connected = false;
-    status.textContent = I18N.t('console.disconnected');
-    status.className = 'console-status offline';
-    btn.textContent = I18N.t('console.connect');
-    input.disabled = true;
-    output.innerHTML = '';
-    this._print(I18N.t('console.disconnectedMsg'), 'system');
-    btn.disabled = false;
+    const output = document.getElementById('console-output');
+    if (output) output.innerHTML = '';
+    this._setDisconnectedUI(I18N.t('console.disconnectedMsg'));
+    if (btn) btn.disabled = false;
+  },
+
+  /** Update the console UI to a disconnected state without calling the API. */
+  _setDisconnectedUI(message) {
+    const btn = document.getElementById('btn-console-connect');
+    const input = document.getElementById('console-input');
+    const status = document.getElementById('console-status');
+    this._connected = false;
+    if (status) {
+      status.textContent = I18N.t('console.disconnected');
+      status.className = 'console-status offline';
+    }
+    if (btn) btn.textContent = I18N.t('console.connect');
+    if (input) input.disabled = true;
+    if (message) this._print(message, 'system');
+  },
+
+  /** Mark the console disconnected when the backing server is no longer running. */
+  syncWithServerStatus() {
+    if (!this._connected) return;
+    const instances = _serverManagerCache?.instances || [];
+    if (!instances.length) return;
+    const id = _consoleInstanceId;
+    const target = id ? instances.find(i => i.id === id) : null;
+    const running = target
+      ? target.status === 'running'
+      : instances.some(i => i.status === 'running');
+    if (!running) {
+      this._setDisconnectedUI(I18N.t('console.disconnectedMsg'));
+    }
   },
 
   /** Send a command to the connected server. */
@@ -522,14 +546,7 @@ const consoleTerminal = {
       const msg = e.message || '';
       const disconnected = /not connected|rcon command failed|connection (reset|refused|aborted|closed|lost)|broken pipe/i.test(msg);
       if (disconnected) {
-        this._connected = false;
-        const status = document.getElementById('console-status');
-        const btn = document.getElementById('btn-console-connect');
-        const input = document.getElementById('console-input');
-        status.textContent = I18N.t('console.disconnected');
-        status.className = 'console-status offline';
-        btn.textContent = I18N.t('console.connect');
-        input.disabled = true;
+        this._setDisconnectedUI();
       }
     }
   },
