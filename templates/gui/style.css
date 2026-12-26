@@ -3841,6 +3841,8 @@ input[type="color"] {
 .console-line--output { color: #c9d1d9; }
 .console-line--input { color: #58a6ff; }
 .console-line--error { color: #f85149; }
+.console-line--warn { color: #f0b429; }
+.console-line--debug { color: #8b949e; }
 .console-line--system { color: #8b949e; font-style: italic; }
 .console-line--server { color: #7ee787; }
 

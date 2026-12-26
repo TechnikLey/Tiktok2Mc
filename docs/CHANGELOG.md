@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Minecraft console command output now better matches the colors of the actual Minecraft server console instead of displaying all text in green.
 - The changelog has been reformatted with a more consistent structure and clearer, more direct descriptions.
 - The old AI prompt file was replaced with a clearer help file at `skills/tiktok2mc/SKILL.md`, so AI assistants can give better setup and troubleshooting help.
 - Releases now come as a normal installer for Windows and Linux (no portable ZIP/tarball files anymore). Updates are checked before they are installed, and your settings, data, and add-ons stay in place. On Windows, the tool installs for your user account and does not need administrator rights.
@@ -62,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Minecraft Console no longer stays shown as connected after the Minecraft server has been shut down. If the connection is lost, the console now switches back to disconnected instead of only failing when you send a command.
 - Slower PCs no longer trigger a server restart before the initial startup has fully completed, which previously resulted in a false error being reported even though the server was functioning correctly.
 - The Minecraft server no longer remains running and becomes unresponsive after the tool is shut down.
 - Entering an incorrect sudo password is now detected in time, so the tool does not get stuck in an endless startup loop without providing any feedback.

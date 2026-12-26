@@ -36,11 +36,11 @@ function connectLogStream() {
       if (type === 'log') {
         liveLog.add(payload.msg || payload.message || '', payload.level || 'info', payload.source || '');
       } else if (type === 'server.console') {
-        // Only surface server output when an RCON session is active —
+        // Only surface server output when an RCON session is active -
         // otherwise the console would show log lines even when the user
         // has not connected.
         if (consoleTerminal._connected && payload.line && (!_consoleInstanceId || payload.instance_id === _consoleInstanceId)) {
-          consoleTerminal._print(payload.line, 'server');
+          consoleTerminal._print(payload.line, classifyConsoleLine(payload.line));
         }
       } else if (type === 'server.restarting') {
         liveLog.add('Backend restart started', 'warning', 'server');
@@ -245,6 +245,23 @@ function updateEcmDiagnostics(payload) {
 /* ─── Minecraft Console Terminal ─── */
 
 /** Convert Minecraft section-sign color codes to escaped HTML with inline styles. */
+/**
+ * Classify a raw Minecraft server log line by its log level.
+ *
+ * Supports common Paper/Vanilla formats such as
+ * "[HH:MM:SS] [Server thread/INFO]:" and "[HH:MM:SS INFO]:".
+ * Falls back to a neutral "output" style when no level is detected.
+ */
+function classifyConsoleLine(text) {
+  const m = text.match(/\b(INFO|WARN|WARNING|ERROR|FATAL|SEVERE|DEBUG)\b/i);
+  if (!m) return 'output';
+  const level = m[1].toUpperCase();
+  if (level === 'ERROR' || level === 'FATAL' || level === 'SEVERE') return 'error';
+  if (level === 'WARN' || level === 'WARNING') return 'warn';
+  if (level === 'DEBUG') return 'debug';
+  return 'output';
+}
+
 function parseMinecraftColors(text) {
   const colors = {
     '0': '#000000', '1': '#0000AA', '2': '#00AA00', '3': '#00AAAA',
@@ -502,7 +519,9 @@ const consoleTerminal = {
       } else {
         this._print(I18N.t('console.error', { msg: e.message }), 'error');
       }
-      if (e.message.includes('Not connected') || e.message.includes('RCON not connected')) {
+      const msg = e.message || '';
+      const disconnected = /not connected|rcon command failed|connection (reset|refused|aborted|closed|lost)|broken pipe/i.test(msg);
+      if (disconnected) {
         this._connected = false;
         const status = document.getElementById('console-status');
         const btn = document.getElementById('btn-console-connect');
