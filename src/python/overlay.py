@@ -168,16 +168,21 @@ if __name__ == "__main__":
     crash_mgr = get_crash_manager()
     health = get_health_monitor()
     health.register("overlay", HealthState.STARTING)
+    end_state = HealthState.STOPPED
     try:
         health.set_state("overlay", HealthState.RUNNING)
         main()
+        end_state = HealthState.STOPPED
     except KeyboardInterrupt:
         log.info("Overlay interrupted by user.")
-        health.set_state("overlay", HealthState.STOPPED)
+        end_state = HealthState.STOPPED
     except Exception:  # top-level boundary: report and exit non-zero
         handle_unhandled_exception("overlay")
-        health.set_state("overlay", HealthState.FAILED)
+        end_state = HealthState.FAILED
         sys.exit(1)
     finally:
-        health.set_state("overlay", HealthState.STOPPED)
+        if end_state == HealthState.FAILED:
+            health.set_state("overlay", HealthState.FAILED)
+        else:
+            health.move_to_stopped("overlay")
         heartbeat.stop()

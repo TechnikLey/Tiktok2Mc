@@ -4560,23 +4560,27 @@ if __name__ == "__main__":
     if sys.platform != "win32" and hasattr(_signal_mod, "SIGHUP"):
         _signal_mod.signal(_signal_mod.SIGHUP, _bridge_signal_handler)  # type: ignore[attr-defined]
 
+    end_state = HealthState.STOPPED
     try:
         if sys.platform == "win32":
             asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
         asyncio.run(run_bot())
-        health.set_state("tiktok_bridge", HealthState.STOPPED)
+        end_state = HealthState.STOPPED
     except KeyboardInterrupt:
         log.info("\n[STOP] Script stopped manually.")
-        health.set_state("tiktok_bridge", HealthState.STOPPED)
+        end_state = HealthState.STOPPED
     except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError) as exc:
         # Remote host closed the connection abruptly (e.g. overlay/GUI/browser
         # disconnect). This is normal network behavior, not a fatal crash.
         log.warning("[NET] Connection reset by remote host: %s", exc)
-        health.set_state("tiktok_bridge", HealthState.STOPPED)
+        end_state = HealthState.STOPPED
     except Exception:  # top-level boundary: report and exit non-zero
         handle_unhandled_exception("main")
-        health.set_state("tiktok_bridge", HealthState.FAILED)
+        end_state = HealthState.FAILED
         sys.exit(1)
     finally:
-        health.set_state("tiktok_bridge", HealthState.STOPPED)
+        if end_state == HealthState.FAILED:
+            health.set_state("tiktok_bridge", HealthState.FAILED)
+        else:
+            health.move_to_stopped("tiktok_bridge")
         heartbeat.stop()

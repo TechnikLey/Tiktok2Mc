@@ -1412,6 +1412,7 @@ async def _restart_builtin(proc) -> None:
         },
     )
     proc.state = ProcessState.FAILED
+    _health_mon.set_state(f"process.{name}", HealthState.FAILED)
     proc.restart_count += 1
     try:
         await supervisor.start(name)

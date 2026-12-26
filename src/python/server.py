@@ -412,6 +412,7 @@ health = get_health_monitor()
 health.register("mc_server", HealthState.STARTING)
 child: subprocess.Popen[bytes] | None = None
 _shutdown_requested = False
+_end_state = HealthState.STOPPED
 
 
 def _stop_child(*_args: object) -> None:
@@ -458,16 +459,16 @@ try:
     if returncode != 0:
         if _shutdown_requested:
             log.info("Minecraft server stopped (exit code %s).", returncode)
-            health.set_state("mc_server", HealthState.STOPPED)
+            _end_state = HealthState.STOPPED
         else:
             log.warning("Minecraft server exited with code %s", returncode)
             crash_mgr.report_error(MC_0003, detail=f"Exit code: {returncode}")
-            health.set_state("mc_server", HealthState.FAILED)
+            _end_state = HealthState.FAILED
             sys.exit(returncode)
 except FileNotFoundError:
     log.error("Java executable not found: %s", JAVA_EXE)
     crash_mgr.report_error(MC_0002, detail=str(JAVA_EXE))
-    health.set_state("mc_server", HealthState.FAILED)
+    _end_state = HealthState.FAILED
     _wait_or_skip()
     sys.exit(1)
 except KeyboardInterrupt:
@@ -485,13 +486,13 @@ except KeyboardInterrupt:
                 child.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 pass
-    health.set_state("mc_server", HealthState.STOPPED)
+    _end_state = HealthState.STOPPED
 except Exception as e:  # top-level boundary: report via crash manager and exit
     log.error("Failed to start Minecraft server: %s", e)
     _stop_child()
     crash_mgr.report_exception(MC_0003, exc=e, context_info={"detail": str(e)})
     handle_unhandled_exception("server")
-    health.set_state("mc_server", HealthState.FAILED)
+    _end_state = HealthState.FAILED
     _wait_or_skip()
     sys.exit(1)
 finally:
@@ -509,7 +510,10 @@ finally:
                 child.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 pass
-    health.set_state("mc_server", HealthState.STOPPED)
+    if _end_state == HealthState.FAILED:
+        health.set_state("mc_server", HealthState.FAILED)
+    else:
+        health.move_to_stopped("mc_server")
     heartbeat.stop()
 
 log.info("\nServer stopped.")

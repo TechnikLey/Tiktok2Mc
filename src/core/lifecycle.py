@@ -1066,7 +1066,7 @@ class ProcessSupervisor:
             return False
 
         with self._lock:
-            if proc.state == ProcessState.STOPPED:
+            if proc.state in (ProcessState.STOPPED, ProcessState.FAILED):
                 return True
             if proc.state == ProcessState.STOPPING:
                 return False
