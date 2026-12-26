@@ -536,6 +536,11 @@ async function serverCardAction(instanceId, action) {
     showToast(res.message || I18N.t('servers.actionInProgress', { action }), 'info');
     if ((action === 'stop' || action === 'restart') && consoleTerminal._connected) {
       if (!_consoleInstanceId || _consoleInstanceId === instanceId) {
+        if (action === 'restart') {
+          consoleTerminal.requestAutoReconnect(_consoleInstanceId || instanceId);
+        } else {
+          consoleTerminal.cancelAutoReconnect();
+        }
         consoleTerminal._setDisconnectedUI(I18N.t('console.disconnectedMsg'));
       }
     }

@@ -348,6 +348,8 @@ const consoleTerminal = {
   })(),
   _historyIdx: -1,
   _connected: false,
+  _autoReconnect: null,
+  _connecting: false,
   _tabIdx: -1,
   _tabBase: '',
   _tabMatches: [],
@@ -427,6 +429,7 @@ const consoleTerminal = {
   /** Switch the console to another server instance and reset its connection state. */
   switchInstance(instanceId) {
     _consoleInstanceId = instanceId || '';
+    this.cancelAutoReconnect();
     if (this._connected) {
       this.disconnect();
     }
@@ -445,41 +448,65 @@ const consoleTerminal = {
   },
 
   /** Connect the console to the selected server instance. */
-  async connect() {
+  async connect(options = {}) {
+    const silent = !!options.silent;
+    const auto = !!options.auto;
+    if (this._connecting) return false;
+    if (!auto) this.cancelAutoReconnect();
     const btn = document.getElementById('btn-console-connect');
     const input = document.getElementById('console-input');
     const status = document.getElementById('console-status');
-    btn.disabled = true;
-    btn.textContent = I18N.t('console.connecting');
+    this._connecting = true;
+    if (btn) btn.disabled = true;
+    if (btn) btn.textContent = I18N.t('console.connecting');
+    if (silent && status) {
+      status.textContent = I18N.t('console.connecting');
+      status.className = 'console-status';
+    }
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 10000);
     try {
       const res = await fetch(API + '/rcon/connect', { method: 'POST', signal: controller.signal, headers: _withApiKey({}) });
       if (!res.ok) throw new Error((await _parseErrorDetail(res)) || I18N.t('console.commandFailed'));
       this._connected = true;
-      status.textContent = I18N.t('console.connected');
-      status.className = 'console-status connected';
-      btn.textContent = I18N.t('console.disconnect');
-      input.disabled = false;
-      input.focus();
-      this._print(I18N.t('console.connectedMsg'), 'system');
-    } catch (e) {
-      if (e.name === 'AbortError') {
-        this._print(I18N.t('console.timeout'), 'error');
-      } else {
-        this._print(I18N.t('console.failed', { msg: e.message }), 'error');
+      if (status) {
+        status.textContent = I18N.t('console.connected');
+        status.className = 'console-status connected';
       }
-      btn.textContent = I18N.t('console.connect');
-      status.textContent = I18N.t('console.disconnected');
-      status.className = 'console-status offline';
+      if (btn) btn.textContent = I18N.t('console.disconnect');
+      if (input) {
+        input.disabled = false;
+        if (!silent) input.focus();
+      }
+      this._print(I18N.t('console.connectedMsg'), 'system');
+      return true;
+    } catch (e) {
+      if (!silent) {
+        if (e.name === 'AbortError') {
+          this._print(I18N.t('console.timeout'), 'error');
+        } else {
+          this._print(I18N.t('console.failed', { msg: e.message }), 'error');
+        }
+      }
+      if (!this._connected) {
+        if (btn) btn.textContent = I18N.t('console.connect');
+        if (status) {
+          status.textContent = I18N.t('console.disconnected');
+          status.className = 'console-status offline';
+        }
+        if (input) input.disabled = true;
+      }
+      return false;
     } finally {
       clearTimeout(timeoutId);
-      btn.disabled = false;
+      this._connecting = false;
+      if (btn) btn.disabled = false;
     }
   },
 
   /** Disconnect the console stream. */
   async disconnect() {
+    this.cancelAutoReconnect();
     const btn = document.getElementById('btn-console-connect');
     if (btn) btn.disabled = true;
     try {
@@ -507,9 +534,27 @@ const consoleTerminal = {
     if (message) this._print(message, 'system');
   },
 
+  /** Cancel any pending automatic reconnect. */
+  cancelAutoReconnect() {
+    if (this._autoReconnect?.timer) {
+      clearTimeout(this._autoReconnect.timer);
+    }
+    this._autoReconnect = null;
+  },
+
+  /** Request an automatic reconnect after a server restart. */
+  requestAutoReconnect(instanceId) {
+    this.cancelAutoReconnect();
+    this._autoReconnect = {
+      instanceId: instanceId || _consoleInstanceId || '',
+      attempts: 0,
+      timer: null,
+      notBefore: Date.now() + 3000,
+    };
+  },
+
   /** Mark the console disconnected when the backing server is no longer running. */
   syncWithServerStatus() {
-    if (!this._connected) return;
     const instances = _serverManagerCache?.instances || [];
     if (!instances.length) return;
     const id = _consoleInstanceId;
@@ -517,9 +562,56 @@ const consoleTerminal = {
     const running = target
       ? target.status === 'running'
       : instances.some(i => i.status === 'running');
-    if (!running) {
-      this._setDisconnectedUI(I18N.t('console.disconnectedMsg'));
+
+    if (this._connected) {
+      if (!running) {
+        this._setDisconnectedUI(I18N.t('console.disconnectedMsg'));
+      }
+      return;
     }
+
+    if (this._autoReconnect && running && !this._connecting) {
+      this._scheduleAutoReconnect();
+    }
+  },
+
+  /** Schedule a reconnect attempt with a small delay/backoff. */
+  _scheduleAutoReconnect() {
+    if (!this._autoReconnect || this._autoReconnect.timer || this._connecting || this._connected) return;
+    const attempt = this._autoReconnect.attempts;
+    const wait = Math.max(0, (this._autoReconnect.notBefore || 0) - Date.now());
+    const delay = Math.max(wait, attempt === 0 ? 1500 : Math.min(2000 * attempt, 8000));
+    this._autoReconnect.timer = setTimeout(async () => {
+      if (!this._autoReconnect) return;
+      this._autoReconnect.timer = null;
+
+      const instances = _serverManagerCache?.instances || [];
+      const id = this._autoReconnect.instanceId || _consoleInstanceId;
+      const target = id ? instances.find(i => i.id === id) : null;
+      const running = target ? target.status === 'running' : instances.some(i => i.status === 'running');
+      if (!running) {
+        // Server not back up yet; keep waiting.
+        this._autoReconnect.attempts += 1;
+        if (this._autoReconnect.attempts < 30) {
+          this._scheduleAutoReconnect();
+        } else {
+          this.cancelAutoReconnect();
+        }
+        return;
+      }
+
+      this._autoReconnect.attempts += 1;
+      const ok = await this.connect({ silent: true, auto: true });
+      if (ok) {
+        this.cancelAutoReconnect();
+        return;
+      }
+      if (this._autoReconnect && this._autoReconnect.attempts < 20) {
+        this._scheduleAutoReconnect();
+      } else {
+        this.cancelAutoReconnect();
+      }
+    }, delay);
   },
 
   /** Send a command to the connected server. */
