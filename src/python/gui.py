@@ -853,8 +853,29 @@ class LauncherAPI:
 
         try:
             with open(log_file, "w", encoding="utf-8") as lf:
+                # Run via a tiny shell wrapper so the started process never
+                # inherits the sudo password pipe on stdin. sudo consumes the
+                # password when needed; when credentials are already cached or
+                # NOPASSWD applies, the wrapper discards the unused password by
+                # redirecting stdin to /dev/null before exec'ing start.bin.
+                # Without this, an unused password line would be read by
+                # start.py's interactive console and logged as an "Unknown
+                # command" (leaking the password into logs).
+                sh = shutil.which("sh") or "/bin/sh"
+                cmd = [
+                    sudo,
+                    "-S",
+                    "-p",
+                    "",
+                    "--",
+                    sh,
+                    "-c",
+                    'exec </dev/null; exec "$1"',
+                    "t2m-start",
+                    str(START_EXE),
+                ]
                 _full_system_proc = subprocess.Popen(
-                    [sudo, "-S", str(START_EXE)],
+                    cmd,
                     stdin=subprocess.PIPE,
                     stdout=lf,
                     stderr=lf,
