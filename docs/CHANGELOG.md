@@ -57,6 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **"Start System" works again on Linux** - In some cases, starting the tool on Linux asked for your password but still did not start, even with the correct password. This is now fixed, and affected installations repair themselves automatically.
+- **More reliable Java installation on Linux** - Installing Java for the Minecraft server could fail on some Linux systems even though Java should be available. The tool now handles this more reliably and can download a working Java version automatically if needed.
+- **Dashboard window could close unexpectedly** - In some situations the dashboard window could close by itself. This is now fixed.
 - **Hooks tab no longer looks empty** - When no hooks are installed, the Hooks tab now shows a clear message instead of a blank page.
 - **Fewer false error reports when opening the dashboard** - The launcher no longer creates an unnecessary error report when switching to the dashboard.
 - **More reliable Minecraft server shutdown** - Fixed a rare error that could appear when stopping the Minecraft server.
