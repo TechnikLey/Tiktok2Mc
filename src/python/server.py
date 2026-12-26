@@ -3,6 +3,7 @@
 
 import argparse
 import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -409,18 +410,60 @@ heartbeat = start_heartbeat(log, interval=60.0)
 crash_mgr = get_crash_manager()
 health = get_health_monitor()
 health.register("mc_server", HealthState.STARTING)
+child: subprocess.Popen[bytes] | None = None
+_shutdown_requested = False
+
+
+def _stop_child(*_args: object) -> None:
+    """Forward termination to the Java child so it doesn't outlive server.py."""
+    global _shutdown_requested
+    _shutdown_requested = True
+    proc = child
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        proc.terminate()
+    except OSError:
+        pass
+
+
 try:
     health.set_state("mc_server", HealthState.RUNNING)
-    proc = subprocess.run(
+    child = subprocess.Popen(
         [str(JAVA_EXE), f"-Xms{Xms}", f"-Xmx{Xmx}", "-jar", str(SERVER_JAR), "nogui"],
         cwd=str(INSTANCE_DIR),
-        check=False,
     )
-    if proc.returncode != 0:
-        log.warning("Minecraft server exited with code %s", proc.returncode)
-        crash_mgr.report_error(MC_0003, detail=f"Exit code: {proc.returncode}")
-        health.set_state("mc_server", HealthState.FAILED)
-        sys.exit(proc.returncode)
+
+    # If the supervisor/OS terminates server.py, forward the signal to the
+    # Minecraft Java process. Without this, SIGTERM kills only server.py and
+    # leaves the Java server orphaned (still bound to the game port).
+    previous_sigterm = signal.getsignal(signal.SIGTERM)
+    signal.signal(signal.SIGTERM, _stop_child)
+    if hasattr(signal, "SIGINT"):
+        try:
+            signal.signal(signal.SIGINT, _stop_child)
+        except (OSError, ValueError):
+            # SIGINT handlers can only be set from the main thread.
+            pass
+
+    try:
+        returncode = child.wait()
+    finally:
+        # Restore SIGTERM handler to avoid leaking the closure.
+        try:
+            signal.signal(signal.SIGTERM, previous_sigterm)
+        except (OSError, ValueError):
+            pass
+
+    if returncode != 0:
+        if _shutdown_requested:
+            log.info("Minecraft server stopped (exit code %s).", returncode)
+            health.set_state("mc_server", HealthState.STOPPED)
+        else:
+            log.warning("Minecraft server exited with code %s", returncode)
+            crash_mgr.report_error(MC_0003, detail=f"Exit code: {returncode}")
+            health.set_state("mc_server", HealthState.FAILED)
+            sys.exit(returncode)
 except FileNotFoundError:
     log.error("Java executable not found: %s", JAVA_EXE)
     crash_mgr.report_error(MC_0002, detail=str(JAVA_EXE))
@@ -429,15 +472,43 @@ except FileNotFoundError:
     sys.exit(1)
 except KeyboardInterrupt:
     log.info("\nServer was stopped manually.")
+    _stop_child()
+    if child is not None and child.poll() is None:
+        try:
+            child.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            try:
+                child.kill()
+            except OSError:
+                pass
+            try:
+                child.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                pass
     health.set_state("mc_server", HealthState.STOPPED)
 except Exception as e:  # top-level boundary: report via crash manager and exit
     log.error("Failed to start Minecraft server: %s", e)
+    _stop_child()
     crash_mgr.report_exception(MC_0003, exc=e, context_info={"detail": str(e)})
     handle_unhandled_exception("server")
     health.set_state("mc_server", HealthState.FAILED)
     _wait_or_skip()
     sys.exit(1)
 finally:
+    # Last-resort: never leave the Java server orphaned.
+    if child is not None and child.poll() is None:
+        _stop_child()
+        try:
+            child.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            try:
+                child.kill()
+            except OSError:
+                pass
+            try:
+                child.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
     health.set_state("mc_server", HealthState.STOPPED)
     heartbeat.stop()
 
