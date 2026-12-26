@@ -154,24 +154,29 @@ class TestLinuxInstallerScript:
 
 
 class TestBuildPyInstallerIntegration:
-    """Verify build.py always produces the platform installer."""
+    """Verify build.py exposes a dedicated installer build command."""
 
     def test_build_py_has_no_removed_installer_flag(self):
         content = (INSTALLER_DIR.parent / "build.py").read_text(encoding="utf-8")
         assert '"--installer"' not in content
         assert "BUILD_INSTALLER" not in content
 
+    def test_build_py_has_installer_command(self):
+        content = (INSTALLER_DIR.parent / "build.py").read_text(encoding="utf-8")
+        assert 'sub.add_parser(\n        "installer"' in content
+        assert "def cmd_installer(" in content
+
     def test_build_py_invokes_makensis_on_windows(self):
         content = (INSTALLER_DIR.parent / "build.py").read_text(encoding="utf-8")
         assert "makensis" in content
         assert "-DPRODUCT_VERSION=" in content
         assert "-DOUT_FILE=" in content
-        assert 'SCRIPT_DIR / "installer" / "install.nsi"' in content
+        assert 'script_dir / "installer" / "install.nsi"' in content
 
     def test_build_py_fails_when_makensis_missing(self):
         content = (INSTALLER_DIR.parent / "build.py").read_text(encoding="utf-8")
         assert "makensis not found" in content
-        assert "only supported release format" in content
+        assert "needed to build the Windows installer" in content
 
     def test_installer_output_path_is_versionless(self):
         content = (INSTALLER_DIR.parent / "build.py").read_text(encoding="utf-8")
