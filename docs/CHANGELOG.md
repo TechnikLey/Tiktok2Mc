@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Fixed an Security issue where the Linux sudo password could be exposed in application logs.
+
 ### Added
 
 - **Turn TikTok connection back on quickly** - If the TikTok connection is turned off, you can now turn it back on directly from the sidebar.
