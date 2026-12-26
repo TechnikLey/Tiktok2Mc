@@ -4193,17 +4193,21 @@ input[type="color"] {
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
-.server-status-badge--safe {
+.server-status-badge--supported {
   background: var(--color-success-subtle);
   color: var(--color-success);
 }
-.server-status-badge--unsafe {
+.server-status-badge--broken {
   background: var(--color-danger-subtle);
   color: var(--color-danger);
 }
-.server-status-badge--custom {
+.server-status-badge--untested {
   background: var(--color-warning-subtle);
   color: var(--color-warning);
+}
+.server-status-badge--custom {
+  background: rgba(163, 113, 247, 0.12);
+  color: #a371f7;
 }
 .server-status-badge--missing {
   background: var(--color-danger-subtle);

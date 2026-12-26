@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Minecraft server versions in the dashboard now use clearer support labels: `Supported` (versions 1.21 to 26.4.1), `Broken` (below 1.21), and `Untested` (newer than 26.4.1). Future untested versions are shown in yellow, broken versions in red, and supported versions in green.
 - Minecraft console command output now better matches the colors of the actual Minecraft server console instead of displaying all text in green.
 - The changelog has been reformatted with a more consistent structure and clearer, more direct descriptions.
 - The old AI prompt file was replaced with a clearer help file at `skills/tiktok2mc/SKILL.md`, so AI assistants can give better setup and troubleshooting help.

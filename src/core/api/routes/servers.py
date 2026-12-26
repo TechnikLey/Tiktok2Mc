@@ -44,7 +44,7 @@ class ServerVersionInfo(BaseModel):
 
     version: str
     path: str
-    type: str  # safe | unsafe | custom
+    type: str  # supported | untested | broken | custom
     hasJar: bool
     size: int | None = None
 
@@ -69,7 +69,9 @@ class ServersListResponse(BaseModel):
 
     instances: list[InstanceInfo]
     installed: list[ServerVersionInfo]
-    safe_versions: list[str]
+    supported_versions: list[str]
+    supported_min_version: str = "1.21"
+    supported_max_version: str = "26.4.1"
     current_version: str
 
 
@@ -156,7 +158,9 @@ async def list_servers():
     return ServersListResponse(
         instances=instances,
         installed=[ServerVersionInfo(**v) for v in payload["installed"]],
-        safe_versions=payload["safe_versions"],
+        supported_versions=payload.get("supported_versions", []),
+        supported_min_version=payload.get("supported_min_version", "1.21"),
+        supported_max_version=payload.get("supported_max_version", "26.4.1"),
         current_version=payload["current_version"],
     )
 

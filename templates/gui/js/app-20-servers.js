@@ -335,7 +335,7 @@ function renderServerCard(inst) {
   </div>`;
 }
 
-/** Render the installed server version library with safety and size badges. */
+/** Render the installed server version library with support and size badges. */
 function renderVersionLibrary(versionsList) {
   const versions = _serverManagerCache.installed || [];
   const countEl = document.getElementById('version-count');
@@ -348,14 +348,14 @@ function renderVersionLibrary(versionsList) {
 
   let html = '<div class="version-cards">';
   for (const v of versions) {
-    const badgeClass = 'server-status-badge--' + (v.type === 'safe' ? 'safe' : v.type === 'custom' ? 'custom' : 'unsafe');
-    const badgeLabel = v.type.toUpperCase();
+    const badgeClass = _versionBadgeClass(v.version);
+    const badgeLabel = _versionBadgeLabel(v.version);
     const sizeStr = v.size ? ' (' + (v.size / 1024 / 1024).toFixed(1) + ' MB)' : '';
     html += '<div class="version-card">' +
       '<div class="version-card-info">' +
         '<div class="version-card-version">' +
           '<strong>' + escapeHtml(v.version) + '</strong>' +
-          '<span class="server-status-badge ' + badgeClass + '">' + badgeLabel + '</span>' +
+          '<span class="server-status-badge ' + badgeClass + '">' + escapeHtml(badgeLabel) + '</span>' +
         '</div>' +
         '<div class="version-card-path"><code>' + escapeHtml(v.path) + '</code> ' + sizeStr + '</div>' +
       '</div>' +
@@ -369,54 +369,53 @@ function renderVersionLibrary(versionsList) {
   _bindVersionLibraryEvents(versionsList);
 }
 
-/** Return the CSS badge class for a server version's safety category. */
+/** Resolve the support type for a server version (supported/broken/untested/custom). */
+function _versionType(version) {
+  const found = (_serverManagerCache?.installed || []).find(v => v.version === version);
+  return found?.type || 'untested';
+}
+
+/** Return the CSS badge class for a server version's support category. */
 function _versionBadgeClass(version) {
-  if (!_serverManagerCache) return 'server-status-badge--unsafe';
-  const found = (_serverManagerCache.installed || []).find(v => v.version === version);
-  if (!found) {
-    if ((_serverManagerCache.safe_versions || []).includes(version)) return 'server-status-badge--safe';
-    return 'server-status-badge--unsafe';
-  }
-  return found.type === 'safe' ? 'server-status-badge--safe'
-       : found.type === 'custom' ? 'server-status-badge--custom'
-       : 'server-status-badge--unsafe';
+  const type = _versionType(version);
+  if (type === 'supported') return 'server-status-badge--supported';
+  if (type === 'custom') return 'server-status-badge--custom';
+  if (type === 'broken') return 'server-status-badge--broken';
+  return 'server-status-badge--untested';
 }
 
-/** Return the localized badge label for a server version's safety category. */
+/** Return the localized badge label for a server version's support category. */
 function _versionBadgeLabel(version) {
-  if (!_serverManagerCache) return I18N.t('servers.unsafe');
-  const found = (_serverManagerCache.installed || []).find(v => v.version === version);
-  if (!found) {
-    if ((_serverManagerCache.safe_versions || []).includes(version)) return I18N.t('servers.safe');
-    return I18N.t('servers.unsafe');
-  }
-  return found.type.toUpperCase();
+  const type = _versionType(version);
+  if (type === 'supported') return I18N.t('servers.supported');
+  if (type === 'custom') return I18N.t('servers.custom');
+  if (type === 'broken') return I18N.t('servers.broken');
+  return I18N.t('servers.untested');
 }
 
-/** Confirm switching to another server version, warning when that version is untested. */
+/** Confirm switching to another server version, warning when it is untested or incompatible. */
 async function serverManagerPromptSwitch(version) {
   if (_serverManagerCache?.current_version === version) {
     showToast(I18N.t('servers.versionAlreadyActive', { version }), 'info');
     return;
   }
-  const installed = _serverManagerCache?.installed || [];
-  const found = installed.find(v => v.version === version);
-  const isSafe = found ? found.type === 'safe' : (_serverManagerCache?.safe_versions || []).includes(version);
-  if (!isSafe) {
-    const confirmed = await showConfirmDialog(
-      I18N.t('servers.switchUntestedTitle'),
-      I18N.t('servers.switchUntested', { version }),
-      I18N.t('servers.switchAnyway'),
-      'btn-danger',
-      'text-danger'
-    );
-    if (!confirmed) return;
-  } else {
+  const type = _versionType(version);
+  if (type === 'supported' || type === 'custom') {
     const confirmed = await showConfirmDialog(
       I18N.t('servers.switchTitle'),
       I18N.t('servers.switchConfirm', { version }),
       I18N.t('common.switch'),
       'btn-primary'
+    );
+    if (!confirmed) return;
+  } else {
+    const isBroken = type === 'broken';
+    const confirmed = await showConfirmDialog(
+      I18N.t(isBroken ? 'servers.switchBrokenTitle' : 'servers.switchUntestedTitle'),
+      I18N.t(isBroken ? 'servers.switchBroken' : 'servers.switchUntested', { version }),
+      I18N.t('servers.switchAnyway'),
+      isBroken ? 'btn-danger' : 'btn-warning',
+      isBroken ? 'text-danger' : undefined
     );
     if (!confirmed) return;
   }
@@ -916,10 +915,12 @@ async function openServerDownloadModal() {
   try {
     const data = await fetchJSON('/versions');
     _serverDownloadVersions = data.versions || [];
-    const safeSet = new Set(data.safe_versions || ['1.21.11', '26.3']);
     select.innerHTML = _serverDownloadVersions.map(v => {
-      const label = v.version + (safeSet.has(v.version) ? I18N.t('servers.safeTag') : I18N.t('servers.untestedTag'));
-      return `<option value="${escapeHtml(v.version)}">${escapeHtml(label)}</option>`;
+      const type = v.type || 'untested';
+      const tag = type === 'supported' ? I18N.t('servers.supportedTag')
+        : type === 'broken' ? I18N.t('servers.brokenTag')
+        : I18N.t('servers.untestedTag');
+      return `<option value="${escapeHtml(v.version)}">${escapeHtml(v.version + tag)}</option>`;
     }).join('');
     confirmBtn.disabled = false;
   } catch (e) {
@@ -943,7 +944,6 @@ function openServerSwitchModal() {
   if (!modal || !list) return;
 
   const installed = _serverManagerCache?.installed || [];
-  const safeVersions = _serverManagerCache?.safe_versions || [];
   const currentVersion = _serverManagerCache?.current_version;
 
   if (!installed.length) {
@@ -951,15 +951,15 @@ function openServerSwitchModal() {
   } else {
     let html = '';
     for (const v of installed) {
-      const badgeClass = 'server-status-badge--' + (v.type === 'safe' ? 'safe' : v.type === 'custom' ? 'custom' : 'unsafe');
-      const badgeLabel = v.type.toUpperCase();
+      const badgeClass = _versionBadgeClass(v.version);
+      const badgeLabel = _versionBadgeLabel(v.version);
       const isCurrent = currentVersion && v.version === currentVersion;
       if (isCurrent) {
         html += '<div class="version-card version-card--active">' +
           '<div class="version-card-info">' +
             '<div class="version-card-version">' +
               '<strong>' + escapeHtml(v.version) + '</strong>' +
-              '<span class="server-status-badge ' + badgeClass + '">' + badgeLabel + '</span>' +
+              '<span class="server-status-badge ' + badgeClass + '">' + escapeHtml(badgeLabel) + '</span>' +
               '<span class="server-status-badge server-status-badge--active">CURRENT</span>' +
             '</div>' +
             '<div class="version-card-path"><code>' + escapeHtml(v.path) + '</code></div>' +
@@ -973,7 +973,7 @@ function openServerSwitchModal() {
           '<div class="version-card-info">' +
             '<div class="version-card-version">' +
               '<strong>' + escapeHtml(v.version) + '</strong>' +
-              '<span class="server-status-badge ' + badgeClass + '">' + badgeLabel + '</span>' +
+              '<span class="server-status-badge ' + badgeClass + '">' + escapeHtml(badgeLabel) + '</span>' +
             '</div>' +
             '<div class="version-card-path"><code>' + escapeHtml(v.path) + '</code></div>' +
           '</div>' +

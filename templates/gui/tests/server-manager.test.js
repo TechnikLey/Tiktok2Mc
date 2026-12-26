@@ -17,7 +17,6 @@ describe('renderServerManager action delegation', () => {
     window._serverManagerCache = {
       instances: [],
       installed: [],
-      safe_versions: [],
     };
   });
 
@@ -58,8 +57,7 @@ describe('renderServerManager action delegation', () => {
 describe('renderServerCard', () => {  beforeEach(() => {
     window._serverManagerCache = {
       instances: [],
-      installed: [],
-      safe_versions: ['1.21.11'],
+      installed: [{ version: '1.21.11', type: 'supported' }],
     };
   });
 
@@ -95,10 +93,9 @@ describe('openServerSwitchModal', () => {
     window._serverManagerCache = {
       instances: [],
       installed: [
-        { version: '1.21.11', type: 'safe', path: 'versions/1.21.11' },
-        { version: '1.20.4', type: 'unsafe', path: 'versions/1.20.4' },
+        { version: '1.21.11', type: 'supported', path: 'versions/1.21.11' },
+        { version: '1.20.4', type: 'broken', path: 'versions/1.20.4' },
       ],
-      safe_versions: ['1.21.11'],
       current_version: '1.21.11',
     };
   });
@@ -117,12 +114,14 @@ describe('openServerSwitchModal', () => {
     expect(current).not.toBeNull();
     expect(current.textContent).toContain('CURRENT');
     expect(current.textContent).toContain('Active version');
+    expect(current.textContent).toContain('SUPPORTED');
     expect(current.getAttribute('onclick')).toBeNull();
 
     const switchable = Array.from(cards).filter(c => !c.classList.contains('version-card--active'));
     expect(switchable.length).toBe(1);
     expect(switchable[0].getAttribute('onclick')).toContain('serverManagerPromptSwitch');
     expect(switchable[0].textContent).toContain('Click to switch');
+    expect(switchable[0].textContent).toContain('BROKEN');
   });
 
   it('renders all cards clickable when no current version is known', () => {

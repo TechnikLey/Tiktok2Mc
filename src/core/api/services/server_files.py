@@ -35,7 +35,41 @@ from core.server_jar import copy_version_jar_to_instances
 log = logging.getLogger(__name__)
 
 PAPER_API = "https://fill.papermc.io/v3/projects/paper"
-SAFE_VERSIONS = {"1.21.11", "26.3"}
+
+# Version support classification (used by GUI badges and switch warnings).
+# - < SUPPORTED_MIN_VERSION  -> broken (red)
+# - SUPPORTED_MIN..SUPPORTED_MAX (inclusive) -> supported/verified (green)
+# - > SUPPORTED_MAX_VERSION  -> untested future version (yellow)
+SUPPORTED_MIN_VERSION = "1.21"
+SUPPORTED_MAX_VERSION = "26.4.1"
+
+
+def _version_tuple(version: str) -> tuple[int, ...]:
+    """Parse a dotted version string into an integer tuple for comparison.
+
+    Non-numeric segments are ignored defensively so unexpected labels do not
+    crash classification.
+    """
+    parts: list[int] = []
+    for raw in version.split("."):
+        digits = "".join(ch for ch in raw if ch.isdigit())
+        if digits:
+            parts.append(int(digits))
+    return tuple(parts) or (0,)
+
+
+def classify_server_version(name: str) -> str:
+    """Classify a Minecraft/Paper version name for the server manager UI.
+
+    Returns one of ``supported``, ``untested``, or ``broken``.
+    """
+    vt = _version_tuple(name)
+    if vt < _version_tuple(SUPPORTED_MIN_VERSION):
+        return "broken"
+    if vt > _version_tuple(SUPPORTED_MAX_VERSION):
+        return "untested"
+    return "supported"
+
 
 _MIN_SUPPORTED_MAJOR = 1
 _MIN_SUPPORTED_MINOR = 13
@@ -273,16 +307,19 @@ def list_installed_versions() -> list[dict[str, Any]]:
     """List downloaded server versions that contain a ``server.jar``.
 
     Hidden directories are ignored. Each entry contains the version name, the
-    path relative to the project root, its type (``safe``, ``unsafe`` or
-    ``custom``), and the jar size."""
+    path relative to the project root, its type (``supported``, ``broken``,
+    ``untested`` or ``custom``), and the jar size."""
     versions_dir = get_versions_dir_path()
     versions = []
 
     def _resolve_type(name: str, meta: dict) -> str:
-        """Classify a downloaded version as ``custom``, ``safe`` or ``unsafe``."""
+        """Classify a downloaded version for the UI.
+
+        Returns ``custom``, ``supported``, ``untested`` or ``broken``.
+        """
         if meta.get("origin") == "custom":
             return "custom"
-        return "safe" if name in SAFE_VERSIONS else "unsafe"
+        return classify_server_version(name)
 
     if versions_dir.exists():
         for subdir in sorted(versions_dir.iterdir()):
@@ -516,7 +553,11 @@ def list_servers_payload() -> dict[str, Any]:
     return {
         "instances": instances,
         "installed": installed,
-        "safe_versions": sorted(SAFE_VERSIONS),
+        "supported_versions": sorted(
+            v["version"] for v in installed if v.get("type") == "supported"
+        ),
+        "supported_min_version": SUPPORTED_MIN_VERSION,
+        "supported_max_version": SUPPORTED_MAX_VERSION,
         "current_version": current_version,
     }
 
@@ -966,8 +1007,14 @@ async def switch_version_payload(version: str) -> dict[str, Any]:
     msg = f"Switched to {version}."
     if restart_initiated:
         msg += " Server restarted to apply changes."
-    elif version not in SAFE_VERSIONS:
-        msg += " WARNING: This version is untested."
+    else:
+        vtype = classify_server_version(version)
+        if vtype == "broken":
+            msg += (
+                " WARNING: This version is below the supported range and may not work."
+            )
+        elif vtype == "untested":
+            msg += " WARNING: This version is untested."
     return {"status": "ok", "version": version, "message": msg}
 
 

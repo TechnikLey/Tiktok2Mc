@@ -16,10 +16,31 @@ router = APIRouter(tags=["Versions"])
 
 PAPER_API = "https://fill.papermc.io/v3/projects/paper"
 
-SAFE_VERSIONS = {"1.21.11", "26.3"}
-
 _MIN_SUPPORTED_MAJOR = 1
 _MIN_SUPPORTED_MINOR = 13
+
+# GUI support classification:
+# < 1.21 -> broken (incompatible), 1.21..26.4.1 -> supported, > 26.4.1 -> untested (future).
+SUPPORTED_MIN_VERSION = "1.21"
+SUPPORTED_MAX_VERSION = "26.4.1"
+
+
+def _version_tuple(version: str) -> tuple[int, ...]:
+    parts: list[int] = []
+    for raw in version.split("."):
+        digits = "".join(ch for ch in raw if ch.isdigit())
+        if digits:
+            parts.append(int(digits))
+    return tuple(parts) or (0,)
+
+
+def _classify_version(version: str) -> str:
+    vt = _version_tuple(version)
+    if vt < _version_tuple(SUPPORTED_MIN_VERSION):
+        return "broken"
+    if vt > _version_tuple(SUPPORTED_MAX_VERSION):
+        return "untested"
+    return "supported"
 
 
 def _is_stable_version(version: str) -> bool:
@@ -88,7 +109,7 @@ class VersionInfo(BaseModel):
     """One Minecraft server version offered by PaperMC."""
 
     version: str
-    safe: bool
+    type: str = "untested"  # supported | broken | untested
     build: int | None = None
     download_url: str | None = None
 
@@ -98,7 +119,7 @@ class VersionsResponse(BaseModel):
 
     versions: list[VersionInfo]
     current_version: str
-    safe_versions: list[str]
+    supported_versions: list[str] = []
 
 
 class SetVersionRequest(BaseModel):
@@ -112,7 +133,7 @@ class SetVersionResponse(BaseModel):
 
     status: str
     version: str
-    safe: bool
+    type: str = "untested"
     message: str
 
 
@@ -135,18 +156,22 @@ async def list_versions():
     supported.sort(key=_semver_sort_key, reverse=True)
 
     versions: list[VersionInfo] = []
+    supported_versions: list[str] = []
     for v in supported:
+        vtype = _classify_version(v)
+        if vtype == "supported":
+            supported_versions.append(v)
         versions.append(
             VersionInfo(
                 version=v,
-                safe=v in SAFE_VERSIONS,
+                type=vtype,
             )
         )
 
     return VersionsResponse(
         versions=versions,
         current_version=current_version,
-        safe_versions=sorted(SAFE_VERSIONS),
+        supported_versions=sorted(supported_versions),
     )
 
 
@@ -154,7 +179,7 @@ async def list_versions():
 async def set_version(body: SetVersionRequest):
     """Validate and persist the selected server version (``POST /versions/set``).
 
-    Rejects unsupported or unavailable versions with 400. Untested versions are
+    Rejects unavailable/too-old versions with 400. Non-supported versions are
     saved but reported with a ``warning`` status."""
 
     svc = _get_service()
@@ -183,16 +208,24 @@ async def set_version(body: SetVersionRequest):
     cfg["mc_version"] = requested
     svc.write_config(cfg, backup=True)
 
-    is_safe = requested in SAFE_VERSIONS
-    message = (
-        f"Version {requested} set successfully."
-        if is_safe
-        else f"WARNING: Version {requested} is untested. Switching versions may break functionality, plugins, or server behavior."
-    )
+    vtype = _classify_version(requested)
+    is_supported = vtype == "supported"
+    if is_supported:
+        message = f"Version {requested} set successfully."
+    elif vtype == "broken":
+        message = (
+            f"WARNING: Version {requested} is marked as incompatible (< {SUPPORTED_MIN_VERSION}). "
+            "It may not work with this project."
+        )
+    else:
+        message = (
+            f"WARNING: Version {requested} is untested (newer than {SUPPORTED_MAX_VERSION}). "
+            "Switching versions may break functionality, plugins, or server behavior."
+        )
 
     return SetVersionResponse(
-        status="ok" if is_safe else "warning",
+        status="ok" if is_supported else "warning",
         version=requested,
-        safe=is_safe,
+        type=vtype,
         message=message,
     )
