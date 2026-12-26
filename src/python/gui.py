@@ -1275,6 +1275,48 @@ def main() -> None:
     _open_window(str(LAUNCHER_HTML), is_launcher=True)
 
 
+def _patch_pywebview_qt_permission_policy() -> None:
+    """Work around a pywebview 6.2.1 + PyQt6 strict-enum crash.
+
+    pywebview's Qt backend passes raw ``int`` permission values to
+    ``QWebEnginePage.setFeaturePermission``, which PyQt6 rejects because the
+    third argument must be a ``QWebEnginePage.PermissionPolicy`` enum. The
+    mismatch raises ``TypeError`` from Qt's permission callback and crashes the
+    GUI process (reported via crash_manager).
+
+    The patch preserves pywebview's original policy: grant media capture,
+    deny other feature requests. It is a no-op on bindings where the policy is
+    already int-compatible (e.g. PyQt5).
+    """
+    try:
+        from webview.platforms.qt import BrowserView, QWebPage, is_webengine
+    except Exception as exc:
+        log.debug("pywebview Qt permission patch not applied: %s", exc)
+        return
+
+    if not is_webengine:
+        return
+
+    policy = getattr(QWebPage, "PermissionPolicy", None)
+    if policy is None:
+        return
+
+    granted = policy.PermissionGrantedByUser
+    denied = policy.PermissionDeniedByUser
+
+    def onFeaturePermissionRequested(self, url, feature):
+        media_features = {
+            QWebPage.Feature.MediaAudioCapture,
+            QWebPage.Feature.MediaVideoCapture,
+            QWebPage.Feature.MediaAudioVideoCapture,
+        }
+        decision = granted if feature in media_features else denied
+        self.setFeaturePermission(url, feature, decision)
+
+    BrowserView.WebPage.onFeaturePermissionRequested = onFeaturePermissionRequested
+    log.debug("Applied pywebview Qt permission-policy compatibility patch")
+
+
 def _open_window(url: str, is_launcher: bool = False) -> None:
     """Open pywebview window with the given URL."""
     global _window
@@ -1381,6 +1423,7 @@ def _open_window(url: str, is_launcher: bool = False) -> None:
     window.events.closing += _on_closing
     try:
         if sys.platform == "linux":
+            _patch_pywebview_qt_permission_policy()
             webview.start(gui="qt", debug=False)
         else:
             webview.start(debug=False)
