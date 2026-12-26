@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- The Linux sudo password is no longer exposed in application logs.
+- The application now prevents the Linux sudo password from being written to application logs.
 
 ### Added
 
@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The changelog has been reformatted with a more consistent structure and clearer, more direct descriptions.
 - The old AI prompt file was replaced with a clearer help file at `skills/tiktok2mc/SKILL.md`, so AI assistants can give better setup and troubleshooting help.
 - Releases now come as a normal installer for Windows and Linux (no portable ZIP/tarball files anymore). Updates are checked before they are installed, and your settings, data, and add-ons stay in place. On Windows, the tool installs for your user account and does not need administrator rights.
 - Updates are now much safer: the downloaded update is checked before it is installed. If something goes wrong during an update, your current installation is not damaged and you can keep using the tool.
