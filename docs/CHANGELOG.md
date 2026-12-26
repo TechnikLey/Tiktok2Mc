@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Minecraft Server Hang on Linux** – Fixed an issue where the Minecraft server could remain running and become unresponsive after the tool was shutdown.
 - **Linux GUI sudo Prompt** – Fix an issue where entering an incorrect sudo password is not detected in time, causing the tool to get stuck in an endless startup loop without providing any feedback.
 - **More reliable Java installation on Linux** - Installing Java for the Minecraft server could fail on some Linux systems even though Java should be available. The tool now handles this more reliably.
 - **Fixed a Linux issue** – Resolved an error caused by incorrect permission arguments.
