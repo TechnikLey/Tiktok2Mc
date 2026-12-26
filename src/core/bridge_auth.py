@@ -19,7 +19,7 @@ import os
 import secrets
 from pathlib import Path
 
-from core.paths import get_runtime_dir
+from core.paths import fix_sudo_ownership, get_runtime_dir
 
 log = logging.getLogger(__name__)
 
@@ -61,8 +61,19 @@ def ensure_bridge_secret() -> str:
     """
     path = _secret_path()
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fix_sudo_ownership(path.parent)
+    except OSError as exc:
+        log.warning(
+            "Could not prepare bridge secret dir (%s); using ephemeral token.", exc
+        )
+        return secrets.token_hex(32)
+
+    try:
         existing = path.read_text(encoding="utf-8").strip()
         if len(existing) >= _MIN_TOKEN_LENGTH:
+            _restrict_permissions(path)
+            fix_sudo_ownership(path)
             return existing
     except FileNotFoundError:
         pass
@@ -72,9 +83,9 @@ def ensure_bridge_secret() -> str:
 
     token = secrets.token_hex(32)
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(token, encoding="utf-8")
         _restrict_permissions(path)
+        fix_sudo_ownership(path)
         return token
     except OSError as exc:
         log.warning(

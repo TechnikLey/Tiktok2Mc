@@ -229,6 +229,45 @@ def get_runtime_dir() -> Path:
     return (root / "core" / "runtime").resolve()
 
 
+def fix_sudo_ownership(path: Path) -> None:
+    """Give runtime-owned files back to the invoking sudo user when needed.
+
+    When the app is started via ``sudo``, files/dirs created by root become
+    inaccessible to the normal desktop user (for example the GUI reading the
+    shutdown secret or writing the shutdown signal). If the process runs as
+    root and ``SUDO_UID``/``SUDO_GID`` are available, ownership is transferred
+    to that invoking user. No-op on non-POSIX systems, when not running as
+    root, or when sudo user information is unavailable.
+
+    Args:
+        path: Existing file or directory whose ownership should be adjusted.
+
+    Returns:
+        ``None``. Errors are swallowed because this is a best-effort
+        compatibility fix and must not break startup/shutdown.
+    """
+    if os.name != "posix" or not hasattr(os, "geteuid"):
+        return
+    try:
+        if os.geteuid() != 0:
+            return
+    except OSError:
+        return
+    sudo_uid = os.environ.get("SUDO_UID")
+    sudo_gid = os.environ.get("SUDO_GID")
+    if not sudo_uid:
+        return
+    try:
+        uid = int(sudo_uid)
+        gid = int(sudo_gid) if sudo_gid and sudo_gid.isdigit() else -1
+    except ValueError:
+        return
+    try:
+        os.chown(path, uid, gid)
+    except OSError:
+        return
+
+
 def get_plugin_data_dir() -> Path:
     """Return the namespaced per-plugin/hook storage directory.
 

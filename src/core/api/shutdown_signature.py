@@ -32,7 +32,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from core.paths import get_root_dir, get_runtime_dir
+from core.paths import fix_sudo_ownership, get_root_dir, get_runtime_dir
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +75,9 @@ def ensure_secret() -> str:
     path = _secret_path()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
+        # If the runtime dir was created by a sudo/root run, give it back to
+        # the invoking desktop user so the GUI can write fallback signal files.
+        fix_sudo_ownership(path.parent)
     except OSError as exc:
         log.warning(
             "[SHUTDOWN-AUTH] Could not create secret dir (%s); "
@@ -86,6 +89,10 @@ def ensure_secret() -> str:
     try:
         existing = path.read_text(encoding="utf-8").strip()
         if len(existing) >= 32:
+            # Repair ownership from older sudo runs so the GUI can read the
+            # secret and sign local shutdown requests.
+            _restrict_permissions(path)
+            fix_sudo_ownership(path)
             return existing
     except FileNotFoundError:
         pass
@@ -101,6 +108,7 @@ def ensure_secret() -> str:
     try:
         path.write_text(secret, encoding="utf-8")
         _restrict_permissions(path)
+        fix_sudo_ownership(path)
         return secret
     except OSError as exc:
         log.warning(
