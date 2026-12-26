@@ -7,6 +7,7 @@
 #
 # Commands:
 #   app              Build application (PyInstaller); use --only to build select .py files
+#   plugin           Build one or more plugins into distributable folders
 #   vsix             Build VS Code extension (.vsix)
 #   spec             Generate MCA language specification
 #   docs             Generate the Markdown developer reference
@@ -2110,6 +2111,350 @@ def cmd_clean(_args):
         sys.exit(1)
 
 
+def _plugin_imports_qt(source: Path) -> bool:
+    """Return True if a plugin source (or its local imports) needs PyQt6/webview.
+
+    Plugins based on ``BasePlugin`` import webview, which pulls Qt on Linux.
+    On Windows the EdgeChromium backend is used, but we still detect Qt so the
+    Linux build can bundle the required runtime.
+    """
+    try:
+        with open(source, "rb") as f:
+            tree = ast.parse(f.read())
+    except (OSError, SyntaxError):
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "webview" or alias.name.startswith(("PyQt6", "PyQt5")):
+                    return True
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            mod = node.module
+            if mod == "webview" or mod.startswith(("PyQt6", "PyQt5")):
+                return True
+    # BasePlugin always imports webview; treat plugins importing it as Qt-needing.
+    try:
+        text = source.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    return "BasePlugin" in text
+
+
+def _resolve_plugin_dir(script_dir: Path, name: str) -> Path:
+    """Resolve a plugin name or path to a plugin directory containing plugin.json."""
+    candidate = Path(name)
+    if not candidate.is_absolute():
+        # Prefer explicit path relative to cwd, then src/plugins/<name>
+        cwd_candidate = (Path.cwd() / candidate).resolve()
+        if cwd_candidate.is_dir() and (cwd_candidate / "plugin.json").exists():
+            return cwd_candidate
+        src_candidate = (script_dir / "src" / "plugins" / name).resolve()
+        if src_candidate.is_dir():
+            return src_candidate
+        if cwd_candidate.is_dir():
+            return cwd_candidate
+    if candidate.is_dir():
+        return candidate.resolve()
+    raise RuntimeError(
+        f"Plugin not found: '{name}'. "
+        f"Expected a directory under src/plugins/{name} or a path to a plugin folder."
+    )
+
+
+def _collect_plugin_build_specs(
+    script_dir: Path, names: list[str], build_all: bool
+) -> list[dict]:
+    """Collect build specs for requested plugins.
+
+    Each spec contains: name, plugin_dir, entry_source, manifest.
+    """
+    plugins_root = script_dir / "src" / "plugins"
+    excluded = {"example_plugin", "test"}
+
+    if build_all:
+        if not plugins_root.exists():
+            raise RuntimeError(f"Plugins directory not found: {plugins_root}")
+        dirs = sorted(
+            p
+            for p in plugins_root.iterdir()
+            if p.is_dir() and p.name not in excluded and (p / "plugin.json").exists()
+        )
+        if not dirs:
+            raise RuntimeError(f"No buildable plugins found in {plugins_root}")
+    else:
+        if not names:
+            raise RuntimeError("Specify plugin name(s) or use --all.")
+        dirs = [_resolve_plugin_dir(script_dir, n) for n in names]
+
+    specs: list[dict] = []
+    seen: set[str] = set()
+    for plugin_dir in dirs:
+        manifest_path = plugin_dir / "plugin.json"
+        if not manifest_path.exists():
+            raise RuntimeError(f"Missing plugin.json: {manifest_path}")
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError(f"Invalid plugin.json ({manifest_path}): {exc}") from exc
+        if not isinstance(manifest, dict):
+            raise TypeError(f"plugin.json root must be an object: {manifest_path}")
+
+        plugin_name = str(manifest.get("name") or plugin_dir.name).strip()
+        if not plugin_name:
+            raise RuntimeError(f"Plugin name missing in {manifest_path}")
+        if plugin_name in seen:
+            raise RuntimeError(f"Duplicate plugin name: {plugin_name}")
+        seen.add(plugin_name)
+
+        entry_point = str(manifest.get("entry_point") or "").strip()
+        if entry_point:
+            entry_source = (script_dir / entry_point).resolve()
+        else:
+            entry_source = (plugin_dir / "main.py").resolve()
+        if not entry_source.exists():
+            raise RuntimeError(
+                f"Entry point not found for plugin '{plugin_name}': {entry_source}"
+            )
+
+        # Output folder must match the launcher's frozen-mode rewrite of
+        # entry_point (src/plugins/<rel>/main.py -> plugins/<rel>/main.exe).
+        # Use the entry_point path when possible; fall back to folder name.
+        plugins_root_resolved = (script_dir / "src" / "plugins").resolve()
+        rel_dest = None
+        try:
+            rel_entry = entry_source.resolve().relative_to(plugins_root_resolved)
+            rel_dest = rel_entry.parent
+        except ValueError:
+            try:
+                rel_dest = plugin_dir.resolve().relative_to(plugins_root_resolved)
+            except ValueError:
+                rel_dest = Path(plugin_dir.name)
+
+        specs.append(
+            {
+                "name": plugin_name,
+                "dest_name": rel_dest.as_posix(),
+                "plugin_dir": plugin_dir.resolve(),
+                "entry_source": entry_source,
+                "manifest": manifest,
+            }
+        )
+    return specs
+
+
+def _build_plugin_binary(
+    spec: dict,
+    *,
+    script_dir: Path,
+    out_dir: Path,
+    suffix: str,
+    is_windows: bool,
+) -> Path:
+    """Build a single plugin main binary with PyInstaller.
+
+    Returns the path to the built binary inside ``out_dir``.
+    """
+    plugin_name = spec["name"]
+    dest_name = spec.get("dest_name", plugin_name)
+    entry_source = spec["entry_source"]
+    target_dir = out_dir / dest_name
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    exe_name = f"main{suffix}"
+    final_path = target_dir / exe_name
+
+    if not shutil.which(sys.executable):
+        raise RuntimeError(
+            "Python interpreter not found. Ensure Python 3.12+ is installed and in PATH."
+        )
+    try:
+        if importlib.util.find_spec("PyInstaller") is None:
+            raise ImportError
+    except ImportError as exc:
+        raise RuntimeError(
+            "PyInstaller is not installed.\nInstall it: pip install pyinstaller"
+        ) from exc
+
+    unique_id = uuid.uuid4().hex[:8]
+    temp_root = script_dir / "build" / "temp_plugin"
+    t_dist = temp_root / f"dist_{unique_id}"
+    t_work = temp_root / f"work_{unique_id}"
+    t_spec = temp_root / f"spec_{unique_id}"
+    log_file = temp_root / f"log_{unique_id}.txt"
+    for d in (t_dist, t_work, t_spec):
+        d.mkdir(parents=True, exist_ok=True)
+
+    pyinstaller_name = "main"  # stable name; we copy to final_path
+    cmd = [
+        sys.executable,
+        "-m",
+        "PyInstaller",
+        "--onefile",
+        "--path=src",
+        str(entry_source),
+        "--name",
+        pyinstaller_name,
+        "--distpath",
+        str(t_dist),
+        "--workpath",
+        str(t_work),
+        "--specpath",
+        str(t_spec),
+        "--noconfirm",
+        "--log-level",
+        "ERROR",
+        "--hidden-import=_multiprocessing",
+    ]
+
+    needs_qt = _plugin_imports_qt(entry_source)
+    if not is_windows and needs_qt:
+        cmd += [
+            "--collect-all=PyQt6",
+            "--collect-binaries=PyQt6",
+            "--collect-data=PyQt6",
+        ]
+    if is_windows:
+        for qt_binding in ("PyQt6", "PyQt5", "PySide6", "PySide2"):
+            cmd += ["--exclude-module", qt_binding]
+
+    cprint(f"[Plugin] Compiling: {plugin_name} ({entry_source.name})...", Color.YELLOW)
+    try:
+        with open(log_file, "w", encoding="utf-8") as lf:
+            proc = subprocess.Popen(cmd, stdout=lf, stderr=subprocess.STDOUT)
+            try:
+                return_code = proc.wait(timeout=600)
+            except subprocess.TimeoutExpired:
+                _kill_proc_tree(proc.pid)
+                cprint(f"TIMEOUT: {plugin_name} after 600s", Color.RED)
+                if log_file.exists():
+                    cprint(log_file.read_text(errors="replace"), Color.RED)
+                raise RuntimeError(f"Plugin build timed out: {plugin_name}")
+
+        if return_code != 0:
+            cprint(f"FAILED: {plugin_name} (exit code {return_code})", Color.RED)
+            if log_file.exists():
+                cprint(log_file.read_text(errors="replace"), Color.RED)
+            raise RuntimeError(f"Plugin build failed: {plugin_name}")
+
+        fresh = t_dist / (pyinstaller_name + (".exe" if is_windows else ""))
+        if not fresh.exists():
+            raise RuntimeError(
+                f"PyInstaller output missing for plugin '{plugin_name}': {fresh}"
+            )
+        shutil.copy2(fresh, final_path)
+        try:
+            os.chmod(final_path, 0o755)
+        except OSError:
+            pass
+        cprint(f"Done: {plugin_name} -> {final_path}", Color.GREEN)
+    finally:
+        for p in (t_dist, t_work, t_spec):
+            shutil.rmtree(p, ignore_errors=True)
+        if log_file.exists():
+            log_file.unlink(missing_ok=True)
+        # Keep temp_root if other builds may use it; remove if empty.
+        try:
+            temp_root.rmdir()
+        except OSError:
+            pass
+
+    return final_path
+
+
+def _copy_plugin_assets(spec: dict, out_dir: Path) -> None:
+    """Copy plugin metadata/assets next to the built binary.
+
+    Copies the plugin directory contents except Python sources, caches and
+    transient files. The compiled binary is the runtime entry in release mode.
+    """
+    dest_name = spec.get("dest_name", spec["name"])
+    plugin_dir = spec["plugin_dir"]
+    target_dir = out_dir / dest_name
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    exclude_names = {"__pycache__", ".pytest_cache", ".mypy_cache"}
+    exclude_suffixes = {".py", ".pyc", ".pyo"}
+
+    for src in plugin_dir.rglob("*"):
+        if not src.is_file():
+            continue
+        rel = src.relative_to(plugin_dir)
+        if any(part in exclude_names for part in rel.parts):
+            continue
+        if src.suffix.lower() in exclude_suffixes:
+            continue
+        dst = target_dir / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+
+
+def cmd_plugin(args):
+    """Build one or more plugins as distributable plugin folders.
+
+    Output layout matches the release plugin layout expected by the launcher:
+    ``<out>/<plugin>/main(.exe|.bin)`` plus ``plugin.json``/config/assets.
+    """
+    start = time.time()
+    script_dir = Path(__file__).resolve().parent
+    os.chdir(script_dir)
+
+    is_windows = sys.platform == "win32"
+    suffix = ".exe" if is_windows else ".bin"
+    out_dir = Path(getattr(args, "out", None) or (script_dir / "build" / "plugins"))
+    if not out_dir.is_absolute():
+        out_dir = (script_dir / out_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    names = list(getattr(args, "names", None) or [])
+    build_all = bool(getattr(args, "all", False))
+
+    try:
+        specs = _collect_plugin_build_specs(script_dir, names, build_all)
+    except Exception as e:
+        cprint(f"Plugin build failed: {e}", Color.RED)
+        sys.exit(1)
+
+    cprint(
+        f"Building {len(specs)} plugin(s) for {'Windows' if is_windows else 'Linux'}...",
+        Color.CYAN,
+    )
+    cprint(f"Output: {out_dir}", Color.GRAY)
+
+    failures: list[str] = []
+    for spec in specs:
+        plugin_name = spec["name"]
+        dest_name = spec.get("dest_name", plugin_name)
+        try:
+            _build_plugin_binary(
+                spec,
+                script_dir=script_dir,
+                out_dir=out_dir,
+                suffix=suffix,
+                is_windows=is_windows,
+            )
+            _copy_plugin_assets(spec, out_dir)
+            cprint(f"Packaged: {out_dir / dest_name}", Color.GREEN)
+        except Exception as e:
+            failures.append(plugin_name)
+            cprint(f"FAILED: {plugin_name} - {e}", Color.RED)
+
+    elapsed = time.time() - start
+    mins, secs = divmod(elapsed, 60)
+    if failures:
+        cprint(
+            f"\nPlugin build finished with errors in {int(mins):02d}:{secs:06.3f} "
+            f"({len(failures)} failed: {', '.join(failures)})",
+            Color.RED,
+        )
+        sys.exit(1)
+
+    cprint(
+        f"\nPlugin build completed in {int(mins):02d}:{secs:06.3f} "
+        f"({len(specs)} plugin(s))",
+        Color.GREEN,
+    )
+
+
 # ── Entry point ──────────────────────────────────────────────────────────────
 
 
@@ -2201,6 +2546,24 @@ def main():
         action="store_true",
         help="Skip building — copy executables from cache (warns on missing/outdated)",
     )
+    p_plugin = sub.add_parser(
+        "plugin", help="Build plugin(s) into distributable folders"
+    )
+    p_plugin.add_argument(
+        "names",
+        nargs="*",
+        help="Plugin name(s) (folder name under src/plugins/, or path)",
+    )
+    p_plugin.add_argument(
+        "--all",
+        action="store_true",
+        help="Build all plugins from src/plugins (excludes example_plugin and test)",
+    )
+    p_plugin.add_argument(
+        "--out",
+        default=None,
+        help="Output directory (default: build/plugins)",
+    )
     sub.add_parser(
         "installer", help="Build platform installer from an existing build/release"
     )
@@ -2218,6 +2581,7 @@ def main():
         print(
             "\nNo build task given. Examples:\n"
             "  python build.py app          Build the executables\n"
+            "  python build.py plugin timer Build a single plugin\n"
             "  python build.py installer    Build the platform installer\n"
             "  python build.py test --all   Run the test suites\n"
             "  python build.py spec         Regenerate the MCA spec\n"
@@ -2229,6 +2593,8 @@ def main():
 
     if parsed.command == "app":
         cmd_app(parsed)
+    elif parsed.command == "plugin":
+        cmd_plugin(parsed)
     elif parsed.command == "vsix":
         cmd_vsix(parsed)
     elif parsed.command == "spec":
