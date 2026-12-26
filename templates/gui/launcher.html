@@ -517,11 +517,19 @@
         }
 
         async function getStartError() {
+            if (_dashboardNavigationStarted) return null;
             try {
                 if (typeof pywebview !== 'undefined' && pywebview.api && pywebview.api.get_start_error) {
-                    return await pywebview.api.get_start_error();
+                    _pywebviewStatusCallInFlight = true;
+                    try {
+                        return await pywebview.api.get_start_error();
+                    } finally {
+                        _pywebviewStatusCallInFlight = false;
+                    }
                 }
-            } catch (_) {}
+            } catch (_) {
+                _pywebviewStatusCallInFlight = false;
+            }
             return null;
         }
 
@@ -562,7 +570,11 @@
 
         async function waitForApi(onReady, onUpdateError) {
             let deadline = Date.now() + WAIT_TIMEOUT_MS;
+            let pollBusy = false;
             const poll = setInterval(async () => {
+                if (pollBusy || _dashboardNavigationStarted) return;
+                pollBusy = true;
+                try {
                 if (isStarting === false) {
                     clearInterval(poll);
                     return;
@@ -614,6 +626,9 @@
                     setStatus('offline', I18N.t('common.offline'));
                     showMessage(I18N.t('launcher.timeout'), 'error');
                     onUpdateError && onUpdateError();
+                }
+                } finally {
+                    pollBusy = false;
                 }
             }, 500);
         }
