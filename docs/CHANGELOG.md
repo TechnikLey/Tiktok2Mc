@@ -10,70 +10,71 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
-- Fixed an Security issue where the Linux sudo password could be exposed in application logs.
+
+- The Linux sudo password is no longer exposed in application logs.
 
 ### Added
 
-- **Turn TikTok connection back on quickly** - If the TikTok connection is turned off, you can now turn it back on directly from the sidebar.
-- **Built-in features tab** - A new tab in the dashboard lets you manage features that are already built into the tool (for example the Random feature).
-- **Stream statistics** - The tool now saves your stream history on your computer. In the dashboard you can see session overviews, leaderboards, and top viewers/gifts, including gifts, diamonds, and unique gifters.
-- **Automatic gift list updates** - The gift list used in the Actions editor now updates automatically when the app starts. You can also refresh it manually with the **Sync gifts** button. In Settings you can turn automatic updates on or off and choose the source.
-- **Update-ready notice** - After an update has been installed, the launcher shows that the new version is ready and will be used after the next restart.
-- **Adjustable diamond value** - In the Revenue view, the money value per diamond can now be set in Settings. The display also converts USD to EUR using the current exchange rate.
-- **Like limit per viewer** - You can limit how many likes from the same viewer count per minute (off by default). Extra likes above the limit are ignored for like reactions, so one person cannot trigger rewards by spamming likes.
-- **More reliable follower tracking** - The list of people who already followed is now stored more reliably and works better with very large lists. Existing follower lists are imported automatically.
-- **Clearer startup errors** - If an important settings file is missing or broken, the tool now stops with a clear message instead of starting in a broken state. If a settings file has a formatting mistake, the message points to the exact place.
-- **Visible warning when something is limited** - If a data file cannot be read, the tool keeps running and the dashboard shows a clear warning about which part is working with limited features.
-- **Automatic restart after crashes** - If the TikTok connection or the Minecraft server stops unexpectedly, the tool tries to restart it automatically (up to 3 times within 5 minutes). If it keeps failing, you get a clear message instead of silent failure.
-- **Clear errors for broken actions** - If your actions file is missing or has errors, the dashboard now shows a clear problem message. Previously working reactions stay active until a fixed version is loaded successfully.
-- **Actions reload automatically** - When you edit your actions file in a text editor, the tool picks up the change automatically. For Minecraft command changes to take effect in-game, the Minecraft server still needs a restart.
-- **Clear errors for broken add-on settings** - If an add-on setting file is broken, the dashboard shows a clear problem message instead of the add-on silently using empty settings.
-- **Settings reload automatically** - When you edit your settings or actions outside the dashboard, the tool notices the change and applies it automatically. If the changed settings file is broken, the previous working settings stay active and the problem is shown.
-- **Diagnostics page** - A new Diagnostics page in the dashboard shows whether important parts of the tool are running normally and shows recent crashes.
-- **Recent events overview** - The Diagnostics page shows recent events and explains why a reaction was triggered or why it did not run.
-- **Compare and restore backups** - For settings backups, you can now compare a backup with your current settings and restore it with one click after reviewing the difference.
-- **Runtime overview** - The Diagnostics page shows a simple live overview of how the tool is doing (for example activity and connection status).
-- **Check for add-on problems** - The Diagnostics page can check installed add-ons for common file or setup problems and shows clear warnings or errors.
-- **Backup safety check** - Backups can now be checked to make sure they are not damaged. Older backups created before this check are marked as "not checked".
-- **Clear error for invalid field input** - If you enter an invalid value in a special settings field, the editor now shows a clear error instead of silently keeping the old value.
-- **Restart prompt after Minecraft command changes** - After changing actions that affect Minecraft commands, the dashboard now tells you when the Minecraft server needs a restart and offers a restart button.
+- You can now turn the TikTok connection back on directly from the sidebar if it has been turned off.
+- A new tab in the dashboard lets you manage features that are already built into the tool (for example the Random feature).
+- The tool now saves your stream history on your computer. In the dashboard, you can see session overviews, leaderboards, and top viewers/gifts, including gifts, diamonds, and unique gifters.
+- The gift list used in the Actions editor now updates automatically when the app starts. You can also refresh it manually with the `Sync gifts` button. In Settings, you can turn automatic updates on or off and choose the source.
+- After an update has been installed, the launcher shows that the new version is ready and will be used after the next restart.
+- In the Revenue view, you can now set the money value per diamond in Settings. The display also converts USD to EUR using the current exchange rate.
+- You can limit how many likes from the same viewer count per minute (off by default). Extra likes above the limit are ignored for like reactions, so one person cannot trigger rewards by spamming likes.
+- The list of people who already followed is now stored more reliably and works better with very large lists. Existing follower lists are imported automatically.
+- If an important settings file is missing or broken, the tool now stops with a clear message instead of starting in a broken state. If a settings file has a formatting mistake, the message points to the exact place.
+- If a data file cannot be read, the tool keeps running and the dashboard shows a clear warning about which part is working with limited features.
+- If the TikTok connection or the Minecraft server stops unexpectedly, the tool tries to restart it automatically (up to 3 times within 5 minutes). If it keeps failing, you get a clear message instead of silent failure.
+- If your actions file is missing or has errors, the dashboard now shows a clear problem message. Previously working reactions stay active until a fixed version is loaded successfully.
+- When you edit your actions file in a text editor, the tool picks up the change automatically. For Minecraft command changes to take effect in-game, the Minecraft server still needs a restart.
+- If an add-on setting file is broken, the dashboard shows a clear problem message instead of the add-on silently using empty settings.
+- When you edit your settings or actions outside the dashboard, the tool notices the change and applies it automatically. If the changed settings file is broken, the previous working settings stay active and the problem is shown.
+- A new Diagnostics page in the dashboard shows whether important parts of the tool are running normally and shows recent crashes.
+- The Diagnostics page shows recent events and explains why a reaction was triggered or why it did not run.
+- You can now compare a settings backup with your current settings and restore it with one click after reviewing the difference.
+- The Diagnostics page shows a simple live overview of how the tool is doing (for example activity and connection status).
+- The Diagnostics page can check installed add-ons for common file or setup problems and shows clear warnings or errors.
+- Backups can now be checked to make sure they are not damaged. Older backups created before this check are marked as "not checked".
+- If you enter an invalid value in a special settings field, the editor now shows a clear error instead of silently keeping the old value.
+- After changing actions that affect Minecraft commands, the dashboard now tells you when the Minecraft server needs a restart and offers a restart button.
 
 ### Changed
 
-- **Better help file for AI assistants** - The old AI prompt file was replaced with a clearer help file at `skills/tiktok2mc/SKILL.md`, so AI assistants can give better setup and troubleshooting help.
-- **Easier installation and updates** - Releases now come as a normal installer for Windows and Linux (no portable ZIP/tarball files anymore). Updates are checked before they are installed, and your settings, data, and add-ons stay in place. On Windows, the tool installs for your user account and does not need administrator rights.
-- **More reliable updates** - Updates are now much safer: the downloaded update is checked before it is installed. If something goes wrong during an update, your current installation is not damaged and you can keep using the tool.
-- **Cleaner installation folder** - New installations no longer include an extra file just for version details. After an update, an old version-details file is removed automatically if it is still there.
-- **No extra add-ons included by default** - Death Counter, Spotify, Timer, and Win Counter are no longer included in the download. If you need them, you can install them separately.
-- **No extra Random add-on needed** - The old separate Random add-on is no longer included because Random is now built in.
-- **Faster startup** - The dashboard window opens faster when you start the tool.
-- **Gift list stays up to date** - When the gift list is refreshed, it now matches TikTok's current gift list, so new gifts appear and gifts that are no longer available are removed from the editor.
-- **Missing gift pictures load automatically** - Missing gift pictures are loaded automatically, so gifts can show their picture in the editor. Pictures you already have are kept when you update the tool, and pictures for gifts that no longer exist are removed automatically.
+- The old AI prompt file was replaced with a clearer help file at `skills/tiktok2mc/SKILL.md`, so AI assistants can give better setup and troubleshooting help.
+- Releases now come as a normal installer for Windows and Linux (no portable ZIP/tarball files anymore). Updates are checked before they are installed, and your settings, data, and add-ons stay in place. On Windows, the tool installs for your user account and does not need administrator rights.
+- Updates are now much safer: the downloaded update is checked before it is installed. If something goes wrong during an update, your current installation is not damaged and you can keep using the tool.
+- New installations no longer include an extra file just for version details. After an update, an old version-details file is removed automatically if it is still there.
+- Death Counter, Spotify, Timer, and Win Counter are no longer included in the download. You can install them separately if you need them.
+- The old separate Random add-on is no longer included because Random is now built in.
+- The dashboard window opens faster when you start the tool.
+- When the gift list is refreshed, it now matches TikTok's current gift list, so new gifts appear and gifts that are no longer available are removed from the editor.
+- Missing gift pictures are loaded automatically, so gifts can show their picture in the editor. Pictures you already have are kept when you update the tool, and pictures for gifts that no longer exist are removed automatically.
 
 ### Removed
 
-- **Portable ZIP/tarball downloads** - Portable downloads are no longer offered. If you used an older portable version, install the new installer once; after that, updates work automatically.
-- **Separate update progress window** - Updates no longer open a separate progress window. The launcher shows the update status instead.
-- **Remove the `?` button on the bottem left** - The `?` button in the bottom left of the dashboard was removed because it was not provide useful information.
-- **Version number removed** - The sidebar no longer shows the internal version number above the TikTok live status.
-- **Plugin Sandbox removed** - The optional Plugin Sandbox feature and its settings were removed because they could cause unexpected and hard-to-understand errors in some setups. Existing `plugin_sandbox` entries in your settings file are simply ignored.
+- Portable downloads are no longer offered. If you used an older portable version, install the new installer once; after that, updates work automatically.
+- Updates no longer open a separate progress window. The launcher shows the update status instead.
+- The `?` button in the bottom left of the dashboard was removed because it did not provide useful information.
+- The sidebar no longer shows the internal version number above the TikTok live status.
+- The optional Plugin Sandbox feature and its settings were removed because they could cause unexpected and hard-to-understand errors in some setups. Existing `plugin_sandbox` entries in your settings file are simply ignored.
 
 ### Fixed
 
-- **Minecraft Server False Error** – Fixed an issue where slower PCs could trigger a server restart before the initial startup had fully completed, resulting in a false error being reported despite the server functioning correctly.
-- **Minecraft Server Hang on Linux** – Fixed an issue where the Minecraft server could remain running and become unresponsive after the tool was shutdown.
-- **Linux GUI sudo Prompt** – Fix an issue where entering an incorrect sudo password is not detected in time, causing the tool to get stuck in an endless startup loop without providing any feedback.
-- **More reliable Java installation on Linux** - Installing Java for the Minecraft server could fail on some Linux systems even though Java should be available. The tool now handles this more reliably.
-- **Fixed a Linux issue** – Resolved an error caused by incorrect permission arguments.
-- **Hooks tab no longer looks empty** - When no hooks are installed, the Hooks tab now shows a clear message instead of a blank page.
-- **Fewer false error reports when opening the dashboard** - The launcher no longer creates an unnecessary error report when switching to the dashboard.
-- **More reliable Minecraft server shutdown** - Fixed a rare error that could appear when stopping the Minecraft server.
-- **Outdated gift names and missing gifts** - The gift list was missing many newer TikTok gifts and some renamed gifts still had old names. The gift list now updates automatically.
-- **Settings saves are more reliable** - Saving settings is now more reliable when different parts of the tool access the same settings at the same time.
-- **More reliable shutdown and restarts** - Starting, stopping, and restarting parts of the tool now works more reliably and avoids unnecessary error messages.
-- **Start button in the launcher** - The **Start System** button now works when the launcher is opened directly from the installed app. It no longer reports that the start program is missing.
-- **Shutdown could hang or take too long** - In some cases, the tool did not stop all parts cleanly during shutdown. This could make shutdown hang, take much longer than expected, or end with a forced stop. Shutdown now completes cleanly and much faster.
-- **API Port change could break the Tool** - When the API port was changed, the tool may have stopped working because the new port was not used consistently. The tool now uses the new port correctly after a change.
+- Slower PCs no longer trigger a server restart before the initial startup has fully completed, which previously resulted in a false error being reported even though the server was functioning correctly.
+- The Minecraft server no longer remains running and becomes unresponsive after the tool is shut down.
+- Entering an incorrect sudo password is now detected in time, so the tool does not get stuck in an endless startup loop without providing any feedback.
+- Java installation for the Minecraft server now works more reliably on Linux systems where it could previously fail even though Java should be available.
+- The error caused by incorrect permission arguments no longer occurs.
+- The Hooks tab now shows a clear message instead of a blank page when no hooks are installed.
+- The launcher no longer creates an unnecessary error report when switching to the dashboard.
+- Stopping the Minecraft server no longer causes the rare error that could previously appear.
+- The gift list now updates automatically, so newer TikTok gifts are included and renamed gifts no longer keep their old names.
+- Saving settings is now more reliable when different parts of the tool access the same settings at the same time.
+- Starting, stopping, and restarting parts of the tool now works more reliably and avoids unnecessary error messages.
+- The `Start System` button now works when the launcher is opened directly from the installed app. It no longer reports that the start program is missing.
+- Shutdown now completes cleanly and much faster, instead of sometimes hanging, taking much longer than expected, or ending with a forced stop when not all parts of the tool were stopped cleanly.
+- Changing the API port now correctly updates the port used by the tool.
 
 ---
 
