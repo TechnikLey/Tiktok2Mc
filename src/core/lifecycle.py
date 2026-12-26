@@ -689,6 +689,18 @@ class ProcessSupervisor:
                         exit_code = (
                             proc.proc.returncode if proc.proc is not None else "?"
                         )
+                        # A concurrent stop() may have changed proc.state while we
+                        # were waiting. Treat that as an intentional stop, not an
+                        # unexpected startup failure.
+                        if proc.state != ProcessState.STARTING:
+                            log.info(
+                                "[SUPERVISOR] %s stopped during readiness check "
+                                "(state: %s, exit code %s)",
+                                name,
+                                proc.state.value,
+                                exit_code,
+                            )
+                            return False
                         log.error(
                             "[SUPERVISOR] %s exited before becoming ready "
                             "(exit code %s). Its service stays unavailable, "
