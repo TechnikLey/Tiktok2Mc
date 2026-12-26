@@ -120,6 +120,8 @@ def _find_start_executable() -> Path:
 START_EXE = _find_start_executable()
 
 _full_system_proc = None
+_start_error: str | None = None
+_start_log_file: Path | None = None
 _window = None
 
 GUI_LOCKFILE = (ROOT_DIR / "tmp" / "gui.lock").resolve()
@@ -348,6 +350,45 @@ def _signed_shutdown_headers(identity: str) -> dict[str, str] | None:
     return headers
 
 
+def _is_sudo_password_failure(stderr: str) -> bool:
+    """Return True when sudo stderr indicates an authentication failure.
+
+    Args:
+        stderr: Captured stderr/stdout text from a sudo invocation.
+
+    Returns:
+        ``True`` when the text contains a known sudo password/auth marker.
+    """
+    text = (stderr or "").lower()
+    markers = (
+        "incorrect password",
+        "sorry, try again",
+        "no password was provided",
+        "a password is required",
+        "password attempt",
+        "authentication failure",
+        "falsches passwort",
+        "passwortversuch",
+        "authentifizierungsfehler",
+        "keine passwortangabe",
+    )
+    return any(marker in text for marker in markers)
+
+
+def _read_start_log() -> str:
+    """Return the last start log content, or an empty string on failure.
+
+    Returns:
+        The captured start log text, or an empty string when unavailable.
+    """
+    if _start_log_file is None:
+        return ""
+    try:
+        return _start_log_file.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
 def _monitor_elevation(proc: subprocess.Popen) -> None:
     """Background monitor for the elevated start.bin launch on Linux.
 
@@ -367,9 +408,20 @@ def _monitor_elevation(proc: subprocess.Popen) -> None:
     except OSError:
         return
 
+    global _full_system_proc, _start_error
     if proc.poll() is not None and proc.returncode not in (0, None):
         code = proc.returncode
+        if _full_system_proc is proc:
+            _full_system_proc = None
+        log_text = _read_start_log()
+        if code == 1 and _is_sudo_password_failure(log_text):
+            _start_error = "wrong_password"
+            log.warning("[ELEVATION] Start process exited after sudo auth failure")
+            return
         if code in (126, 127):
+            _start_error = (
+                f"error:executable not found or not executable (exit code {code})"
+            )
             log.error(
                 "Full system failed to start (exit code %s). "
                 "The executable may not be found or is not executable. "
@@ -378,6 +430,7 @@ def _monitor_elevation(proc: subprocess.Popen) -> None:
                 START_EXE,
             )
         else:
+            _start_error = f"error:process exited (exit code {code})"
             log.error(
                 "Full system failed to start (exit code %s). "
                 "On Linux, root privileges are required. Ensure pkexec "
@@ -716,12 +769,25 @@ class LauncherAPI:
             return f"Failed to open folder: {e}"
 
     # ---- Server control ----
+    def get_start_error(self) -> str | None:
+        """Return the last launcher start error, if the started process died.
+
+        The launcher UI polls this while waiting for the API to come up so it
+        can surface early process failures (for example a rejected sudo
+        password) instead of staying in the "Starting" state.
+
+        Returns:
+            An error code/string, or ``None`` when no start error is pending.
+        """
+        return _start_error
+
     def start_system(self) -> str:
         """Start the full system (start.bin)."""
-        global _full_system_proc
+        global _full_system_proc, _start_error
         if _full_system_proc is not None:
             return "already_running"
 
+        _start_error = None
         if not START_EXE.exists():
             return f"missing:{START_EXE}"
         _ensure_launcher_runtime_link()
@@ -758,18 +824,19 @@ class LauncherAPI:
         """Start the full system using sudo -S with the user's password.
 
         The password is piped to sudo via stdin and immediately discarded.
-        This avoids pkexec (unreliable on some distros) and gives the user a
-        direct, predictable way to authenticate from the launcher UI.
+        The launcher waits briefly for sudo to reject wrong credentials, which
+        can be delayed by PAM, so the GUI does not stay stuck in "Starting".
 
         Returns:
             "started"        – system process launched (API will come up)
-            "wrong_password" – sudo rejected the password (exit code 1)
-            "error:..."      – other OS error
+            "wrong_password" – sudo rejected the password
+            "error:..."      – other OS / sudo error
         """
-        global _full_system_proc
+        global _full_system_proc, _start_error, _start_log_file
         if _full_system_proc is not None:
             return "already_running"
 
+        _start_error = None
         if not START_EXE.exists():
             return f"missing:{START_EXE}"
         _ensure_launcher_runtime_link()
@@ -780,7 +847,9 @@ class LauncherAPI:
 
         log_file = BASE_DIR / "logs" / "full_system.log"
         log_file.parent.mkdir(parents=True, exist_ok=True)
+        _start_log_file = log_file
         env = {**os.environ, **_display_env()}
+        password_bytes = (password + "\n").encode()
 
         try:
             with open(log_file, "w", encoding="utf-8") as lf:
@@ -792,28 +861,53 @@ class LauncherAPI:
                     env=env,
                 )
             # Pipe the password to sudo's stdin and close it so sudo can
-            # proceed.  If the password is wrong sudo exits almost instantly.
+            # proceed.
             try:
                 if _full_system_proc.stdin is not None:
-                    _full_system_proc.stdin.write((password + "\n").encode())
+                    _full_system_proc.stdin.write(password_bytes)
                     _full_system_proc.stdin.flush()
                     _full_system_proc.stdin.close()
             except OSError:
                 pass
 
-            # Wait briefly for sudo to process the password.  A wrong
-            # password causes sudo to exit within milliseconds; a correct
-            # one keeps running for the full session.
-            time.sleep(1.0)
+            # A wrong password usually makes sudo exit quickly. PAM failure
+            # delays can take longer; delayed failures are also caught by the
+            # elevation monitor + frontend start-error polling.
+            for _ in range(15):
+                if _full_system_proc.poll() is not None:
+                    break
+                time.sleep(0.1)
+
             if _full_system_proc.poll() is not None:
                 code = _full_system_proc.returncode
                 _full_system_proc = None
-                if code == 1:
+                log_text = _read_start_log()
+                if code == 1 and _is_sudo_password_failure(log_text):
                     log.warning("[ELEVATION] Wrong password (sudo exited 1)")
                     return "wrong_password"
+                if code == 1:
+                    # sudo exit code 1 is ambiguous (wrong password in an
+                    # unknown locale, or the command itself failed). Show a
+                    # concrete error instead of getting stuck in "Starting".
+                    detail = (
+                        log_text.strip().splitlines()[-1] if log_text.strip() else ""
+                    )
+                    if detail:
+                        log.error(
+                            "[ELEVATION] sudo/start failed (exit code 1): %s", detail
+                        )
+                        return f"error:sudo failed (exit code 1): {detail}"
+                    log.warning("[ELEVATION] sudo exited 1 with no output")
+                    return "wrong_password"
+                detail = (
+                    log_text.strip().splitlines()[-1]
+                    if log_text.strip()
+                    else f"exit code {code}"
+                )
                 log.error(
-                    "[ELEVATION] sudo exited with code %s — cannot start the system",
+                    "[ELEVATION] sudo exited with code %s — cannot start the system: %s",
                     code,
+                    detail,
                 )
                 return f"error:sudo failed (exit code {code})"
 
@@ -830,7 +924,10 @@ class LauncherAPI:
         except OSError as e:
             log.error("Failed to start full system: %s", e)
             if _full_system_proc is not None:
-                _full_system_proc.kill()
+                try:
+                    _full_system_proc.kill()
+                except OSError:
+                    pass
                 _full_system_proc = None
             return f"error:{e}"
 

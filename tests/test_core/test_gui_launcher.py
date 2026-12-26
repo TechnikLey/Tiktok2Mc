@@ -242,6 +242,91 @@ class TestLauncherAPIStartSystem:
         assert popen_calls
         assert popen_calls[0] == ["/usr/bin/sudo", "-S", str(root / "start.bin")]
 
+    def test_wrong_password_returns_error(self, monkeypatch, tmp_path):
+        """Wrong sudo password is reported instead of getting stuck in Starting."""
+        from python import gui as gui_module
+
+        root = tmp_path / "install"
+        root.mkdir()
+        app_core = root / "app-v2.0.0" / "core"
+        app_core.mkdir(parents=True)
+        (root / "start.bin").write_bytes(b"start")
+
+        monkeypatch.setattr(gui_module, "ROOT_DIR", root)
+        monkeypatch.setattr(gui_module, "BASE_DIR", app_core)
+        monkeypatch.setattr(gui_module, "IS_WINDOWS", False)
+        monkeypatch.setattr(gui_module, "START_EXE", root / "start.bin")
+        monkeypatch.setattr(gui_module, "_full_system_proc", None)
+        monkeypatch.setattr(gui_module, "_start_error", None)
+        monkeypatch.setattr(gui_module, "_start_log_file", None)
+        monkeypatch.setattr("shutil.which", lambda _name: "/usr/bin/sudo")
+
+        def fake_popen(cmd, **kwargs):
+            proc = MagicMock()
+            proc.stdin = MagicMock()
+            proc.poll.return_value = 1
+            proc.returncode = 1
+            proc.pid = 4242
+            return proc
+
+        monkeypatch.setattr("subprocess.Popen", fake_popen)
+        monkeypatch.setattr(gui_module.time, "sleep", lambda _s: None)
+
+        result = LauncherAPI().start_system_with_password("wrong")
+
+        assert result == "wrong_password"
+        assert gui_module._full_system_proc is None
+
+    def test_wrong_password_detected_after_pam_delay(self, monkeypatch, tmp_path):
+        """Delayed PAM auth failure is still reported as wrong password."""
+        from python import gui as gui_module
+
+        root = tmp_path / "install"
+        root.mkdir()
+        app_core = root / "app-v2.0.0" / "core"
+        app_core.mkdir(parents=True)
+        (root / "start.bin").write_bytes(b"start")
+
+        monkeypatch.setattr(gui_module, "ROOT_DIR", root)
+        monkeypatch.setattr(gui_module, "BASE_DIR", app_core)
+        monkeypatch.setattr(gui_module, "IS_WINDOWS", False)
+        monkeypatch.setattr(gui_module, "START_EXE", root / "start.bin")
+        monkeypatch.setattr(gui_module, "_full_system_proc", None)
+        monkeypatch.setattr(gui_module, "_start_error", None)
+        monkeypatch.setattr(gui_module, "_start_log_file", None)
+        monkeypatch.setattr("shutil.which", lambda _name: "/usr/bin/sudo")
+
+        polls = {"count": 0}
+
+        def fake_popen(cmd, **kwargs):
+            proc = MagicMock()
+            proc.stdin = MagicMock()
+            proc.pid = 4242
+
+            def poll():
+                polls["count"] += 1
+                # Simulate PAM delay: sudo stays alive briefly, then rejects.
+                if polls["count"] < 5:
+                    return None
+                # Real sudo writes to stderr (redirected to the log file).
+                (app_core / "logs" / "full_system.log").write_text(
+                    "sudo: 1 incorrect password attempt\n", encoding="utf-8"
+                )
+                proc.returncode = 1
+                return 1
+
+            proc.poll.side_effect = poll
+            proc.returncode = None
+            return proc
+
+        monkeypatch.setattr("subprocess.Popen", fake_popen)
+        monkeypatch.setattr(gui_module.time, "sleep", lambda _s: None)
+
+        result = LauncherAPI().start_system_with_password("wrong")
+
+        assert result == "wrong_password"
+        assert gui_module._full_system_proc is None
+
 
 class TestLauncherAPIStop:
     """Tests for LauncherAPI.stop_system."""

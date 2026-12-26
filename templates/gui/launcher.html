@@ -516,6 +516,15 @@
             return null;
         }
 
+        async function getStartError() {
+            try {
+                if (typeof pywebview !== 'undefined' && pywebview.api && pywebview.api.get_start_error) {
+                    return await pywebview.api.get_start_error();
+                }
+            } catch (_) {}
+            return null;
+        }
+
         // P3a: version is staged (pointer flipped) but not active yet —
         // the launcher shows a persistent banner until the restart.
         let pendingUpdateVersion = null;
@@ -562,6 +571,22 @@
                 if (ready) {
                     clearInterval(poll);
                     onReady();
+                    return;
+                }
+                const startError = await getStartError();
+                if (startError) {
+                    clearInterval(poll);
+                    isStarting = false;
+                    resetStartButton();
+                    setStatus('offline', I18N.t('common.offline'));
+                    if (startError === 'wrong_password') {
+                        showMessage(I18N.t('launcher.wrongPassword'), 'error');
+                        showPasswordDialog();
+                    } else {
+                        const msg = String(startError).replace(/^error:/, '');
+                        showMessage(I18N.t('launcher.startFailed', { msg }), 'error');
+                    }
+                    onUpdateError && onUpdateError();
                     return;
                 }
                 const update = await getUpdateStatus();
