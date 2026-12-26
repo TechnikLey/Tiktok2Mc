@@ -663,6 +663,106 @@ def _build_vsix_pipeline(start_time: float) -> None:
 # ── Command handlers ─────────────────────────────────────────────────────────
 
 
+def _find_unwritable_build_paths(root: Path, limit: int = 5) -> list[Path]:
+    """Return a small sample of non-writable or foreign-owned build paths.
+
+    This preflight detects leftovers from a previous privileged run (for
+    example starting the release with ``sudo``), which would make cleanup fail
+    with a confusing PermissionError.
+
+    Args:
+        root: Build directory to inspect.
+        limit: Maximum number of offending paths to return.
+
+    Returns:
+        A list of paths that are not writable by the current process or are
+        owned by a different user on POSIX systems.
+    """
+    found: list[Path] = []
+    try:
+        candidates = [root, *root.rglob("*")]
+    except OSError:
+        candidates = [root]
+    for candidate in candidates:
+        if len(found) >= limit:
+            break
+        try:
+            st = candidate.lstat()
+            foreign_owner = hasattr(os, "getuid") and st.st_uid != os.getuid()
+            if foreign_owner:
+                found.append(candidate)
+                continue
+            # Broken symlinks are removable when the parent dir is writable;
+            # os.access() would false-positive on their missing target.
+            if candidate.is_symlink():
+                continue
+            if not os.access(candidate, os.W_OK):
+                found.append(candidate)
+        except OSError:
+            found.append(candidate)
+    return found
+
+
+def _remove_build_dir(path: Path) -> None:
+    """Remove a build directory with a clear error for permission failures.
+
+    Args:
+        path: Directory to remove.
+
+    Raises:
+        RuntimeError: If the directory contains non-writable leftovers,
+            typically created by a previous run as root/sudo.
+    """
+    if not path.exists():
+        return
+
+    unwritable = _find_unwritable_build_paths(path)
+    if unwritable:
+        sample = "\n".join(f"  - {p}" for p in unwritable)
+        if sys.platform == "win32":
+            fix_hint = (
+                "Close programs using these files, then rerun the build.\n"
+                f'If needed, remove the directory manually: rmdir /s /q "{path}"'
+            )
+        else:
+            fix_hint = (
+                "Fix ownership, then rerun the build:\n"
+                f'  sudo chown -R "$(id -u):$(id -g)" "{path}"\n'
+                "Or remove the directory if you do not need it:\n"
+                f'  sudo rm -rf "{path}"'
+            )
+        raise RuntimeError(
+            f"Cannot clean build directory: {path}\n"
+            "It contains files or folders that are not writable by the current user "
+            "(common after running the app with sudo).\n"
+            f"Examples:\n{sample}\n"
+            f"{fix_hint}"
+        )
+
+    try:
+        shutil.rmtree(path)
+    except PermissionError as exc:
+        failed = Path(exc.filename) if exc.filename else path
+        if sys.platform == "win32":
+            fix_hint = (
+                "Close programs using these files, then rerun the build.\n"
+                f'If needed, remove the directory manually: rmdir /s /q "{path}"'
+            )
+        else:
+            fix_hint = (
+                "Fix ownership, then rerun the build:\n"
+                f'  sudo chown -R "$(id -u):$(id -g)" "{path}"\n'
+                "Or remove the directory if you do not need it:\n"
+                f'  sudo rm -rf "{path}"'
+            )
+        raise RuntimeError(
+            f"Cannot clean build directory: {path}\n"
+            f"Permission denied while removing: {failed}\n"
+            "This usually means files were created by a previous sudo/root run.\n"
+            f"{fix_hint}"
+        ) from exc
+
+
 def _download_paper_jar(version: str, dest: Path) -> None:
     """Download the latest stable PaperMC server.jar for *version* to *dest*.
 
@@ -729,7 +829,7 @@ def cmd_app(args):
         cprint("Preparing build environment...", Color.CYAN)
 
         if OUT_DIR.exists() and not ONLY_FILES:
-            shutil.rmtree(OUT_DIR)
+            _remove_build_dir(OUT_DIR)
 
         REQUIRED_DIRS = [
             EXE_CACHE_DIR,
@@ -1719,84 +1819,6 @@ def cmd_app(args):
         )
         Path("upload.py").write_text(upload_content, encoding="utf-8")
 
-        # ----- Platform installer (the only shipped distribution) -----
-        cprint("Building platform installer...", Color.CYAN)
-        if IS_WINDOWS:
-            nsis_script = SCRIPT_DIR / "installer" / "install.nsi"
-            if not nsis_script.exists():
-                raise RuntimeError(f"NSIS script not found at {nsis_script}")
-
-            makensis_cmd = shutil.which("makensis")
-            if not makensis_cmd:
-                for nsis_path in [
-                    Path("C:/Program Files (x86)/NSIS/Bin/makensis.exe"),
-                    Path("C:/Program Files/NSIS/Bin/makensis.exe"),
-                    Path("C:/Program Files (x86)/NSIS/makensis.exe"),
-                    Path("C:/Program Files/NSIS/makensis.exe"),
-                    Path(os.environ.get("LOCALAPPDATA", ""))
-                    / "NSIS"
-                    / "Bin"
-                    / "makensis.exe",
-                ]:
-                    if nsis_path.exists():
-                        makensis_cmd = str(nsis_path)
-                        break
-            if not makensis_cmd:
-                raise RuntimeError(
-                    "makensis not found - install NSIS and add it to PATH "
-                    "(the Windows installer is the only supported release format)"
-                )
-
-            installer_out = SCRIPT_DIR / "build" / "TikTok2MC-Setup.exe"
-            try:
-                subprocess.run(
-                    [
-                        makensis_cmd,
-                        f"-DPRODUCT_VERSION={TOOL_VERSION}",
-                        f"-DOUT_FILE={installer_out}",
-                        str(nsis_script),
-                    ],
-                    check=True,
-                    capture_output=True,
-                )
-            except subprocess.CalledProcessError as e:
-                detail = e.stderr.decode(errors="replace")
-                raise RuntimeError(f"Installer build failed: {detail}") from e
-            if not installer_out.is_file():
-                raise RuntimeError(f"Installer was not created: {installer_out}")
-            cprint(f"Installer created: {installer_out}", Color.GREEN)
-        else:
-            linux_template = SCRIPT_DIR / "installer" / "install_linux.sh"
-            if not linux_template.exists():
-                raise RuntimeError(
-                    f"Linux installer template not found at {linux_template}"
-                )
-
-            import tarfile
-
-            installer_out = SCRIPT_DIR / "build" / "TikTok2Mc-Linux-Setup.sh"
-            tar_path = SCRIPT_DIR / "build" / "_payload.tar.gz"
-
-            with tarfile.open(tar_path, "w:gz") as tf:
-                for entry in OUT_DIR.rglob("*"):
-                    if entry.is_file() or entry.is_symlink():
-                        tf.add(entry, arcname=entry.relative_to(OUT_DIR))
-
-            marker = b"__ARCHIVE_BELOW__"
-            template_data = linux_template.read_bytes().rstrip(b"\r\n")
-            if template_data.endswith(marker):
-                template_data = template_data[: -len(marker)].rstrip(b"\r\n")
-
-            with open(installer_out, "wb") as outf:
-                outf.write(template_data)
-                outf.write(b"\n" + marker + b"\n")
-                with open(tar_path, "rb") as tgf:
-                    shutil.copyfileobj(tgf, outf)
-
-            tar_path.unlink(missing_ok=True)
-            os.chmod(installer_out, 0o755)
-            cprint(f"Linux installer created: {installer_out}", Color.GREEN)
-
         # --- Finish ---
         elapsed = time.time() - start
         minutes, seconds = divmod(elapsed, 60)
@@ -1952,11 +1974,110 @@ def cmd_docs_html(_args):
     )
 
 
+def cmd_installer(_args):
+    """Build the platform installer from an existing ``build/release`` output.
+
+    The application must be built first (``python build.py app``). The
+    installer is the distributable setup artifact for the current platform.
+
+    Raises:
+        RuntimeError: If the release directory is missing or installer
+            packaging fails.
+    """
+    script_dir = Path(__file__).resolve().parent
+    is_windows = sys.platform == "win32"
+    out_dir = script_dir / "build" / "release"
+
+    if not out_dir.is_dir():
+        raise RuntimeError(
+            f"Release directory not found: {out_dir}\n"
+            "Build the application first: python build.py app"
+        )
+
+    cprint("Building platform installer...", Color.CYAN)
+    if is_windows:
+        nsis_script = script_dir / "installer" / "install.nsi"
+        if not nsis_script.exists():
+            raise RuntimeError(f"NSIS script not found at {nsis_script}")
+
+        makensis_cmd = shutil.which("makensis")
+        if not makensis_cmd:
+            for nsis_path in [
+                Path("C:/Program Files (x86)/NSIS/Bin/makensis.exe"),
+                Path("C:/Program Files/NSIS/Bin/makensis.exe"),
+                Path("C:/Program Files (x86)/NSIS/makensis.exe"),
+                Path("C:/Program Files/NSIS/makensis.exe"),
+                Path(os.environ.get("LOCALAPPDATA", ""))
+                / "NSIS"
+                / "Bin"
+                / "makensis.exe",
+            ]:
+                if nsis_path.exists():
+                    makensis_cmd = str(nsis_path)
+                    break
+        if not makensis_cmd:
+            raise RuntimeError(
+                "makensis not found - install NSIS and add it to PATH "
+                "(needed to build the Windows installer)"
+            )
+
+        installer_out = script_dir / "build" / "TikTok2MC-Setup.exe"
+        try:
+            subprocess.run(
+                [
+                    makensis_cmd,
+                    f"-DPRODUCT_VERSION={TOOL_VERSION}",
+                    f"-DOUT_FILE={installer_out}",
+                    str(nsis_script),
+                ],
+                check=True,
+                capture_output=True,
+            )
+        except subprocess.CalledProcessError as e:
+            detail = e.stderr.decode(errors="replace")
+            raise RuntimeError(f"Installer build failed: {detail}") from e
+        if not installer_out.is_file():
+            raise RuntimeError(f"Installer was not created: {installer_out}")
+        cprint(f"Installer created: {installer_out}", Color.GREEN)
+    else:
+        linux_template = script_dir / "installer" / "install_linux.sh"
+        if not linux_template.exists():
+            raise RuntimeError(
+                f"Linux installer template not found at {linux_template}"
+            )
+
+        import tarfile
+
+        installer_out = script_dir / "build" / "TikTok2Mc-Linux-Setup.sh"
+        tar_path = script_dir / "build" / "_payload.tar.gz"
+
+        with tarfile.open(tar_path, "w:gz") as tf:
+            for entry in out_dir.rglob("*"):
+                if entry.is_file() or entry.is_symlink():
+                    tf.add(entry, arcname=entry.relative_to(out_dir))
+
+        marker = b"__ARCHIVE_BELOW__"
+        template_data = linux_template.read_bytes().rstrip(b"\r\n")
+        if template_data.endswith(marker):
+            template_data = template_data[: -len(marker)].rstrip(b"\r\n")
+
+        with open(installer_out, "wb") as outf:
+            outf.write(template_data)
+            outf.write(b"\n" + marker + b"\n")
+            with open(tar_path, "rb") as tgf:
+                shutil.copyfileobj(tgf, outf)
+
+        tar_path.unlink(missing_ok=True)
+        os.chmod(installer_out, 0o755)
+        cprint(f"Linux installer created: {installer_out}", Color.GREEN)
+
+
 def cmd_all(args):
     cprint("=== Building all ===", Color.CYAN)
     cmd_spec(args)
     cmd_app(args)
     cmd_vsix(args)
+    cmd_installer(args)
 
 
 def cmd_ci(args):
@@ -1971,7 +2092,7 @@ def cmd_clean(_args):
     try:
         build_dir = script_dir / "build"
         if build_dir.exists():
-            shutil.rmtree(build_dir)
+            _remove_build_dir(build_dir)
             cprint(f"Removed: {build_dir}", Color.GREEN)
 
         for f in ["upload.py"]:
@@ -2080,6 +2201,9 @@ def main():
         action="store_true",
         help="Skip building — copy executables from cache (warns on missing/outdated)",
     )
+    sub.add_parser(
+        "installer", help="Build platform installer from an existing build/release"
+    )
     sub.add_parser("clean", help="Clean build artifacts")
 
     parsed = parser.parse_args()
@@ -2094,6 +2218,7 @@ def main():
         print(
             "\nNo build task given. Examples:\n"
             "  python build.py app          Build the executables\n"
+            "  python build.py installer    Build the platform installer\n"
             "  python build.py test --all   Run the test suites\n"
             "  python build.py spec         Regenerate the MCA spec\n"
             "  python build.py docs         Regenerate the reference docs\n"
@@ -2118,6 +2243,8 @@ def main():
         cmd_all(parsed)
     elif parsed.command == "ci":
         cmd_ci(parsed)
+    elif parsed.command == "installer":
+        cmd_installer(parsed)
     elif parsed.command == "clean":
         cmd_clean(parsed)
     else:

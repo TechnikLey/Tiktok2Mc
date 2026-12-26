@@ -106,7 +106,7 @@ Four layers: Python (pytest + static analysis), GUI (vitest + ESLint), MCA (JS L
 - `python check_deps.py` — verifies Python packages + system tools (node/npm); `--install` installs everything, `--system-only` checks tools only.
 - `python tools/check_gift_assets.py` — compares `defaults/gifts.json` with `assets/gifts_picture/` (missing, orphaned and duplicate display names); `--strict` fails only on missing pictures. CI runs it in the test job.
 - **Utility tools:** `rg` (ripgrep) for fast code search, `fd` for fast file search, `jq` for JSON parsing/inspection (configs, manifests, API output). Not part of `check_deps.py`.
-- **CI:** `test.yml` runs `pytest tests/` on a Ubuntu + Windows matrix (`python-version: 3.12`, Node 22) for push/PR to `main`, including a spec-up-to-date check; pyright runs as a non-blocking step. `build.yml` runs `python build.py app` on version tags (Windows + Linux), publishes only the `.exe`/`.sh` installers (GitHub exposes the SHA-256 digest per asset), and creates the GitHub release.
+- **CI:** `test.yml` runs `pytest tests/` on a Ubuntu + Windows matrix (`python-version: 3.12`, Node 22) for push/PR to `main`, including a spec-up-to-date check; pyright runs as a non-blocking step. `build.yml` runs `python build.py app` and `python build.py installer` on version tags (Windows + Linux), publishes only the `.exe`/`.sh` installers (GitHub exposes the SHA-256 digest per asset), and creates the GitHub release.
 
 ### 7.6 Test style & validation priority
 - One `test_<module>.py` per module in `tests/test_core/` or `tests/test_api/`.
@@ -142,7 +142,8 @@ python build.py spec                  # regenerate mca-spec.json
 python build.py docs                  # Markdown reference (docs/reference/)
 python build.py docs-html             # HTML API docs (docs/api-html/, needs pdoc)
 python build.py vsix                  # VSCode extension
-python build.py app --only <name>  # single binary + platform installer
+python build.py app --only <name>  # single binary (no installer)
+python build.py installer             # platform installer from build/release
 python build.py all | ci | clean
 
 # Scaffolding / utility
