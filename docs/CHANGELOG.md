@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The default Minecraft server version is now `26.4`. References to the old default versions `26.3` were removed.
+- The default Minecraft server version is now `26.4`. References to the old default versions `1.21.11` and `26.3` were removed.
 - Minecraft server versions in the dashboard now use clearer support labels: `Supported` (versions 1.21 to 26.4.1), `Broken` (below 1.21), and `Untested` (newer than 26.4.1). Future untested versions are shown in yellow, broken versions in red, and supported versions in green.
 - Minecraft console command output now better matches the colors of the actual Minecraft server console instead of displaying all text in green.
 - The changelog has been reformatted with a more consistent structure and clearer, more direct descriptions.
@@ -65,7 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The Minecraft Console no longer stays shown as connected after the Minecraft server has been shut down. If the connection is lost, the console now switches back to disconnected instead of only failing when you send a command.
+- The Minecraft Console no longer stays shown as connected after the Minecraft server has been shut down. If the connection is lost, the console now switches back to disconnected instead of only failing when you send a command. After a server restart from the dashboard, the console reconnects automatically once the server is back up.
 - Slower PCs no longer trigger a server restart before the initial startup has fully completed, which previously resulted in a false error being reported even though the server was functioning correctly.
 - The Minecraft server no longer remains running and becomes unresponsive after the tool is shut down.
 - Entering an incorrect sudo password is now detected in time, so the tool does not get stuck in an endless startup loop without providing any feedback.
