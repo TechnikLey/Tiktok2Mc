@@ -204,6 +204,46 @@ class TestLauncherAPIStartSystem:
         result = api.start_system()
         assert result == "needs_password"
 
+    def test_repairs_runtime_link_before_elevated_start(
+        self, monkeypatch, tmp_path
+    ):
+        """Broken root _internal symlink is repaired before sudo start.bin."""
+        root = tmp_path / "release"
+        app_core = root / "app-v2.0.0" / "core"
+        runtime = app_core / "runtime" / "_internal"
+        runtime.mkdir(parents=True)
+        (runtime / "libpython3.12.so.1.0").write_bytes(b"lib")
+        (app_core / "_internal").symlink_to("runtime/_internal")
+        (root / "_internal").symlink_to("core/runtime/_internal")
+        (root / "start.bin").write_bytes(b"start")
+
+        monkeypatch.setattr(gui_module, "ROOT_DIR", root)
+        monkeypatch.setattr(gui_module, "BASE_DIR", app_core)
+        monkeypatch.setattr(gui_module, "IS_WINDOWS", False)
+        monkeypatch.setattr(gui_module, "START_EXE", root / "start.bin")
+        monkeypatch.setattr(gui_module, "_full_system_proc", None)
+        monkeypatch.setattr("shutil.which", lambda _name: "/usr/bin/sudo")
+
+        popen_calls = []
+
+        def fake_popen(cmd, **kwargs):
+            popen_calls.append(cmd)
+            proc = MagicMock()
+            proc.stdin = None
+            proc.poll.return_value = None
+            proc.pid = 4242
+            return proc
+
+        monkeypatch.setattr("subprocess.Popen", fake_popen)
+        monkeypatch.setattr(gui_module.time, "sleep", lambda _s: None)
+
+        result = LauncherAPI().start_system_with_password("secret")
+
+        assert result == "started"
+        assert (root / "_internal" / "libpython3.12.so.1.0").is_file()
+        assert popen_calls
+        assert popen_calls[0] == ["/usr/bin/sudo", "-S", str(root / "start.bin")]
+
 
 class TestLauncherAPIStop:
     """Tests for LauncherAPI.stop_system."""

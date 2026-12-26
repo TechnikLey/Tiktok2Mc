@@ -22,6 +22,82 @@ from pathlib import Path
 log: Logger = getLogger(__name__)
 
 
+def ensure_launcher_runtime_link(
+    root_dir: Path,
+    app_base: Path,
+    *,
+    runtime_internal: Path | None = None,
+) -> str | None:
+    """Point the install-root ``_internal`` symlink at the active runtime.
+
+    On Linux, PyInstaller onedir launcher binaries (``start``, ``update``)
+    stay at the install root across version swaps and resolve ``libpython``
+    and the shared Qt libraries from ``<exe_dir>/_internal``. In the versioned
+    layout that runtime lives inside ``<active_app_dir>/core/runtime/_internal``,
+    so the root symlink created for the flat layout becomes dangling after
+    assembly or migration and the bootloader exits with 255.
+
+    Args:
+        root_dir: Install root containing the root-level launcher binaries.
+        app_base: Active app directory (the parent of ``core/``).
+        runtime_internal: Optional authoritative path to the shared
+            ``_internal`` directory (e.g. resolved from the running GUI's
+            own ``BASE_DIR``). When omitted, it is derived from *app_base*.
+
+    Returns:
+        The relative symlink target that is now installed, or ``None`` when
+        there is no shared runtime to link or retargeting failed (fail-open).
+
+    Side effects:
+        Creates or atomically replaces the ``_internal`` symlink in *root_dir*.
+        Never overwrites a real directory/file at that path.
+    """
+    root_dir = Path(root_dir).resolve()
+    app_base = Path(app_base).resolve()
+
+    if runtime_internal is not None:
+        target = Path(runtime_internal).resolve()
+    else:
+        candidates = (
+            app_base / "core" / "_internal",
+            app_base / "core" / "runtime" / "_internal",
+            # Legacy→versioned migration keeps the user runtime at the root.
+            root_dir / "core" / "runtime" / "_internal",
+        )
+        target = next((c.resolve() for c in candidates if c.is_dir()), None)
+    if target is None or not target.is_dir():
+        return None
+
+    link = root_dir / "_internal"
+    if link.exists() and not link.is_symlink():
+        log.warning("Not replacing non-symlink %s", link)
+        return None
+
+    rel_target = Path(os.path.relpath(target, root_dir)).as_posix()
+    if link.is_symlink():
+        try:
+            if os.readlink(link) == rel_target:
+                return rel_target
+        except OSError:
+            pass
+
+    tmp = root_dir / f"_internal.tmp.{os.getpid()}"
+    try:
+        if tmp.is_symlink() or tmp.exists():
+            tmp.unlink()
+        os.symlink(rel_target, tmp)
+        os.replace(tmp, link)
+    except OSError as exc:
+        log.warning("Could not repair launcher runtime link %s: %s", link, exc)
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return None
+    log.info("Launcher runtime link %s -> %s", link.name, rel_target)
+    return rel_target
+
+
 def resolve_app_base(base_dir: Path, root_dir: Path) -> tuple[Path, bool]:
     """Return ``(app_base, migrated)`` for the launcher.
 
@@ -60,6 +136,9 @@ def resolve_app_base(base_dir: Path, root_dir: Path) -> tuple[Path, bool]:
         log.exception("Pointer probing failed; continuing with legacy layout")
 
     if active is not None:
+        # Keep the root launcher binaries' _internal symlink in sync with the
+        # active version (also repairs installs built with an older layout).
+        ensure_launcher_runtime_link(root_dir, active)
         return active, migrated
     return base_dir, migrated
 

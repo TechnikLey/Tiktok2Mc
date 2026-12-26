@@ -87,6 +87,30 @@ class TestAssembleVersionedRelease:
             "key_source": "ephemeral (dev build)",
         }
 
+    def test_root_internal_symlink_retargeted(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Versioned fresh installs must keep root start.bin's runtime link valid."""
+        build = _load_build_module(monkeypatch)
+        suffix = build.SUFFIX if hasattr(build, "SUFFIX") else ".exe"
+        out_dir = tmp_path / "release"
+        _make_release_tree(out_dir, suffix)
+        runtime = out_dir / "core" / "runtime" / "_internal"
+        runtime.mkdir(parents=True)
+        (runtime / "libpython3.12.so.1.0").write_bytes(b"lib")
+        (out_dir / "core" / "_internal").symlink_to("runtime/_internal")
+        (out_dir / "_internal").symlink_to("core/runtime/_internal")
+        monkeypatch.delenv("T2M_SIGNING_PRIVATE_KEY", raising=False)
+
+        build._assemble_versioned_release(out_dir, "1.0.0", "0.3.0", suffix)
+
+        link = out_dir / "_internal"
+        assert link.is_symlink()
+        assert (link / "libpython3.12.so.1.0").is_file()
+        assert link.resolve() == (
+            out_dir / "app-1.0.0" / "core" / "runtime" / "_internal"
+        ).resolve()
+
     def test_pointer_written_for_fresh_install(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

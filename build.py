@@ -120,6 +120,9 @@ if _src not in sys.path:
     sys.path.insert(0, _src)
 
 from core.update_engine import manifest as update_manifest  # noqa: E402
+from core.update_engine.launch_layout import (  # noqa: E402
+    ensure_launcher_runtime_link,
+)
 from core.update_engine.pointer import AppPointer, write_pointer  # noqa: E402
 from core.version import (  # noqa: E402
     EXPECTED_CONFIG_VERSION,
@@ -190,6 +193,11 @@ def _assemble_versioned_release(
             f"Release assembly failed: no program content found "
             f"(neither {out_dir / 'core'} nor {app_dir / 'core'})."
         )
+
+    # The flat build's root _internal symlink pointed at core/runtime/_internal,
+    # which now lives inside the versioned app dir. Retarget it so root-level
+    # PyInstaller launcher binaries (start/update) can load libpython.
+    ensure_launcher_runtime_link(out_dir, app_dir)
 
     # Root pointer for fresh installs (app dir ships without its own copy —
     # “current.json” at the zip root is what the launcher/updater read).

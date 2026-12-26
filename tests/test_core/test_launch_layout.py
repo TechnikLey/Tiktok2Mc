@@ -9,6 +9,7 @@ import pytest
 
 from core.paths import SUFFIX as EXE_SUFFIX
 from core.update_engine.launch_layout import (
+    ensure_launcher_runtime_link,
     resolve_app_base,
     run_first_start_config_hook,
     swap_pending_launcher_binaries,
@@ -25,6 +26,59 @@ def _flat_with_program(root: Path, tool: str = "1.1.0") -> Path:
     (core_dir / f"gui{EXE_SUFFIX}").write_bytes(b"g")
     (root / "version.txt").write_text(f"ToolVersion: {tool}\n", encoding="utf-8")
     return root
+
+
+class TestEnsureLauncherRuntimeLink:
+    def _make_layout(
+        self, root: Path, app_name: str = "app-1.2.0"
+    ) -> tuple[Path, Path]:
+        """Flat root symlink + versioned runtime dir."""
+        runtime = root / app_name / "core" / "runtime" / "_internal"
+        runtime.mkdir(parents=True)
+        (runtime / "libpython3.12.so.1.0").write_bytes(b"lib")
+        (root / app_name / "core" / "_internal").symlink_to("runtime/_internal")
+        (root / "_internal").symlink_to("core/runtime/_internal")  # broken after move
+        return root / app_name, runtime
+
+    def test_repairs_broken_root_symlink(self, tmp_path: Path) -> None:
+        app_dir, runtime = self._make_layout(tmp_path)
+        assert not (tmp_path / "_internal").exists()
+
+        rel = ensure_launcher_runtime_link(tmp_path, app_dir)
+
+        assert rel == "app-1.2.0/core/runtime/_internal"
+        link = tmp_path / "_internal"
+        assert link.is_symlink()
+        assert (link / "libpython3.12.so.1.0").is_file()
+        assert link.resolve() == runtime.resolve()
+
+    def test_idempotent_second_call(self, tmp_path: Path) -> None:
+        app_dir, _ = self._make_layout(tmp_path)
+        first = ensure_launcher_runtime_link(tmp_path, app_dir)
+        target_before = (tmp_path / "_internal").stat().st_ino
+        assert ensure_launcher_runtime_link(tmp_path, app_dir) == first
+        assert (tmp_path / "_internal").stat().st_ino == target_before
+
+    def test_explicit_runtime_internal_wins(self, tmp_path: Path) -> None:
+        app_dir, runtime = self._make_layout(tmp_path)
+        rel = ensure_launcher_runtime_link(
+            tmp_path, app_dir, runtime_internal=runtime
+        )
+        assert rel == "app-1.2.0/core/runtime/_internal"
+
+    def test_missing_runtime_is_noop(self, tmp_path: Path) -> None:
+        assert ensure_launcher_runtime_link(tmp_path, tmp_path / "app-1.2.0") is None
+        assert not (tmp_path / "_internal").exists()
+
+    def test_never_replaces_real_directory(self, tmp_path: Path) -> None:
+        app_dir, _ = self._make_layout(tmp_path)
+        real = tmp_path / "_internal"
+        real.unlink()
+        real.mkdir()
+        (real / "keep").write_text("keep", encoding="utf-8")
+
+        assert ensure_launcher_runtime_link(tmp_path, app_dir) is None
+        assert (real / "keep").is_file()
 
 
 class TestSwapPendingLauncherBinaries:

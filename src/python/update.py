@@ -57,6 +57,7 @@ from core.logger import (
 from core.paths import get_base_dir, get_runtime_dir
 from core.update_engine import manifest as manifest_mod
 from core.update_engine import pointer as pointer_mod
+from core.update_engine.launch_layout import ensure_launcher_runtime_link
 from core.update_engine.migration import extract_version, parse_version_txt
 from core.update_exit import (
     EXIT_API_ERROR,
@@ -879,6 +880,8 @@ def run_update():
 
     # 6) FLIP
     _flip_pointer(app_dir, old_pointer, manifest, manifest_sha256)
+    # Root launcher binaries must find the newly active version's _internal.
+    ensure_launcher_runtime_link(root, app_dir)
     _remove_legacy_version_file()
 
     # 7) PRUNE

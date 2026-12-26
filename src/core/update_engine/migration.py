@@ -228,6 +228,11 @@ def migrate_install(root: Path, *, tool_version: str | None = None) -> Migration
             updater_version=versions.get("updater"),
         ),
     )
+    # start.bin at the install root resolves libpython from <root>/_internal;
+    # keep that link consistent with the active layout (no-op when valid).
+    from core.update_engine.launch_layout import ensure_launcher_runtime_link
+
+    ensure_launcher_runtime_link(root, app_dir)
     steps.add("write_pointer")
     state["steps_done"] = sorted(steps)
 

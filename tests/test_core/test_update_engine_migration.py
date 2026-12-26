@@ -156,3 +156,24 @@ class TestMigrateInstall:
         result = migrate_install(tmp_path, tool_version=override)
         assert result.app_dir is not None
         assert result.app_dir.name == f"app-{override}"
+
+    def test_root_internal_symlink_stays_valid(self, tmp_path: Path) -> None:
+        """start.bin at the root must still find libpython after migration.
+
+        Migration keeps ``core/runtime`` (user data) at the install root, so
+        the original root ``_internal`` link remains valid and must not be
+        repointed at the app dir's runtime.
+        """
+        make_legacy(tmp_path, tool="1.1.0")
+        runtime = tmp_path / "core" / "runtime" / "_internal"
+        runtime.mkdir()
+        (runtime / "libpython3.12.so.1.0").write_bytes(b"lib")
+        (tmp_path / "core" / "_internal").symlink_to("runtime/_internal")
+        (tmp_path / "_internal").symlink_to("core/runtime/_internal")
+
+        result = migrate_install(tmp_path)
+        assert result.app_dir is not None
+        link = tmp_path / "_internal"
+        assert link.is_symlink()
+        assert (link / "libpython3.12.so.1.0").is_file()
+        assert link.resolve() == runtime.resolve()

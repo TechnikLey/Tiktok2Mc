@@ -279,6 +279,30 @@ def _display_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k in _DISPLAY_ENV_VARS}
 
 
+def _ensure_launcher_runtime_link() -> None:
+    """Repair the root ``_internal`` symlink before spawning ``start.bin``.
+
+    The GUI runs from ``<active_app_dir>/core`` and therefore knows where the
+    shared PyInstaller runtime lives. On versioned installs whose root symlink
+    still points at the pre-migration flat path, ``start.bin`` fails to load
+    ``libpython`` (sudo exit 255). Repairing the link here heals such installs
+    immediately, without requiring a launcher boot or reinstall.
+    """
+    if IS_WINDOWS:
+        return
+    try:
+        from core.update_engine.launch_layout import ensure_launcher_runtime_link
+
+        runtime = (BASE_DIR / "_internal").resolve()
+        if not runtime.is_dir():
+            return
+        ensure_launcher_runtime_link(
+            ROOT_DIR, BASE_DIR.parent, runtime_internal=runtime
+        )
+    except (ImportError, OSError) as exc:
+        log.debug("Could not repair launcher runtime link: %s", exc)
+
+
 def _api_ready(timeout: float = 1.0) -> bool:
     """Quick check if the API health endpoint responds."""
     try:
@@ -700,6 +724,7 @@ class LauncherAPI:
 
         if not START_EXE.exists():
             return f"missing:{START_EXE}"
+        _ensure_launcher_runtime_link()
 
         # On Linux, the supervisor (start.bin) needs root to bind low ports
         # and manage Minecraft server processes.  If we're already root (e.g.
@@ -747,6 +772,7 @@ class LauncherAPI:
 
         if not START_EXE.exists():
             return f"missing:{START_EXE}"
+        _ensure_launcher_runtime_link()
 
         sudo = shutil.which("sudo")
         if not sudo:
