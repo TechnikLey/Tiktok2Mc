@@ -49,6 +49,11 @@ jobs:
         env:
           T2M_SIGNING_PRIVATE_KEY: ${{ secrets.T2M_SIGNING_PRIVATE_KEY }}
         run: python build.py app
+      
+      - name: Build Installer
+        env:
+          T2M_SIGNING_PRIVATE_KEY: ${{ secrets.T2M_SIGNING_PRIVATE_KEY }}
+        run: python build.py installer
 
       - name: Upload Windows Installer
         if: matrix.os == 'windows-latest'
