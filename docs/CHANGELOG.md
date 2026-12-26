@@ -59,7 +59,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Hooks tab no longer looks empty** - When no hooks are installed, the Hooks tab now shows a clear message instead of a blank page.
-- **Diagnostics page easier to read** - The numbers and labels on the Diagnostics page are now displayed clearly.
 - **Fewer false error reports when opening the dashboard** - The launcher no longer creates an unnecessary error report when switching to the dashboard.
 - **More reliable Minecraft server shutdown** - Fixed a rare error that could appear when stopping the Minecraft server.
 - **Outdated gift names and missing gifts** - The gift list was missing many newer TikTok gifts and some renamed gifts still had old names. The gift list now updates automatically.
