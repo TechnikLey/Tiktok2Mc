@@ -165,7 +165,7 @@ async def _run_java_install(install_id: str) -> None:
         if IS_WINDOWS:
             ok, message = await asyncio.to_thread(install_java_windows, get_root_dir())
         else:
-            ok, message = await asyncio.to_thread(install_java_linux)
+            ok, message = await asyncio.to_thread(install_java_linux, get_root_dir())
         _JAVA_INSTALL[install_id].update(message=message, done=True, ok=ok)
         log.info("Java install finished ok=%s: %s", ok, message)
     except (

@@ -54,7 +54,7 @@ All 168 registered endpoints on the `/api/v1` router. Interactive OpenAPI docs a
 | POST | `/api/v1/actions/validate` | Validate the supplied `` |
 | POST | `/api/v1/actions/validate-triggers` | Validate structured triggers without saving (``POST /actions/validate-triggers``) |
 | GET | `/api/v1/gifts` | Return the gift catalog enriched with image URLs (``GET /gifts``) |
-| POST | `/api/v1/gifts/sync` | Fetch and persist an updated gift catalog (``POST /gifts/sync``) |
+| POST | `/api/v1/gifts/sync` | Refresh the gift catalog and trigger background image loading |
 
 ## Analytics
 

@@ -1043,7 +1043,7 @@ Java runtime detection and installation helpers.
 - `detect_java(root_dir: Path, config_path: Path | None=None)` — Detect a usable Java runtime and return a structured status.
 - `ensure_java(root_dir: Path, config_path: Path | None=None, install: bool=True)` — Detect Java, attempt an automatic install when missing, re-detect.
 - `install_java_windows(root_dir: Path)` — Download and extract a bundled Java 25 JRE into ``server/java``.
-- `install_java_linux()` — Install a Java runtime via the system package manager.
+- `install_java_linux(root_dir: Path | None=None)` — Install Java 25+ on Linux, with a portable Temurin JRE fallback.
 
 ## `core.lifecycle`
 
@@ -1283,6 +1283,7 @@ Input validation rules for trigger payloads.
 
 Launcher-side layout resolution (P3a §7).
 
+- `ensure_launcher_runtime_link(root_dir: Path, app_base: Path, *, runtime_internal: Path | None=None)` — Point the install-root ``_internal`` symlink at the active runtime.
 - `resolve_app_base(base_dir: Path, root_dir: Path)` — Return ``(app_base, migrated)`` for the launcher.
 - `swap_pending_launcher_binaries(root_dir: Path, suffix: str)` — Install queued launcher binaries (``*_new``) at the next boot.
 - `run_first_start_config_hook(root_dir: Path)` — Migrate user config once per new tool version (launcher boot).

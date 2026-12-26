@@ -21,8 +21,10 @@ import logging
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
+import tarfile
 import urllib.request
 import zipfile
 from dataclasses import dataclass, field
@@ -35,8 +37,7 @@ log = logging.getLogger(__name__)
 MIN_JAVA_VERSION = 25
 
 # Default download sources (Adoptium Temurin 25 JRE, Windows x64) with real
-# SHA256 checksums from the Adoptium API (api.adoptium.net). The newest GA
-# release is tried first, older ones are kept as fallback mirrors. If a URL is
+# SHA256 checksums from the Adoptium API (api.adoptium.net). If a URL is
 # updated, the checksum MUST be refreshed too - a mismatch aborts that mirror.
 # Format: {"url": "https://...", "sha256": "..."}
 _JDK_SOURCES = [
@@ -63,12 +64,47 @@ _JDK_SOURCES = [
     },
 ]
 
-# Linux package names and the bare install command per package manager.
+# Portable Linux fallback (Adoptium Temurin 25 JRE tarballs, checksums from
+# api.adoptium.net). Used when the system package manager is unavailable or
+# fails, e.g. on stale distro mirrors, containers, or without root privileges.
+_JDK_LINUX_SOURCES: dict[str, list[dict[str, str]]] = {
+    "x64": [
+        {
+            "url": (
+                "https://github.com/adoptium/temurin25-binaries/releases/download/"
+                "jdk-25.0.5.1%2B2/OpenJDK25U-jre_x64_linux_hotspot_25.0.5.1_2.tar.gz"
+            ),
+            "sha256": (
+                "2edef9e4f81ec5ee426d023336d4cfbd7b4644e99884e7a73a6a867b70b17acf"
+            ),
+        },
+    ],
+    "aarch64": [
+        {
+            "url": (
+                "https://github.com/adoptium/temurin25-binaries/releases/download/"
+                "jdk-25.0.5.1%2B2/OpenJDK25U-jre_aarch64_linux_hotspot_25.0.5.1_2.tar.gz"
+            ),
+            "sha256": (
+                "c6161dcfb365024fbfbcda265343d562d6f821c78dd8e7aeaeaf294893f6ff8b"
+            ),
+        },
+    ],
+}
+
+# Linux package names, index-refresh commands and bare install commands.
 _LINUX_PACKAGES = {
     "apt": "openjdk-25-jre-headless",
     "dnf": "java-25-openjdk-headless",
     "pacman": "jre-openjdk",
     "zypper": "java-25-openjdk-headless",
+}
+
+_PM_UPDATE = {
+    "apt": ["apt-get", "update"],
+    "dnf": ["dnf", "makecache"],
+    "pacman": ["pacman", "-Sy"],
+    "zypper": ["zypper", "refresh"],
 }
 
 _PM_INSTALL = {
@@ -210,19 +246,36 @@ def _java_home_path() -> Path | None:
     return candidate if candidate.is_file() else None
 
 
+def _jvm_candidates() -> list[Path]:
+    """Return installed Linux JVM executables, newest version first.
+
+    ``update-alternatives`` can keep ``java`` on PATH pointing at an older
+    release even after a newer JRE/JDK was installed under ``/usr/lib/jvm``.
+    Scanning those directories avoids installing a duplicate runtime.
+    """
+    if platform.system() != "Linux":
+        return []
+    candidates: dict[Path, int] = {}
+    for pattern in ("/usr/lib/jvm/*/bin/java", "/usr/local/lib/jvm/*/bin/java"):
+        for path in Path("/").glob(pattern.lstrip("/")):
+            if path.is_file():
+                candidates[path.resolve()] = java_major_version(path) or 0
+    return [
+        p for p, _ in sorted(candidates.items(), key=lambda kv: kv[1], reverse=True)
+    ]
+
+
 def _linux_auto_installable() -> bool:
-    """Whether a privileged install can be attempted on this Linux box."""
+    """Whether an automatic Java install can be attempted on this Linux box.
+
+    Either a supported package manager (with root/pkexec/sudo) or the
+    unprivileged portable Temurin JRE fallback is sufficient.
+    """
     if platform.system() != "Linux":
         return False
-    if _package_manager() is None:
-        return False
-    if getattr(os, "geteuid", lambda: -1)() == 0:
+    if _linux_arch() in _JDK_LINUX_SOURCES:
         return True
-    if shutil.which("pkexec"):
-        return True
-    if shutil.which("sudo"):
-        return True
-    return bool(shutil.which("sudo"))
+    return _package_manager() is not None and _privileged_prefix() is not None
 
 
 def install_hints() -> list[str]:
@@ -251,6 +304,7 @@ def detect_java(root_dir: Path, config_path: Path | None = None) -> JavaStatus:
       2. bundled runtime under ``server/java/bin/``
       3. ``JAVA_HOME`` / ``JDK_HOME``
       4. ``java`` on the system PATH
+      5. other installed JVMs (Linux ``/usr/lib/jvm``), newest first
 
     When a candidate exists but is unusable (broken shim, too old) the scan
     continues to the next source instead of stopping, so the user gets a
@@ -332,12 +386,22 @@ def detect_java(root_dir: Path, config_path: Path | None = None) -> JavaStatus:
                 f"(need {MIN_JAVA_VERSION}+)."
             )
 
+    # 5. Other locally installed JVMs (PATH may still point at an older one).
+    checked = {system_path.resolve()} if system_path is not None else set()
+    if java_home is not None:
+        checked.add(java_home.resolve())
+    for candidate in _jvm_candidates():
+        if candidate in checked:
+            continue
+        if java_is_usable(candidate):
+            return _usable("system", candidate)
+
     if notes:
         reason = " ".join(notes)
     else:
         reason = (
             "No Java installation was found on this system "
-            "(checked the bundled runtime, JAVA_HOME and PATH)."
+            "(checked the bundled runtime, JAVA_HOME, PATH and installed JVMs)."
         )
     return JavaStatus(
         ok=False,
@@ -365,7 +429,7 @@ def ensure_java(
     if platform.system() == "Windows":
         _ok, message = install_java_windows(root_dir)
     elif platform.system() == "Linux":
-        _ok, message = install_java_linux()
+        _ok, message = install_java_linux(root_dir)
     else:
         return status
 
@@ -405,14 +469,26 @@ def _verify_checksum(file_path: Path, expected_sha256: str) -> bool:
         return False
 
 
-def install_java_windows(root_dir: Path) -> tuple[bool, str]:
-    """Download and extract a bundled Java 25 JRE into ``server/java``.
+def _install_bundled_java(
+    root_dir: Path,
+    sources: list[dict[str, str]],
+    *,
+    exe_name: str,
+    archive_format: str,
+) -> tuple[bool, str]:
+    """Download, checksum-verify and unpack a portable Temurin JRE.
 
-    Returns ``(ok, message)``.  Never raises; errors are returned so callers
-    (CLI and API) can surface them cleanly.
+    Args:
+        root_dir: Install root; the runtime is placed in ``server/java``.
+        sources: Mirror list of ``{"url", "sha256"}`` entries tried in order.
+        exe_name: Platform java executable name (``java`` or ``java.exe``).
+        archive_format: ``"zip"`` or ``"tar.gz"``.
+
+    Returns:
+        ``(ok, message)``; never raises so callers can surface errors cleanly.
     """
     java_dir = (root_dir / "server" / "java").resolve()
-    java_bin = java_dir / "bin" / "java.exe"
+    java_bin = java_dir / "bin" / exe_name
     if java_is_usable(java_bin):
         return True, f"Bundled Java already present at {java_bin}"
 
@@ -421,153 +497,238 @@ def install_java_windows(root_dir: Path) -> tuple[bool, str]:
     except OSError as exc:
         return False, f"Cannot create Java directory {java_dir}: {exc}"
 
-    zip_path = java_dir / "java_download.zip"
-    last_error = None
+    archive_name = (
+        "java_download.zip" if archive_format == "zip" else "java_download.tar.gz"
+    )
+    archive_path = java_dir / archive_name
+    last_error: Exception | str | None = None
 
-    for idx, source in enumerate(_JDK_SOURCES):
+    for idx, source in enumerate(sources):
         url = source["url"]
         expected_sha256 = source["sha256"]
         try:
             log.info(
-                "Downloading OpenJDK 25 JRE for Windows (mirror %d/%d)...",
+                "Downloading OpenJDK %d JRE (mirror %d/%d)...",
+                MIN_JAVA_VERSION,
                 idx + 1,
-                len(_JDK_SOURCES),
+                len(sources),
             )
-            _download_file(url, zip_path)
+            _download_file(url, archive_path)
         except OSError as exc:
             last_error = exc
             log.warning("Java download failed from mirror %d: %s", idx + 1, exc)
-            zip_path.unlink(missing_ok=True)
+            archive_path.unlink(missing_ok=True)
             continue
 
-        # Verify checksum
-        if not _verify_checksum(zip_path, expected_sha256):
+        if not _verify_checksum(archive_path, expected_sha256):
             log.warning("Checksum verification failed for mirror %d", idx + 1)
-            zip_path.unlink(missing_ok=True)
+            archive_path.unlink(missing_ok=True)
             last_error = ValueError("Checksum mismatch")
             continue
 
         try:
             log.info("Extracting Java runtime...")
-            with zipfile.ZipFile(zip_path, "r") as zf:
-                zf.extractall(java_dir)
-            # Move contents of the single top-level folder up into java_dir.
-            java_found = False
+            if archive_format == "zip":
+                with zipfile.ZipFile(archive_path, "r") as zf:
+                    zf.extractall(java_dir)
+            elif archive_format == "tar.gz":
+                with tarfile.open(archive_path, "r:gz") as tf:
+                    # The "data" filter rejects path traversal and special files.
+                    tf.extractall(java_dir, filter="data")
+            else:
+                raise ValueError(f"Unsupported archive format: {archive_format}")
+
+            # Adoptium archives contain one top-level directory; move its
+            # contents up so java_bin matches the bundled runtime layout.
             for sub in java_dir.iterdir():
-                if sub.is_dir():
-                    # Search recursively for java.exe
-                    for bin_path in sub.rglob("bin/java.exe"):
-                        if bin_path.exists():
-                            # Move the entire JDK/JRE structure up
-                            for item in sub.iterdir():
-                                target = java_dir / item.name
-                                if not target.exists():
-                                    item.rename(target)
-                            shutil.rmtree(sub, ignore_errors=True)
-                            java_found = True
-                            break
-                if java_found:
+                if sub.is_dir() and any(sub.rglob(f"bin/{exe_name}")):
+                    for item in sub.iterdir():
+                        target = java_dir / item.name
+                        if not target.exists():
+                            item.rename(target)
+                    shutil.rmtree(sub, ignore_errors=True)
                     break
-            zip_path.unlink(missing_ok=True)
-        except (OSError, zipfile.BadZipFile) as exc:
+            archive_path.unlink(missing_ok=True)
+        except (OSError, zipfile.BadZipFile, tarfile.TarError, ValueError) as exc:
             log.warning("Java extraction failed: %s", exc)
-            zip_path.unlink(missing_ok=True)
+            archive_path.unlink(missing_ok=True)
             last_error = exc
             continue
 
         if java_is_usable(java_bin):
-            return True, f"Java 25 downloaded and extracted to {java_dir}"
+            return (
+                True,
+                f"Java {MIN_JAVA_VERSION} downloaded and extracted to {java_dir}",
+            )
         return False, "Java download/extract completed but the runtime is not usable."
 
-    # All mirrors failed
     error_msg = str(last_error) if last_error else "Unknown error"
     return (
         False,
         (
-            f"Could not download Java automatically (tried {len(_JDK_SOURCES)} mirrors): {error_msg}. "
-            "Check your internet connection and try again."
+            f"Could not download Java automatically (tried {len(sources)} mirrors): "
+            f"{error_msg}. Check your internet connection and try again."
         ),
     )
 
 
-def install_java_linux() -> tuple[bool, str]:
-    """Install a Java runtime via the system package manager.
+def install_java_windows(root_dir: Path) -> tuple[bool, str]:
+    """Download and extract a bundled Java 25 JRE into ``server/java``.
 
-    Prefers ``pkexec`` (graphical PolicyKit prompt, works without a TTY which
-    is exactly the situation when the GUI spawns background processes).  Falls
-    back to non-interactive ``sudo -n``, which only succeeds when the user has
-    passwordless sudo - otherwise we return clear instructions instead of
-    hanging or printing a confusing error to a hidden console.
+    Args:
+        root_dir: Install root under which ``server/java`` is created.
+
+    Returns:
+        ``(ok, message)``; never raises.
+    """
+    return _install_bundled_java(
+        root_dir, _JDK_SOURCES, exe_name="java.exe", archive_format="zip"
+    )
+
+
+def _privileged_prefix() -> tuple[list[str], str] | None:
+    """Return the privilege elevation command and its human-readable label.
+
+    Prefers ``pkexec`` (graphical PolicyKit prompt, works without a TTY when
+    the GUI spawns background processes) over non-interactive ``sudo -n``.
+    """
+    if getattr(os, "geteuid", lambda: -1)() == 0:
+        return [], "as root"
+    if shutil.which("pkexec"):
+        return ["pkexec"], "via pkexec (graphical password prompt)"
+    if shutil.which("sudo"):
+        return ["sudo", "-n"], "via sudo -n (passwordless sudo only)"
+    return None
+
+
+def _privileged_command(steps: list[list[str]]) -> tuple[list[str], str] | None:
+    """Build a single privileged shell command chaining ``steps`` with ``&&``.
+
+    Combining index refresh and installation into one invocation avoids a
+    second authentication prompt with ``pkexec`` and fails fast if the refresh
+    fails. All step arguments come from static module constants.
+
+    Args:
+        steps: Ordered argument lists to chain.
+
+    Returns:
+        ``(command, how)`` or ``None`` when elevation is unavailable.
+    """
+    elevated = _privileged_prefix()
+    if elevated is None:
+        return None
+    prefix, how = elevated
+    script = " && ".join(shlex.join(step) for step in steps)
+    return prefix + ["sh", "-c", script], how
+
+
+def _linux_arch() -> str | None:
+    """Map ``platform.machine()`` to a supported Adoptium architecture name."""
+    machine = platform.machine().lower()
+    if machine in ("amd64", "x86_64"):
+        return "x64"
+    if machine in ("arm64", "aarch64"):
+        return "aarch64"
+    return None
+
+
+def install_java_linux(root_dir: Path | None = None) -> tuple[bool, str]:
+    """Install Java 25+ on Linux, with a portable Temurin JRE fallback.
+
+    Refreshes the package manager index before installing so stale apt/dnf/
+    pacman/zypper metadata cannot cause 404 errors when security updates
+    replace older packages in the distro pool. If the package manager or
+    privilege elevation is unavailable, or the install fails, downloads a
+    checksum-verified Temurin JRE into ``server/java`` instead.
+
+    Args:
+        root_dir: Install root used for the portable fallback. When ``None``,
+            only the system package manager is attempted.
+
+    Returns:
+        ``(ok, message)`` describing the outcome; never raises.
     """
     if platform.system() != "Linux":
         return False, "Not a Linux system."
 
     pm = _package_manager()
+    pm_error: str
     if pm is None:
-        return False, "No supported package manager (apt/dnf/pacman/zypper) found."
-
-    pkg = _LINUX_PACKAGES[pm]
-    install_args = _PM_INSTALL[pm]
-
-    if getattr(os, "geteuid", lambda: -1)() == 0:
-        prefix: list[str] = []
-        how = "as root"
-    elif shutil.which("pkexec"):
-        prefix = ["pkexec"]
-        how = "via pkexec (graphical password prompt)"
-    elif shutil.which("sudo"):
-        prefix = ["sudo", "-n"]
-        how = "via sudo -n (passwordless sudo only)"
+        pm_error = "No supported package manager (apt/dnf/pacman/zypper) found."
     else:
-        return (
-            False,
-            (
-                f"Automatic installation is not possible (no pkexec/sudo). "
+        pkg = _LINUX_PACKAGES[pm]
+        built = _privileged_command([_PM_UPDATE[pm], _PM_INSTALL[pm] + [pkg]])
+        if built is None:
+            pm_error = (
+                "Automatic package installation is not possible "
+                "(no pkexec/sudo). "
                 f"Run the following in a terminal:\n  {INSTALL_HINTS[pm]}"
-            ),
-        )
+            )
+        else:
+            cmd, how = built
+            log.info("Installing Java via %s: %s", how, " ".join(cmd))
+            try:
+                result = subprocess.run(
+                    cmd, capture_output=True, text=True, timeout=600, check=False
+                )
+            except subprocess.TimeoutExpired:
+                pm_error = (
+                    f"Java installation timed out. Run manually: {INSTALL_HINTS[pm]}"
+                )
+            except FileNotFoundError:
+                pm_error = (
+                    f"Privileged installer not found. Run manually: {INSTALL_HINTS[pm]}"
+                )
+            except OSError as exc:
+                pm_error = (
+                    f"Java installation failed ({exc}). "
+                    f"Run manually: {INSTALL_HINTS[pm]}"
+                )
+            else:
+                if result.returncode != 0:
+                    stderr = (result.stderr or result.stdout or "").strip()[:400]
+                    pm_error = (
+                        f"Java installation failed ({pm} exit {result.returncode}). "
+                        f"{stderr}\nRun the following in a terminal:\n  "
+                        f"{INSTALL_HINTS[pm]}"
+                    )
+                else:
+                    java_path = _system_java_path()
+                    if java_path is None or not java_is_usable(java_path):
+                        # PATH may still resolve to an older java even after
+                        # install; check installed JVM directories as well.
+                        java_path = next(
+                            (c for c in _jvm_candidates() if java_is_usable(c)), None
+                        )
+                    if java_path is not None and java_is_usable(java_path):
+                        version = java_version_string(java_path)
+                        return (
+                            True,
+                            f"Java installed successfully {how}: {java_path} (version {version})",
+                        )
+                    pm_error = (
+                        "Package manager reported success but Java is still not "
+                        f"usable. Run manually: {INSTALL_HINTS[pm]}"
+                    )
 
-    cmd = prefix + install_args + [pkg]
-    log.info("Installing Java via %s: %s", how, " ".join(cmd))
-    try:
-        result = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=300, check=False
-        )
-    except subprocess.TimeoutExpired:
-        return False, f"Java installation timed out. Run manually: {INSTALL_HINTS[pm]}"
-    except FileNotFoundError:
-        return (
-            False,
-            f"Privileged installer not found. Run manually: {INSTALL_HINTS[pm]}",
-        )
-    except OSError as exc:
-        return (
-            False,
-            f"Java installation failed ({exc}). Run manually: {INSTALL_HINTS[pm]}",
-        )
+    if root_dir is None:
+        return False, pm_error
 
-    if result.returncode != 0:
-        stderr = (result.stderr or result.stdout or "").strip()[:400]
+    arch = _linux_arch()
+    sources = _JDK_LINUX_SOURCES.get(arch) if arch else None
+    if not sources:
         return (
             False,
             (
-                f"Java installation failed ({pm} exit {result.returncode}). "
-                f"{stderr}\nRun the following in a terminal:\n  {INSTALL_HINTS[pm]}"
+                f"{pm_error}\nNo portable Java fallback is available for "
+                f"architecture '{platform.machine()}'."
             ),
         )
 
-    java_path = _system_java_path()
-    if java_path is not None and java_is_usable(java_path):
-        version = java_version_string(java_path)
-        return (
-            True,
-            f"Java installed successfully {how}: {java_path} (version {version})",
-        )
-
-    return (
-        False,
-        (
-            f"Package manager reported success but Java is still not usable. "
-            f"Run manually: {INSTALL_HINTS[pm]}"
-        ),
+    ok, message = _install_bundled_java(
+        root_dir, sources, exe_name="java", archive_format="tar.gz"
     )
+    if ok:
+        log.info("Package manager install failed; portable JRE used: %s", pm_error)
+        return True, f"{message} (portable Temurin fallback)"
+    return False, f"{pm_error}\nPortable Java fallback also failed: {message}"

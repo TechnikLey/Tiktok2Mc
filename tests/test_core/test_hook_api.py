@@ -287,12 +287,17 @@ class TestPermissions:
         assert clone.request("   ") is None
         assert clone.request(None) is None
 
-    def test_request_get_reaches_http_layer(self, api, caplog):
-        # granted -> the guard passes and the HTTP layer is reached; without
-        # a live API this fails as a connection error (returns None), not a
-        # permission denial.
+    def test_request_get_reaches_http_layer(self, api, caplog, monkeypatch):
+        # granted -> the guard passes and the HTTP layer is reached; force a
+        # connection error so this does not depend on a live API on :29185.
         import logging
+        import urllib.error
+        import urllib.request
 
+        def _refuse(*args, **kwargs):
+            raise urllib.error.URLError("connection refused")
+
+        monkeypatch.setattr(urllib.request, "urlopen", _refuse)
         clone = api.for_hook("my_hook", permissions=["network"])
         with caplog.at_level(logging.WARNING, logger="core.hook_api"):
             result = clone.request("plugins/spotify/state")
@@ -360,9 +365,16 @@ class TestPermissions:
             urllib.request.urlopen = monkey_urlopen
         assert result is None
 
-    def test_granted_store_passes_guard_reaches_http(self, api):
+    def test_granted_store_passes_guard_reaches_http(self, api, monkeypatch):
         # granted + valid namespace -> the guard passes and the HTTP layer
-        # is reached (fails here with a connection error, not a denial).
+        # is reached (fails with a connection error, not a denial).
+        import urllib.error
+        import urllib.request
+
+        def _refuse(*args, **kwargs):
+            raise urllib.error.URLError("connection refused")
+
+        monkeypatch.setattr(urllib.request, "urlopen", _refuse)
         clone = api.for_hook("my_hook", permissions=["store"])
         assert clone.store_set("k", 1) is False  # network failure, not denial
         assert clone._allow("store", "store_get") is True

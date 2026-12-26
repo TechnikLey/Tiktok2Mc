@@ -27,6 +27,10 @@ class WriteGuard:
 
     def __init__(self, allowed_roots: set[Path]):
         self.allowed_roots = frozenset(Path(p).resolve() for p in allowed_roots)
+        # Snapshot before os.open is patched: calling tempfile.gettempdir()
+        # lazily from _is_allowed() can recurse through the guard itself when
+        # its cache is cold (e.g. tarfile opening a temporary file).
+        self._system_temp = Path(tempfile.gettempdir()).resolve()
         self._originals: dict = {}
         self._active = False
 
@@ -50,7 +54,7 @@ class WriteGuard:
 
         # Allow pytest internals / system temp (but log a warning).
         try:
-            resolved.relative_to(Path(tempfile.gettempdir()).resolve())
+            resolved.relative_to(self._system_temp)
             return True
         except ValueError:
             pass
