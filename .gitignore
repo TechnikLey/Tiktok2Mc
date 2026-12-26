@@ -14,6 +14,9 @@ server/
 !mca-language-server/server/
 logs/
 
+# Local Python virtual environment
+.venv/
+
 # Generated HTML API reference (python build.py docs-html)
 docs/api-html/
 
