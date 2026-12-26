@@ -22,7 +22,7 @@ describe('renderServerManager action delegation', () => {
 
   it('renders no inline event handlers on server cards', () => {
     window._serverManagerCache.instances = [{
-      id: 'default', name: 'Default Server', version: '1.21.11',
+      id: 'default', name: 'Default Server', version: '26.4',
       port: 25565, status: 'running', path: 'server/default', hasJar: true,
     }];
     window.renderServerManager();
@@ -36,7 +36,7 @@ describe('renderServerManager action delegation', () => {
   it('passes the raw instance id through the delegated listener', () => {
     const id = "a'b<c>d";
     window._serverManagerCache.instances = [{
-      id, name: 'Odd', version: '1.21.11',
+      id, name: 'Odd', version: '26.4',
       port: 25565, status: 'stopped', path: 'server/odd', hasJar: true,
     }];
     window.renderServerManager();
@@ -57,17 +57,17 @@ describe('renderServerManager action delegation', () => {
 describe('renderServerCard', () => {  beforeEach(() => {
     window._serverManagerCache = {
       instances: [],
-      installed: [{ version: '1.21.11', type: 'supported' }],
+      installed: [{ version: '26.4', type: 'supported' }],
     };
   });
 
   it('renders a normal card with version for an installed instance', () => {
     const card = parseCard(renderServerCard({
-      id: 'default', name: 'Default Server', version: '1.21.11',
+      id: 'default', name: 'Default Server', version: '26.4',
       port: 25565, status: 'stopped', path: 'server/default', hasJar: true,
     }));
     expect(card.getAttribute('data-instance-not-installed')).toBeNull();
-    expect(card.textContent).toContain('1.21.11');
+    expect(card.textContent).toContain('26.4');
     expect(card.textContent).not.toContain('server.jar missing');
     const startBtn = card.querySelector('.btn--success');
     expect(startBtn.disabled).toBe(false);
@@ -75,11 +75,11 @@ describe('renderServerCard', () => {  beforeEach(() => {
 
   it('shows a not-installed state when server.jar is missing', () => {
     const card = parseCard(renderServerCard({
-      id: 'default', name: 'Default Server', version: '1.21.11',
+      id: 'default', name: 'Default Server', version: '26.4',
       port: 25565, status: 'stopped', path: 'server/default', hasJar: false,
     }));
     expect(card.getAttribute('data-instance-not-installed')).toBe('1');
-    expect(card.textContent).not.toContain('1.21.11');
+    expect(card.textContent).not.toContain('26.4');
     expect(card.textContent).toContain('Not installed');
     expect(card.textContent).toContain('MISSING');
     expect(card.textContent).toContain('server.jar missing');
@@ -93,10 +93,10 @@ describe('openServerSwitchModal', () => {
     window._serverManagerCache = {
       instances: [],
       installed: [
-        { version: '1.21.11', type: 'supported', path: 'versions/1.21.11' },
+        { version: '26.4', type: 'supported', path: 'versions/26.4' },
         { version: '1.20.4', type: 'broken', path: 'versions/1.20.4' },
       ],
-      current_version: '1.21.11',
+      current_version: '26.4',
     };
   });
 

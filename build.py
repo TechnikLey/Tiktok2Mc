@@ -131,11 +131,10 @@ from core.version import (  # noqa: E402
     UPDATER_VERSION,
 )
 
-# Version library in the release: tools/server.jar (Paper 1.21.11) seeds
-# versions/1.21.11/server.jar. The tool's default version is additionally
-# fetched from PaperMC at build time (best effort) so the release ships
-# both tested versions in versions/.
-PRESEED_VERSION = "26.3"
+# Version library in the release: the default version is fetched from
+# PaperMC at build time (best effort) so the release ships a ready-to-run
+# server jar in versions/<PRESEED_VERSION>/server.jar.
+PRESEED_VERSION = "26.4"
 
 
 # ── P3a versioned release assembly ─────────────────────────────────────────
@@ -845,7 +844,6 @@ def cmd_app(args):
             OUT_DIR / "core" / "static" / "css",
             OUT_DIR / "server" / "java",
             OUT_DIR / "server" / "default",
-            OUT_DIR / "versions" / "1.21.11",
             OUT_DIR / "versions" / PRESEED_VERSION,
             OUT_DIR / "config",
             OUT_DIR / "data",
@@ -1667,7 +1665,6 @@ def cmd_app(args):
             ),
             ("tools/DelayedTNT.jar", "server/default/plugins/DelayedTNT.jar"),
             ("tools/DelayedTNT.jar", "server/plugins_source/DelayedTNT.jar"),
-            ("tools/server.jar", "versions/1.21.11/server.jar"),
             ("tools/mca.vsix", "core/assets/mca.vsix"),
         ]
 
@@ -1679,9 +1676,8 @@ def cmd_app(args):
                 shutil.copy2(src_path, target)
 
         # ----- Version library preseed (PaperMC default version) -----
-        # server/default (the shipped default instance) must run the version
-        # the GUI shows as default (26.3), so its jar comes from the same
-        # PaperMC download instead of the 1.21.11 tools/server.jar.
+        # server/default (the shipped default instance) must run the configured
+        # default version, so its jar comes from the PaperMC download.
         preseed_jar = OUT_DIR / "versions" / PRESEED_VERSION / "server.jar"
         if preseed_jar.exists():
             cprint(

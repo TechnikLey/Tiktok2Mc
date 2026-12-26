@@ -711,6 +711,7 @@ RevenueService — read the daily gift revenue log.
 
 Filesystem and configuration logic for Minecraft server management.
 
+- `classify_server_version(name: str)` — Classify a Minecraft/Paper version name for the server manager UI.
 - `flatten_versions(nested: dict)` — Flatten the nested PaperMC version listing into version strings.
 - `semver_sort_key(v: str)` — Build a numeric sort key for dotted version strings.
 - `is_stable_version(version: str)` — Return whether *version* is stable (contains no pre-release suffix).
@@ -1148,6 +1149,7 @@ Filesystem layout resolution for dev trees, legacy installs and versioned releas
 - `get_event_commands_file()` — Return the event-command mapping (data/event_commands.yaml).
 - `get_comment_commands_file()` — Return the comment-command mapping (data/comment_commands.yaml).
 - `get_runtime_dir()` — Return the runtime IPC directory (core/runtime, data-home aware).
+- `fix_sudo_ownership(path: Path)` — Give runtime-owned files back to the invoking sudo user when needed.
 - `get_plugin_data_dir()` — Return the namespaced per-plugin/hook storage directory.
 - `get_plugin_dir()` — Return the directory of the currently loaded plugin or hook entry point.
 - `get_plugin_config_file()` — Return the plugin-local ``config.yaml`` next to the current entry point.

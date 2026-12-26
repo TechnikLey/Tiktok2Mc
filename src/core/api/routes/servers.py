@@ -125,7 +125,7 @@ class CreateInstanceRequest(BaseModel):
     """Request body for creating a server instance."""
 
     name: str
-    version: str = "26.3"
+    version: str = "26.4"
     port: int = 25565
     java_args: str = ""
 

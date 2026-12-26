@@ -714,7 +714,7 @@ const CORE_CONFIG_SCHEMA = {
     {
       "path": "mc_version",
       "type": "string",
-      "default": "26.3",
+      "default": "26.4",
       "required": false,
       "secret": false,
       "advanced": true,

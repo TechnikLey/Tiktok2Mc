@@ -28,10 +28,10 @@ def _fake_paths(tmp_path, monkeypatch):
 
 class TestIsSupportedVersion:
     def test_supported_stable(self):
-        assert is_supported_version("1.21.11") is True
+        assert is_supported_version("26.4") is True
 
     def test_supported_new_year_format(self):
-        assert is_supported_version("26.3") is True
+        assert is_supported_version("26.4") is True
 
     def test_minimum_supported(self):
         assert is_supported_version("1.13") is True
@@ -48,10 +48,10 @@ class TestIsSupportedVersion:
 
 class TestEnsureVersionJar:
     def test_returns_existing_jar(self, _fake_paths):
-        jar = _fake_paths["versions"] / "1.21.11" / "server.jar"
+        jar = _fake_paths["versions"] / "26.4" / "server.jar"
         jar.parent.mkdir(parents=True)
         jar.write_bytes(b"existing")
-        assert ensure_version_jar("1.21.11") == jar
+        assert ensure_version_jar("26.4") == jar
 
     def test_downloads_when_missing(self, _fake_paths, monkeypatch):
         import io
@@ -64,10 +64,10 @@ class TestEnsureVersionJar:
             return io.BytesIO(b"downloaded jar bytes")
 
         monkeypatch.setattr(server_jar.urllib.request, "urlopen", fake_urlopen)
-        jar = ensure_version_jar("1.21.11")
+        jar = ensure_version_jar("26.4")
         assert jar.exists()
         assert jar.stat().st_size > 0
-        assert jar.parent.name == "1.21.11"
+        assert jar.parent.name == "26.4"
 
     def test_raises_when_unsupported(self, _fake_paths):
         with pytest.raises(ServerJarError):
@@ -83,16 +83,16 @@ class TestEnsureVersionJar:
 
         monkeypatch.setattr(server_jar.urllib.request, "urlopen", boom)
         with pytest.raises(ServerJarError):
-            ensure_version_jar("1.21.11")
+            ensure_version_jar("26.4")
 
 
 class TestEnsureInstanceJar:
     def test_copies_from_version_library(self, _fake_paths):
-        version_jar = _fake_paths["versions"] / "1.21.11" / "server.jar"
+        version_jar = _fake_paths["versions"] / "26.4" / "server.jar"
         version_jar.parent.mkdir(parents=True)
         version_jar.write_bytes(b"version jar")
 
-        instance_jar = ensure_instance_jar("default", "1.21.11")
+        instance_jar = ensure_instance_jar("default", "26.4")
         assert instance_jar.exists()
         assert instance_jar.read_bytes() == b"version jar"
 
@@ -110,21 +110,21 @@ class TestEnsureInstanceJar:
             return io.BytesIO(b"downloaded jar bytes")
 
         monkeypatch.setattr(server_jar.urllib.request, "urlopen", fake_urlopen)
-        instance_jar = ensure_instance_jar("test1", "1.21.11")
+        instance_jar = ensure_instance_jar("test1", "26.4")
         assert instance_jar.exists()
-        assert calls == ["1.21.11"]
+        assert calls == ["26.4"]
 
     def test_returns_existing_instance_jar(self, _fake_paths):
         instance = _fake_paths["servers"] / "default"
         instance.mkdir(parents=True)
         (instance / "server.jar").write_bytes(b"mine")
-        jar = ensure_instance_jar("default", "1.21.11")
+        jar = ensure_instance_jar("default", "26.4")
         assert jar.read_bytes() == b"mine"
 
 
 class TestCopyVersionJarToInstances:
     def test_copies_into_missing_only(self, _fake_paths):
-        version_jar = _fake_paths["versions"] / "1.21.11" / "server.jar"
+        version_jar = _fake_paths["versions"] / "26.4" / "server.jar"
         version_jar.parent.mkdir(parents=True)
         version_jar.write_bytes(b"vjar")
 
@@ -134,9 +134,9 @@ class TestCopyVersionJarToInstances:
         present.mkdir(parents=True)
         (present / "server.jar").write_bytes(b"nope")
 
-        assert copy_version_jar_to_instances("1.21.11") == 1
+        assert copy_version_jar_to_instances("26.4") == 1
         assert (missing / "server.jar").read_bytes() == b"vjar"
         assert (present / "server.jar").read_bytes() == b"nope"
 
     def test_noop_without_version_jar(self, _fake_paths):
-        assert copy_version_jar_to_instances("1.21.11") == 0
+        assert copy_version_jar_to_instances("26.4") == 0

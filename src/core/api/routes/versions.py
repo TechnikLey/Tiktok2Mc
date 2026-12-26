@@ -146,7 +146,7 @@ async def list_versions():
 
     svc = _get_service()
     cfg = svc.read_config()
-    current_version = cfg.get("mc_version", "1.21.11")
+    current_version = cfg.get("mc_version", "26.4")
 
     data = await asyncio.to_thread(_fetch_json, PAPER_API)
     raw_versions = (

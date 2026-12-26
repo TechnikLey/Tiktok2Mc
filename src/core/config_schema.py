@@ -346,8 +346,8 @@ SECTIONS: tuple[ConfigSection, ...] = (
         desc_en="The Minecraft version the server runs on. Used for version-aware features.",
         title_de="Minecraft-Version",
         desc_de="Die Minecraft-Version, auf der der Server läuft. Wird für versionsabhängige Funktionen verwendet.",
-        yaml_header='# ---------------------------------------------------------------------------\n#  MINECRAFT VERSION\n# ---------------------------------------------------------------------------\n# The Minecraft server version to use (PaperMC build).\n# SAFE versions: 26.3 (tested & confirmed working, default),\n#                1.21.11 (tested & confirmed working).\n# Other versions are UNTESTED and may break functionality.\n# Managed by the Web GUI (Advanced Settings). Do not edit manually.\nmc_version: "26.3"\n',
-        fields=(F(path="mc_version", type="string", default="26.3", advanced=True),),
+        yaml_header='# ---------------------------------------------------------------------------\n#  MINECRAFT VERSION\n# ---------------------------------------------------------------------------\n# The Minecraft server version to use (PaperMC build).\n# Default: 26.4 (supported).\n# Managed by the Web GUI (Advanced Settings). Do not edit manually.\nmc_version: "26.4"\n',
+        fields=(F(path="mc_version", type="string", default="26.4", advanced=True),),
     ),
     ConfigSection(
         key="java",

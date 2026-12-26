@@ -83,7 +83,7 @@ async def auto_start_mc_instances() -> None:
         if not jar_path.exists() or jar_path.stat().st_size == 0:
             # Download the missing version automatically (and place it in the
             # instance folder), instead of silently skipping the instance.
-            version = inst_data.get("version") or "1.21.11"
+            version = inst_data.get("version") or "26.4"
             try:
                 ensure_instance_jar(inst_id, str(version))
             except ServerJarError as exc:
@@ -388,7 +388,7 @@ async def server_instance_start(instance_id: str):
         if not jar_path.exists() or jar_path.stat().st_size == 0:
             # Auto-download the configured version and place it in the
             # instance directory instead of requiring a manual move.
-            version = str(inst_data.get("version") or "1.21.11")
+            version = str(inst_data.get("version") or "26.4")
             try:
                 ensure_instance_jar(instance_id, version)
             except ServerJarError as exc:

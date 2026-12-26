@@ -79,7 +79,7 @@ INSTANCE_CONFIG_KEY = "instances"
 DEFAULT_INSTANCES: dict[str, dict[str, Any]] = {
     "default": {
         "name": "Default Server",
-        "version": "26.3",
+        "version": "26.4",
         "port": 25565,
         "enabled": True,
         "auto_start": True,
@@ -427,7 +427,7 @@ def instance_summary(instance_id: str, data: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": instance_id,
         "name": data.get("name", instance_id),
-        "version": data.get("version", "26.3"),
+        "version": data.get("version", "26.4"),
         "port": data.get("port", 25565),
         "enabled": data.get("enabled", True),
         "auto_start": data.get("auto_start", False),
@@ -542,10 +542,10 @@ def list_servers_payload() -> dict[str, Any]:
     installed = list_installed_versions()
 
     try:
-        current_version = get_service().read_config().get("mc_version", "26.3")
+        current_version = get_service().read_config().get("mc_version", "26.4")
     except Exception as exc:  # noqa: BLE001 - config unreadable, fall back to default version
         log.warning("Config unreadable (%s) — reporting default mc_version", exc)
-        current_version = "26.3"
+        current_version = "26.4"
 
     instances = [
         instance_summary(inst_id, data) for inst_id, data in load_instances().items()

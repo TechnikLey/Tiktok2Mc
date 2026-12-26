@@ -67,9 +67,9 @@ When enabled, the tool shuts down automatically after your live stream ends. A c
 
 ## `mc_version`
 
-The Minecraft server version to use (PaperMC build). SAFE versions: 26.3 (tested & confirmed working, default), 1.21.11 (tested & confirmed working). Other versions are UNTESTED and may break functionality. Managed by the Web GUI (Advanced Settings). Do not edit manually.
+The Minecraft server version to use (PaperMC build). Default: 26.4 (supported). Managed by the Web GUI (Advanced Settings). Do not edit manually.
 
-**Default:** `"26.3"`
+**Default:** `"26.4"`
 
 ## `java`
 
