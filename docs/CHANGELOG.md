@@ -49,7 +49,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Releases now come as a normal installer for Windows and Linux (no portable ZIP/tarball files anymore). Updates are checked before they are installed, and your settings, data, and add-ons stay in place. On Windows, the tool installs for your user account and does not need administrator rights.
 - Updates are now much safer: the downloaded update is checked before it is installed. If something goes wrong during an update, your current installation is not damaged and you can keep using the tool.
 - New installations no longer include an extra file just for version details. After an update, an old version-details file is removed automatically if it is still there.
-- Death Counter, Spotify, Timer, and Win Counter are no longer included in the download. You can install them separately if you need them.
 - The old separate Random add-on is no longer included because Random is now built in.
 - The dashboard window opens faster when you start the tool.
 - When the gift list is refreshed, it now matches TikTok's current gift list, so new gifts appear and gifts that are no longer available are removed from the editor.
@@ -62,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `?` button in the bottom left of the dashboard was removed because it did not provide useful information.
 - The sidebar no longer shows the internal version number above the TikTok live status.
 - The optional Plugin Sandbox feature and its settings were removed because they could cause unexpected and hard-to-understand errors in some setups. Existing `plugin_sandbox` entries in your settings file are simply ignored.
+- Removed the Spotify, Timer, Death Counter and Win Counter plugins. Plugins are intended to be optional and community-developed rather than built and maintained as part of the core project.
 
 ### Fixed
 
