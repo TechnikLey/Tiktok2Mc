@@ -1895,11 +1895,12 @@ class TestUpdateDailyRevenue:
         monkeypatch.setattr(ctx, "gift_day_start_value", 0)
         monkeypatch.setattr(ctx, "gift_current_log_date", today)
         monkeypatch.setattr(ctx, "gift_lock", threading.Lock())
-        monkeypatch.setattr("src.python.main.BASE_DIR", tmp_path / "src")
+        monkeypatch.setattr("src.python.main._BASE_PARENT", tmp_path)
 
         update_daily_revenue()
 
         assert log_file.exists()
+        assert not (tmp_path / "src" / "data" / "revenue_log.jsonl").exists()
         lines = log_file.read_text(encoding="utf-8").strip().split("\n")
         data = json.loads(lines[-1])
         assert data["estimated_revenue_usd"] == 12.34
@@ -1920,7 +1921,7 @@ class TestUpdateDailyRevenue:
         monkeypatch.setattr(ctx, "gift_day_start_value", 0)
         monkeypatch.setattr(ctx, "gift_current_log_date", today)
         monkeypatch.setattr(ctx, "gift_lock", threading.Lock())
-        monkeypatch.setattr("src.python.main.BASE_DIR", tmp_path / "src")
+        monkeypatch.setattr("src.python.main._BASE_PARENT", tmp_path)
 
         update_daily_revenue()
 
@@ -1955,58 +1956,6 @@ class TestSessionSummary:
         assert ctx.session_end_ts is None
         assert ctx.session_start_ts is not None
 
-    def test_session_summary_entry_snapshot(self, monkeypatch):
-        from src.python.main import _session_summary_entry, ctx
-
-        monkeypatch.setattr(ctx, "session_start_ts", 1000.0)
-        monkeypatch.setattr(ctx, "session_end_ts", 4600.0)
-        monkeypatch.setattr(ctx, "session_gifts", 12)
-        monkeypatch.setattr(ctx, "session_gift_value_usd", 4.5)
-        monkeypatch.setattr(ctx, "session_likes", 340)
-        monkeypatch.setattr(ctx, "session_follows", 5)
-        monkeypatch.setattr(ctx, "session_comments", 78)
-        monkeypatch.setattr(ctx, "session_shares", 2)
-        monkeypatch.setattr(ctx, "session_joins", 41)
-
-        entry = _session_summary_entry()
-
-        assert entry["duration_seconds"] == 3600.0
-        assert entry["gifts"] == 12
-        assert entry["gift_value_usd"] == 4.5
-        assert entry["likes"] == 340
-        assert entry["follows"] == 5
-        assert entry["comments"] == 78
-        assert entry["shares"] == 2
-        assert entry["joins"] == 41
-        assert entry["start"].startswith("1970-01-01T00:16:40")
-
-    def test_session_summary_entry_empty_without_start(self, monkeypatch):
-        from src.python.main import _session_summary_entry, ctx
-
-        monkeypatch.setattr(ctx, "session_start_ts", None)
-        assert _session_summary_entry() == {}
-
-    def test_save_session_summary_appends(self, tmp_path, monkeypatch):
-        from src.python.main import _save_session_summary
-
-        monkeypatch.setattr("src.python.main.BASE_DIR", tmp_path / "src")
-        log_file = tmp_path / "data" / "sessions.jsonl"
-
-        _save_session_summary({"start": "2026-08-16T20:00:00+00:00", "gifts": 3})
-        _save_session_summary({"start": "2026-08-17T20:00:00+00:00", "gifts": 7})
-
-        lines = log_file.read_text(encoding="utf-8").strip().split("\n")
-        assert len(lines) == 2
-        assert json.loads(lines[0])["gifts"] == 3
-        assert json.loads(lines[1])["gifts"] == 7
-
-    def test_save_session_summary_ignores_empty(self, tmp_path, monkeypatch):
-        from src.python.main import _save_session_summary
-
-        monkeypatch.setattr("src.python.main.BASE_DIR", tmp_path / "src")
-        _save_session_summary({})
-        assert not (tmp_path / "data" / "sessions.jsonl").exists()
-
     def test_should_start_new_session_without_session(self, monkeypatch):
         from src.python.main import _should_start_new_session, ctx
 
@@ -2028,50 +1977,50 @@ class TestSessionSummary:
         monkeypatch.setattr(ctx, "session_end_ts", None)
         assert _should_start_new_session() is False
 
-    def test_flush_active_session_saves_open_session(self, tmp_path, monkeypatch):
+    def test_flush_active_session_finalizes_open_session(self, monkeypatch):
         from src.python.main import _flush_active_session, ctx
 
-        monkeypatch.setattr("src.python.main.BASE_DIR", tmp_path / "src")
+        aggregator = MagicMock()
+        monkeypatch.setattr(
+            "src.python.main.get_analytics_aggregator", lambda: aggregator
+        )
         monkeypatch.setattr(ctx, "session_start_ts", 100.0)
         monkeypatch.setattr(ctx, "session_end_ts", None)
-        monkeypatch.setattr(ctx, "session_gifts", 3)
-        monkeypatch.setattr(ctx, "session_likes", 42)
 
         _flush_active_session()
 
-        lines = (
-            (tmp_path / "data" / "sessions.jsonl")
-            .read_text(encoding="utf-8")
-            .strip()
-            .split("\n")
-        )
-        assert len(lines) == 1
-        data = json.loads(lines[0])
-        assert data["gifts"] == 3
-        assert data["likes"] == 42
-        assert data["duration_seconds"] > 0
+        aggregator.finalize_session.assert_called_once()
+        ended_at, reason = aggregator.finalize_session.call_args.args
+        assert ended_at > 100.0
+        assert reason == "shutdown"
 
-    def test_flush_active_session_skips_completed(self, tmp_path, monkeypatch):
+    def test_flush_active_session_finalizes_completed_session(self, monkeypatch):
         from src.python.main import _flush_active_session, ctx
 
-        monkeypatch.setattr("src.python.main.BASE_DIR", tmp_path / "src")
+        aggregator = MagicMock()
+        monkeypatch.setattr(
+            "src.python.main.get_analytics_aggregator", lambda: aggregator
+        )
         monkeypatch.setattr(ctx, "session_start_ts", 100.0)
         monkeypatch.setattr(ctx, "session_end_ts", 600.0)
 
         _flush_active_session()
 
-        assert not (tmp_path / "data" / "sessions.jsonl").exists()
+        aggregator.finalize_session.assert_called_once_with(600.0, "live_end")
 
-    def test_flush_active_session_skips_without_start(self, tmp_path, monkeypatch):
+    def test_flush_active_session_skips_without_start(self, monkeypatch):
         from src.python.main import _flush_active_session, ctx
 
-        monkeypatch.setattr("src.python.main.BASE_DIR", tmp_path / "src")
+        aggregator = MagicMock()
+        monkeypatch.setattr(
+            "src.python.main.get_analytics_aggregator", lambda: aggregator
+        )
         monkeypatch.setattr(ctx, "session_start_ts", None)
         monkeypatch.setattr(ctx, "session_end_ts", None)
 
         _flush_active_session()
 
-        assert not (tmp_path / "data" / "sessions.jsonl").exists()
+        aggregator.finalize_session.assert_not_called()
 
 
 # =========================================================================

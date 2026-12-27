@@ -132,13 +132,15 @@ if os.environ.get("TIKTOK2MC_DEBUG"):  # troubleshooting: unveil TikTokLive inte
 BASE_DIR = get_base_dir()
 
 
-# Debug/sandbox override for tests and troubleshooting (see tools/bridge_debug.py):
-#   TIKTOK2MC_BASE_PARENT  — replaces BASE_DIR.parent, i.e. where "config/" and
-#                           "data/" live. Lets the bridge run fully inside a
-#                           disposable sandbox dir without touching the real
-#                           repo config/data.
+# Data-home resolution and sandbox override for tests/troubleshooting
+# (see tools/bridge_debug.py):
+#   TIKTOK2MC_BASE_PARENT  — overrides _BASE_PARENT, the canonical base for
+#                           "config/" and "data/". Lets the bridge run fully
+#                           inside a disposable sandbox dir without touching
+#                           the real repo config/data.
 #   TIKTOK2MC_RUNTIME_DIR  — overrides the runtime signal files dir.
-# Both are opt-in; with them unset the behaviour is byte-identical to before.
+# All persistent data paths must use _BASE_PARENT (never BASE_DIR.parent),
+# which resolves to the install root in both dev and versioned releases.
 def _env_path(name: str) -> Path | None:
     """Return a resolved path from an environment variable.
 
@@ -3558,8 +3560,8 @@ def _handle_live_end_event(user: str) -> None:
     """Handle the end of a live stream.
 
     Marks the stream as ended, publishes the status, and starts background
-    work for revenue and session persistence, the shutdown signal and the
-    ``live_end`` hook lifecycle event.
+    work for revenue and analytics session persistence, the shutdown signal
+    and the ``live_end`` hook lifecycle event.
 
     Args:
         user: The TikTok username currently connected.
@@ -3573,7 +3575,6 @@ def _handle_live_end_event(user: str) -> None:
     # run them on the background executor so live-end never blocks the
     # TikTok client thread.
     _run_in_background(update_daily_revenue)
-    _run_in_background(_save_session_summary, _session_summary_entry())
     _run_in_background(_finalize_analytics_session, ctx.session_end_ts, "live_end")
     _run_in_background(_touch_runtime_shutdown)
     # Hook lifecycle callbacks run isolated per hook; also offloaded to
@@ -3756,11 +3757,12 @@ def create_client(user):
 def update_daily_revenue():
     """Persist the estimated daily gift revenue to a JSONL log.
 
-    The log lives at ``data/revenue_log.jsonl``. Each day gets one entry
-    with the difference between the current ``ctx.gift_value_usd`` and the
-    value recorded at the start of that day.
+    The log lives at ``<data home>/data/revenue_log.jsonl`` (resolved via
+    :data:`_BASE_PARENT`, matching ``RevenueService``). Each day gets one
+    entry with the difference between the current ``ctx.gift_value_usd``
+    and the value recorded at the start of that day.
     """
-    file_path = BASE_DIR.parent / "data" / "revenue_log.jsonl"
+    file_path = (_BASE_PARENT / "data" / "revenue_log.jsonl").resolve()
     today = datetime.datetime.now(tz=datetime.UTC).strftime("%Y-%m-%d")
 
     with ctx.gift_lock:
@@ -3854,69 +3856,19 @@ def _reset_session():
     )
 
 
-def _session_summary_entry() -> dict:
-    """Snapshot the finished session for persistence.
-
-    Called synchronously on the TikTok client thread at live end so the
-    counters cannot be clobbered by a reconnect before the write happens.
-    Returns ``{}`` when no session was active.
-    """
-    start = ctx.session_start_ts
-    if start is None:
-        return {}
-    end = ctx.session_end_ts or time.time()
-    return {
-        "start": datetime.datetime.fromtimestamp(start, tz=datetime.UTC).isoformat(),
-        "end": datetime.datetime.fromtimestamp(end, tz=datetime.UTC).isoformat(),
-        "duration_seconds": round(max(0.0, end - start), 1),
-        "gifts": ctx.session_gifts,
-        "gift_value_usd": round(ctx.session_gift_value_usd, 2),
-        "likes": ctx.session_likes,
-        "follows": ctx.session_follows,
-        "comments": ctx.session_comments,
-        "shares": ctx.session_shares,
-        "joins": ctx.session_joins,
-    }
-
-
-def _save_session_summary(entry: dict) -> None:
-    """Append one session summary line to ``data/sessions.jsonl``.
-
-    Pure file I/O — run it on the background executor (never on the TikTok
-    client thread). A missing/empty entry is ignored.
-    """
-    if not entry:
-        return
-    file_path = BASE_DIR.parent / "data" / "sessions.jsonl"
-    try:
-        file_path.parent.mkdir(parents=True, exist_ok=True)
-        with file_path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        log.info("[SESSION] Summary saved: %s", file_path)
-    except OSError as exc:
-        log.warning("Failed to save session summary %s: %s", file_path, exc)
-
-
 def _flush_active_session() -> None:
-    """Persist an unfinished live session (e.g. bridge shutdown mid-stream).
+    """Finalise the analytics session on shutdown (e.g. mid-stream exit).
 
-    ``LiveEndEvent`` is the normal persistence point. This covers shutdowns
-    and abrupt disconnects where the stream-end event never arrives. Sessions
-    that already ended normally (``session_end_ts`` set) are not written to
-    ``sessions.jsonl`` again, but their analytics session is still finalised
-    in case the background live-end task did not finish before shutdown.
+    ``LiveEndEvent`` is the normal finalisation point. This covers shutdowns
+    and abrupt disconnects where the stream-end event never arrives already
+    finalised the session; repeat calls are idempotent in the aggregator.
+    Sessions are persisted exclusively in ``data/analytics.sqlite3``.
     """
     if ctx.session_start_ts is None:
         return
-    if ctx.session_end_ts is None:
-        entry = _session_summary_entry()
-        if entry:
-            _save_session_summary(entry)
-        _finalize_analytics_session(time.time(), "shutdown")
-    else:
-        # Live end already persisted the summary; make sure the analytics
-        # session is finalised too (idempotent when the background task won).
-        _finalize_analytics_session(ctx.session_end_ts, "live_end")
+    ended_at = ctx.session_end_ts if ctx.session_end_ts is not None else time.time()
+    reason = "live_end" if ctx.session_end_ts is not None else "shutdown"
+    _finalize_analytics_session(ended_at, reason)
 
 
 def _finalize_analytics_session(

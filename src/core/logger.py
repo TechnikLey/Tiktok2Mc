@@ -445,6 +445,26 @@ def _stop_queue_listener(listener: logging.handlers.QueueListener | None) -> Non
 # ---------------------------------------------------------------------------
 
 
+def _ensure_utf8_console() -> None:
+    """Reconfigure stdout/stderr to UTF-8 so arbitrary Unicode log lines emit.
+
+    On Windows, console streams redirected by a supervisor commonly default
+    to cp1252. TikTok usernames and comments contain arbitrary Unicode (e.g.
+    Vietnamese), which otherwise raises ``UnicodeEncodeError`` in the console
+    ``StreamHandler`` and produces ``--- Logging error ---`` tracebacks. File
+    handlers already declare ``encoding="utf-8"`` explicitly.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError):
+            # A non-reconfigurable or closed stream must never break logging.
+            pass
+
+
 def initialize_logging(
     module_name: str,
     level: int = logging.INFO,
@@ -467,7 +487,8 @@ def initialize_logging(
         root.setLevel(logging.DEBUG)
         root._unified_logging_initialized = True  # type: ignore[attr-defined]
 
-        # Console -> stdout (immediate)
+        # Console -> stdout (immediate), UTF-8 even on cp1252 Windows consoles
+        _ensure_utf8_console()
         ch = logging.StreamHandler(sys.stdout)
         ch.setFormatter(formatter)
         ch.setLevel(level)

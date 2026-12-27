@@ -110,7 +110,7 @@ RCON allows the tool to send commands to the Minecraft server. IMPORTANT: Keep t
 
 ## `analytics`
 
-Collects detailed stream statistics in a local SQLite database (data/analytics.sqlite3). Event handlers only update in-memory counters; a background writer batches them to disk, so long streams and event bursts never block the bridge. The classic data/sessions.jsonl and data/revenue_log.jsonl files are still written unchanged, so existing tools and older app versions keep working.
+Collects detailed stream statistics in a local SQLite database (data/analytics.sqlite3). Event handlers only update in-memory counters; a background writer batches them to disk, so long streams and event bursts never block the bridge. Session summaries are stored in data/analytics.sqlite3 only. The classic data/revenue_log.jsonl is still written for the Revenue view.
 
 - **`enabled`** — Master switch. false = no analytics database writes at all (default: `true`)
 - **`store`** — Which tiers are stored. Session totals are always kept in memory while a stream runs; these flags only control what is persisted

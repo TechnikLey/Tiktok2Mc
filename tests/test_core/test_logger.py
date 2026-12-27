@@ -166,6 +166,56 @@ class TestHeartbeat:
         hb.stop()
 
 
+class TestEnsureUTF8Console:
+    def test_reconfigures_stdout_and_stderr(self, monkeypatch):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        import core.logger
+        from core.logger import _ensure_utf8_console
+
+        stdout, stderr = MagicMock(), MagicMock()
+        monkeypatch.setattr(
+            core.logger, "sys", SimpleNamespace(stdout=stdout, stderr=stderr)
+        )
+
+        _ensure_utf8_console()
+
+        stdout.reconfigure.assert_called_once_with(encoding="utf-8", errors="replace")
+        stderr.reconfigure.assert_called_once_with(encoding="utf-8", errors="replace")
+
+    def test_ignores_streams_without_reconfigure(self, monkeypatch):
+        from types import SimpleNamespace
+
+        import core.logger
+        from core.logger import _ensure_utf8_console
+
+        monkeypatch.setattr(
+            core.logger,
+            "sys",
+            SimpleNamespace(stdout=SimpleNamespace(), stderr=SimpleNamespace()),
+        )
+
+        _ensure_utf8_console()
+
+    def test_ignores_reconfigure_failure(self, monkeypatch):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        import core.logger
+        from core.logger import _ensure_utf8_console
+
+        stdout, stderr = MagicMock(), MagicMock()
+        stdout.reconfigure.side_effect = OSError("closed stream")
+        monkeypatch.setattr(
+            core.logger, "sys", SimpleNamespace(stdout=stdout, stderr=stderr)
+        )
+
+        _ensure_utf8_console()
+
+        stderr.reconfigure.assert_called_once_with(encoding="utf-8", errors="replace")
+
+
 class TestInitializeLogging:
     def test_initialize_returns_logger(self):
         import logging
