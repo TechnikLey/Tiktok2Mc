@@ -157,7 +157,9 @@ class TestMigrateInstall:
         assert result.app_dir is not None
         assert result.app_dir.name == f"app-{override}"
 
-    def test_root_internal_symlink_stays_valid(self, tmp_path: Path) -> None:
+    def test_root_internal_symlink_stays_valid(
+        self, tmp_path: Path, symlink_or_skip
+    ) -> None:
         """start.bin at the root must still find libpython after migration.
 
         Migration keeps ``core/runtime`` (user data) at the install root, so
@@ -168,8 +170,8 @@ class TestMigrateInstall:
         runtime = tmp_path / "core" / "runtime" / "_internal"
         runtime.mkdir()
         (runtime / "libpython3.12.so.1.0").write_bytes(b"lib")
-        (tmp_path / "core" / "_internal").symlink_to("runtime/_internal")
-        (tmp_path / "_internal").symlink_to("core/runtime/_internal")
+        symlink_or_skip(tmp_path / "core" / "_internal", "runtime/_internal")
+        symlink_or_skip(tmp_path / "_internal", "core/runtime/_internal")
 
         result = migrate_install(tmp_path)
         assert result.app_dir is not None

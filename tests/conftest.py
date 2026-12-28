@@ -356,6 +356,31 @@ def _session_isolation_snapshot(request):
 
 
 # ---------------------------------------------------------------------------
+# Symlink helper (Windows environments may lack symlink privilege)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def symlink_or_skip():
+    """Return a helper that creates a symlink or skips on privilege errors.
+
+    Some Windows environments do not grant the required privilege for
+    ``os.symlink`` (WinError 1314). Tests that exercise symlink behavior use
+    this helper so they run where supported and skip cleanly where not.
+    """
+
+    def _make(link, target, *, target_is_directory: bool = False) -> None:
+        try:
+            link.symlink_to(target, target_is_directory=target_is_directory)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1314:
+                pytest.skip("symlink creation not permitted in this environment")
+            raise
+
+    return _make
+
+
+# ---------------------------------------------------------------------------
 # Ensure the safety test runs last
 # ---------------------------------------------------------------------------
 

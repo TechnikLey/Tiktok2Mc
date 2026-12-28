@@ -30,18 +30,24 @@ def _flat_with_program(root: Path, tool: str = "1.1.0") -> Path:
 
 class TestEnsureLauncherRuntimeLink:
     def _make_layout(
-        self, root: Path, app_name: str = "app-1.2.0"
+        self,
+        root: Path,
+        app_name: str = "app-1.2.0",
+        *,
+        symlink_or_skip,
     ) -> tuple[Path, Path]:
         """Flat root symlink + versioned runtime dir."""
         runtime = root / app_name / "core" / "runtime" / "_internal"
         runtime.mkdir(parents=True)
         (runtime / "libpython3.12.so.1.0").write_bytes(b"lib")
-        (root / app_name / "core" / "_internal").symlink_to("runtime/_internal")
-        (root / "_internal").symlink_to("core/runtime/_internal")  # broken after move
+        symlink_or_skip(root / app_name / "core" / "_internal", "runtime/_internal")
+        symlink_or_skip(
+            root / "_internal", "core/runtime/_internal"
+        )  # broken after move
         return root / app_name, runtime
 
-    def test_repairs_broken_root_symlink(self, tmp_path: Path) -> None:
-        app_dir, runtime = self._make_layout(tmp_path)
+    def test_repairs_broken_root_symlink(self, tmp_path: Path, symlink_or_skip) -> None:
+        app_dir, runtime = self._make_layout(tmp_path, symlink_or_skip=symlink_or_skip)
         assert not (tmp_path / "_internal").exists()
 
         rel = ensure_launcher_runtime_link(tmp_path, app_dir)
@@ -52,15 +58,17 @@ class TestEnsureLauncherRuntimeLink:
         assert (link / "libpython3.12.so.1.0").is_file()
         assert link.resolve() == runtime.resolve()
 
-    def test_idempotent_second_call(self, tmp_path: Path) -> None:
-        app_dir, _ = self._make_layout(tmp_path)
+    def test_idempotent_second_call(self, tmp_path: Path, symlink_or_skip) -> None:
+        app_dir, _ = self._make_layout(tmp_path, symlink_or_skip=symlink_or_skip)
         first = ensure_launcher_runtime_link(tmp_path, app_dir)
         target_before = (tmp_path / "_internal").stat().st_ino
         assert ensure_launcher_runtime_link(tmp_path, app_dir) == first
         assert (tmp_path / "_internal").stat().st_ino == target_before
 
-    def test_explicit_runtime_internal_wins(self, tmp_path: Path) -> None:
-        app_dir, runtime = self._make_layout(tmp_path)
+    def test_explicit_runtime_internal_wins(
+        self, tmp_path: Path, symlink_or_skip
+    ) -> None:
+        app_dir, runtime = self._make_layout(tmp_path, symlink_or_skip=symlink_or_skip)
         rel = ensure_launcher_runtime_link(tmp_path, app_dir, runtime_internal=runtime)
         assert rel == "app-1.2.0/core/runtime/_internal"
 
@@ -68,8 +76,10 @@ class TestEnsureLauncherRuntimeLink:
         assert ensure_launcher_runtime_link(tmp_path, tmp_path / "app-1.2.0") is None
         assert not (tmp_path / "_internal").exists()
 
-    def test_never_replaces_real_directory(self, tmp_path: Path) -> None:
-        app_dir, _ = self._make_layout(tmp_path)
+    def test_never_replaces_real_directory(
+        self, tmp_path: Path, symlink_or_skip
+    ) -> None:
+        app_dir, _ = self._make_layout(tmp_path, symlink_or_skip=symlink_or_skip)
         real = tmp_path / "_internal"
         real.unlink()
         real.mkdir()

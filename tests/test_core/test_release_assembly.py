@@ -88,7 +88,7 @@ class TestAssembleVersionedRelease:
         }
 
     def test_root_internal_symlink_retargeted(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, symlink_or_skip
     ) -> None:
         """Versioned fresh installs must keep root start.bin's runtime link valid."""
         build = _load_build_module(monkeypatch)
@@ -98,8 +98,8 @@ class TestAssembleVersionedRelease:
         runtime = out_dir / "core" / "runtime" / "_internal"
         runtime.mkdir(parents=True)
         (runtime / "libpython3.12.so.1.0").write_bytes(b"lib")
-        (out_dir / "core" / "_internal").symlink_to("runtime/_internal")
-        (out_dir / "_internal").symlink_to("core/runtime/_internal")
+        symlink_or_skip(out_dir / "core" / "_internal", "runtime/_internal")
+        symlink_or_skip(out_dir / "_internal", "core/runtime/_internal")
         monkeypatch.delenv("T2M_SIGNING_PRIVATE_KEY", raising=False)
 
         build._assemble_versioned_release(out_dir, "1.0.0", "0.3.0", suffix)
