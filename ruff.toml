@@ -123,7 +123,6 @@ ignore = ["F841"]
 "src/python/overlay.py" = ["BLE001", "S110"]  # overlay process lifecycle, shutdown signal handling
 "src/python/update.py" = ["BLE001", "S110"]  # updater: best-effort fallbacks during install
 "src/python/server.py" = ["BLE001", "S110"]  # MC server manager: config fallbacks + subprocess management
-"src/python/spotify_setup.py" = ["BLE001"]  # spotify setup: top-level boundary, report and exit
 
 # Core services that must never crash (best-effort boundaries)
 "src/core/lifecycle.py" = ["BLE001", "S110"]  # lifecycle supervisor: shutdown/kill/cleanup paths

@@ -13,29 +13,13 @@ PLUGINS_DIR = PROJECT_ROOT / "src" / "plugins"
 # Keys are the kebab-case manifest names; "dir" maps to on-disk directory.
 
 EXPECTED_PLUGINS: dict[str, dict[str, object]] = {
-    "death-counter": {
-        "dir": "deathcounter",
-        "display_name": "Death Counter",
-    },
     "example-plugin": {
         "dir": "example_plugin",
         "display_name": "Example Plugin",
     },
-    "spotify-control": {
-        "dir": "spotify",
-        "display_name": "Spotify Control",
-    },
     "test": {
         "dir": "test",
         "display_name": "Test Sandbox",
-    },
-    "timer": {
-        "dir": "timer",
-        "display_name": "Timer",
-    },
-    "win-counter": {
-        "dir": "wincounter",
-        "display_name": "Win Counter",
     },
 }
 
