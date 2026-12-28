@@ -103,6 +103,31 @@ class TestAnalyticsService:
         assert "Top gifters by value" in md
         assert "Top gifts by units" in md
 
+    def test_markdown_reports_sqlite_sessions(self, analytics_service):
+        md = analytics_service.generate_markdown()
+        assert "- Sessions: 3" in md
+        assert "- Gifts: 9 (" in md
+        assert "- Likes: 12 (raw: 30)" in md
+        assert "- Unique viewers: 3" in md
+        assert "## Session 1" in md
+        assert "## Session 3" in md
+        assert "- Likes: 4 (raw: 10)" in md
+        assert "- Duration: " in md
+
+    def test_markdown_has_no_legacy_fallback(self, tmp_path, monkeypatch):
+        sessions_path = tmp_path / "data" / "sessions.jsonl"
+        sessions_path.parent.mkdir(parents=True)
+        sessions_path.write_text(json.dumps(SAMPLE_LEGACY) + "\n", encoding="utf-8")
+        store = AnalyticsStore(tmp_path / "analytics.sqlite3")
+        service = AnalyticsService(store=store, sessions_path=sessions_path)
+
+        def _fail(*_args, **_kwargs):
+            raise RuntimeError("database unavailable")
+
+        monkeypatch.setattr(store, "summary", _fail)
+        with pytest.raises(RuntimeError, match="database unavailable"):
+            service.generate_markdown()
+
 
 class TestLegacyFallback:
     def _write_sessions(self, path):

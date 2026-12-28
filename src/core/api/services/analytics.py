@@ -29,6 +29,28 @@ _LEADERBOARD_KEYS = (
 )
 
 
+def _format_duration(seconds: float | int | str | None) -> str:
+    """Format a session duration in seconds as ``Xh Ym Zs`` / ``Ym Zs`` / ``Zs``.
+
+    Args:
+        seconds: Duration in seconds; non-numeric or negative values clamp to 0.
+
+    Returns:
+        Human-readable duration string for the Markdown report.
+    """
+    try:
+        total = max(0, int(float(seconds or 0)))
+    except (TypeError, ValueError):
+        total = 0
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if hours:
+        return f"{hours}h {minutes:02d}m {secs:02d}s"
+    if minutes:
+        return f"{minutes}m {secs:02d}s"
+    return f"{secs}s"
+
+
 class AnalyticsService:
     """Read analytics summaries, details and leaderboards."""
 
@@ -44,8 +66,8 @@ class AnalyticsService:
         Args:
             store: Analytics database access. A default store is created on
                 first use when omitted.
-            session_service: Legacy JSONL reader used for fallback and for the
-                Markdown report.
+            session_service: Legacy JSONL reader used for the one-time import
+                and the summary/detail fallback when the database fails.
             sessions_path: Optional explicit ``sessions.jsonl`` path forwarded
                 to a default :class:`SessionService`.
         """
@@ -187,17 +209,68 @@ class AnalyticsService:
             return []
 
     def generate_markdown(self) -> str:
-        """Render the legacy session report plus all-time leaderboards."""
-        try:
-            base = self._sessions.generate_markdown()
-        except Exception:
-            log.exception("Legacy session report failed")
-            base = "# TikTok2Mc — Stream Session Report\n"
+        """Render the SQLite session report plus all-time leaderboards.
+
+        Reads every stored session from ``data/analytics.sqlite3`` (newest
+        first). Unlike the sessions view, this report has no ``sessions.jsonl``
+        fallback: when the database is unavailable the caller receives an
+        error rather than an empty legacy report.
+
+        Returns:
+            Markdown text with aggregate totals, one section per session and
+            the all-time leaderboards.
+
+        Raises:
+            Exception: Propagates analytics database errors to the route.
+        """
+        self._ensure_ready()
+        data = self.store.summary(limit=100_000, offset=0)
+        entries = [self._entry_from_row(row) for row in data.get("sessions", [])]
+        lines = [
+            "# TikTok2Mc — Stream Session Report",
+            "",
+            f"- Generated: {datetime.now(UTC).isoformat(timespec='seconds')}",
+            f"- Sessions: {data['total']}",
+            f"- Gifts: {data['total_gifts']} ({data['total_gift_value_usd']:.2f} $)",
+            (f"- Likes: {data['total_likes']} (raw: {data['total_likes_raw']})"),
+            f"- Unique viewers: {data['total_unique_viewers']}",
+            f"- Follows: {data['total_follows']}",
+            f"- Comments: {data['total_comments']}",
+            f"- Shares: {data['total_shares']}",
+            f"- Joins: {data['total_joins']}",
+            "",
+        ]
+        if not entries:
+            lines.append("_No sessions recorded yet._")
+            lines.append("")
+        for index, entry in enumerate(entries, start=1):
+            lines += [
+                f"## Session {index}",
+                "",
+                f"- Start: {entry.get('start') or '?'}",
+                f"- End: {entry.get('end') or '?'}",
+                f"- Duration: {_format_duration(entry.get('duration_seconds', 0))}",
+                (
+                    f"- Gifts: {entry.get('gifts', 0)} "
+                    f"({float(entry.get('gift_value_usd', 0) or 0):.2f} $)"
+                ),
+                f"- Unique viewers: {entry.get('unique_viewers', 0)}",
+                (
+                    f"- Likes: {entry.get('likes', 0)} "
+                    f"(raw: {entry.get('likes_raw', 0)})"
+                ),
+                f"- Follows: {entry.get('follows', 0)}",
+                f"- Comments: {entry.get('comments', 0)}",
+                f"- Shares: {entry.get('shares', 0)}",
+                f"- Joins: {entry.get('joins', 0)}",
+                "",
+            ]
+
         board = self.leaderboard()
         if not any(board.get(key) for key in _LEADERBOARD_KEYS):
-            return base
+            return "\n".join(lines).rstrip() + "\n"
 
-        lines = [base.rstrip(), "", "## All-time leaderboards", ""]
+        lines += ["## All-time leaderboards", ""]
 
         def add_viewer_section(title: str, key: str, suffix: str) -> None:
             """Append one viewer leaderboard section."""
