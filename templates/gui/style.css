@@ -986,6 +986,25 @@ tr:last-child td { border-bottom: none; }
   text-transform: uppercase;
   color: var(--color-text-muted) !important;
 }
+.sessions-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+.sessions-pager__info,
+.sessions-pager__status {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.sessions-pager__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
 .sessions-empty { padding: var(--space-8) var(--space-4); }
 
 @media (max-width: 640px) {

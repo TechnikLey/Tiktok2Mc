@@ -1060,6 +1060,15 @@ class SessionDetailResponse(SessionEntry):
     tops: dict[str, list[TopEntry]] = Field(default_factory=dict)
 
 
+class SessionViewersResponse(BaseModel):
+    """One page of per-viewer stats for a single session."""
+
+    total: int = Field(0, description="Total viewers recorded in the session")
+    limit: int = Field(50, description="Maximum viewers returned in this page")
+    offset: int = Field(0, description="Number of viewers skipped")
+    viewers: list[SessionViewerStats] = Field(default_factory=list)
+
+
 class LeaderboardEntry(BaseModel):
     """One row of an all-time leaderboard."""
 

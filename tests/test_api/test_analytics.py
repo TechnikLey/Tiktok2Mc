@@ -42,6 +42,27 @@ def analytics_service(tmp_path):
     return AnalyticsService(store=store)
 
 
+def _populate_many_viewers(tmp_path, count=120):
+    """Create one session with *count* distinct viewers for pagination tests."""
+    store = AnalyticsStore(tmp_path / "analytics.sqlite3")
+    config = AnalyticsConfig.from_mapping({"flush_interval_seconds": 3600})
+    aggregator = SessionAggregator(config, store)
+    base = time.time() - 3600
+    aggregator.start_session(base, tiktok_user="streamer")
+    for index in range(count):
+        aggregator.record_like(
+            SimpleNamespace(
+                id=str(index + 1),
+                unique_id=f"user{index:03d}",
+                nickname=f"User {index:03d}",
+            ),
+            raw_delta=1,
+            counted_delta=1,
+        )
+    aggregator.finalize_session(base + 30, "live_end")
+    return store, aggregator.session_id
+
+
 class TestAnalyticsService:
     def test_summary_is_paginated_newest_first(self, analytics_service):
         page = analytics_service.summary_page(limit=2, offset=0)
@@ -70,6 +91,24 @@ class TestAnalyticsService:
 
     def test_unknown_session_returns_none(self, analytics_service):
         assert analytics_service.get_session("missing") is None
+
+    def test_viewers_are_paginated_deterministically(self, tmp_path):
+        store, session_id = _populate_many_viewers(tmp_path, count=120)
+        service = AnalyticsService(store=store)
+        first = service.get_session_viewers(session_id, limit=50, offset=0)
+        second = service.get_session_viewers(session_id, limit=50, offset=50)
+        third = service.get_session_viewers(session_id, limit=50, offset=100)
+        assert (first["total"], second["total"], third["total"]) == (120, 120, 120)
+        assert len(first["viewers"]) == 50
+        assert len(second["viewers"]) == 50
+        assert len(third["viewers"]) == 20
+        keys = [
+            v["user_key"]
+            for v in first["viewers"] + second["viewers"] + third["viewers"]
+        ]
+        assert len(set(keys)) == 120
+        assert service.get_session(session_id, include_viewers=False)["viewers"] == []
+        assert service.get_session_viewers("missing") is None
 
     def test_sqlite_errors_propagate(self, tmp_path, monkeypatch):
         store = AnalyticsStore(tmp_path / "analytics.sqlite3")
@@ -158,6 +197,30 @@ class TestAnalyticsApi:
     def test_unknown_session_returns_404(self, client, mocked_analytics):
         resp = client.get("/api/v1/sessions/does-not-exist")
         assert resp.status_code == 404
+
+    def test_session_viewers_endpoint_is_paginated(self, client, tmp_path, monkeypatch):
+        import core.api.routes.sessions as sessions_route
+
+        store, session_id = _populate_many_viewers(tmp_path, count=120)
+        monkeypatch.setattr(
+            sessions_route, "_get_service", lambda: AnalyticsService(store=store)
+        )
+        resp = client.get(
+            f"/api/v1/sessions/{session_id}/viewers", params={"limit": 50, "offset": 50}
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["total"] == 120
+        assert data["limit"] == 50
+        assert data["offset"] == 50
+        assert len(data["viewers"]) == 50
+
+        detail = client.get(
+            f"/api/v1/sessions/{session_id}", params={"include_viewers": "false"}
+        )
+        assert detail.status_code == 200
+        assert detail.json()["viewers"] == []
+        assert client.get("/api/v1/sessions/missing/viewers").status_code == 404
 
     def test_leaderboard_endpoint(self, client, mocked_analytics):
         resp = client.get("/api/v1/analytics/leaderboard", params={"limit": 5})

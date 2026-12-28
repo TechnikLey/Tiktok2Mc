@@ -26,6 +26,12 @@ let _sessionsData = {
 let _sessionsLeaderboard = {};
 let _sessionsLeaderboardTab = 'gifters';
 let _sessionsDetail = null;
+const _SESSIONS_VIEWERS_PER_PAGE = 50;
+let _sessionsDetailId = null;
+let _sessionsDetailPage = 0;
+let _sessionsDetailViewersTotal = 0;
+let _sessionsDetailViewers = [];
+let _sessionsViewersRequest = 0;
 
 /** Return a whole number as a display string, tolerating missing values. */
 function _sessionNumber(value) {
@@ -351,33 +357,115 @@ async function loadAnalyticsLeaderboard() {
   }
 }
 
-/** Open and load the detail panel for one session. */
+/** Return the number of viewer pages for the currently open session. */
+function _sessionViewerPages() {
+  return Math.max(1, Math.ceil(_sessionsDetailViewersTotal / _SESSIONS_VIEWERS_PER_PAGE));
+}
+
+/** Load one page (50 viewers) of the open session's viewer detail. */
+async function loadSessionViewersPage(page) {
+  const sessionId = _sessionsDetailId;
+  const container = document.getElementById('sessions-detail-viewers');
+  if (!sessionId || !container) return;
+  const pages = _sessionViewerPages();
+  const target = Math.max(0, Math.min(Math.trunc(Number(page) || 0), pages - 1));
+  const requestId = ++_sessionsViewersRequest;
+  container.innerHTML = '<p class="text-muted">' + escapeHtml(I18N.t('sessions.loadingDetail')) + '</p>';
+  try {
+    const offset = target * _SESSIONS_VIEWERS_PER_PAGE;
+    const data = await fetchJSON(
+      '/sessions/' + encodeURIComponent(sessionId) + '/viewers?limit=' +
+      _SESSIONS_VIEWERS_PER_PAGE + '&offset=' + offset
+    );
+    // Ignore stale responses when another session was opened or page changed.
+    if (requestId !== _sessionsViewersRequest || _sessionsDetailId !== sessionId) return;
+    _sessionsDetailViewers = data && Array.isArray(data.viewers) ? data.viewers : [];
+    _sessionsDetailViewersTotal = Number(data && data.total) || _sessionsDetailViewers.length;
+    _sessionsDetailPage = target;
+    renderSessionViewersPage();
+  } catch (e) {
+    if (requestId !== _sessionsViewersRequest || _sessionsDetailId !== sessionId) return;
+    log('Session viewers load failed: ' + e.message, 'err');
+    container.innerHTML = '<p class="text-muted">' + escapeHtml(I18N.t('sessions.detailFailed')) + '</p>';
+  }
+}
+
+/** Render the current viewer page plus its pagination controls. */
+function renderSessionViewersPage() {
+  const container = document.getElementById('sessions-detail-viewers');
+  if (!container) return;
+  const total = _sessionsDetailViewersTotal;
+  const pages = _sessionViewerPages();
+  const page = Math.min(_sessionsDetailPage, pages - 1);
+  const start = total ? page * _SESSIONS_VIEWERS_PER_PAGE + 1 : 0;
+  const end = Math.min((page + 1) * _SESSIONS_VIEWERS_PER_PAGE, total);
+  let pager = '';
+  if (total > 0) {
+    const prevDisabled = page <= 0 ? ' disabled' : '';
+    const nextDisabled = page >= pages - 1 ? ' disabled' : '';
+    pager = '<div class="sessions-pager">' +
+      '<span class="sessions-pager__info">' + escapeHtml(I18N.t('sessions.viewersShowing', {
+        start: start, end: end, total: total
+      })) + '</span>' +
+      '<div class="sessions-pager__actions">' +
+        '<button type="button" class="btn btn--secondary btn--sm" data-sessions-viewers-prev="1"' +
+          prevDisabled + ' onclick="window.loadSessionViewersPage(' + (page - 1) + ')"' +
+          ' data-i18n="sessions.prevPage">' + escapeHtml(I18N.t('sessions.prevPage')) + '</button>' +
+        '<span class="sessions-pager__status">' + escapeHtml(I18N.t('sessions.pageOf', {
+          page: page + 1, pages: pages
+        })) + '</span>' +
+        '<button type="button" class="btn btn--secondary btn--sm" data-sessions-viewers-next="1"' +
+          nextDisabled + ' onclick="window.loadSessionViewersPage(' + (page + 1) + ')"' +
+          ' data-i18n="sessions.nextPage">' + escapeHtml(I18N.t('sessions.nextPage')) + '</button>' +
+      '</div>' +
+    '</div>';
+  }
+  container.innerHTML = '<div class="sessions-table-card">' +
+    _renderSessionViewers(_sessionsDetailViewers) + '</div>' + pager;
+}
+
+/** Open and load the detail panel for one session (viewers loaded on demand). */
 async function showSessionDetail(sessionId) {
   if (!sessionId) return;
   const section = document.getElementById('sessions-detail-section');
   const el = document.getElementById('sessions-detail');
   if (!section || !el) return;
   section.hidden = false;
+  _sessionsDetailId = sessionId;
+  _sessionsDetailPage = 0;
+  _sessionsDetailViewersTotal = 0;
+  _sessionsDetailViewers = [];
+  const requestId = ++_sessionsViewersRequest;
   el.innerHTML = '<p class="text-muted">' + escapeHtml(I18N.t('sessions.loadingDetail')) + '</p>';
   try {
-    const data = await fetchJSON('/sessions/' + encodeURIComponent(sessionId));
+    const data = await fetchJSON(
+      '/sessions/' + encodeURIComponent(sessionId) + '?include_viewers=false'
+    );
+    if (requestId !== _sessionsViewersRequest || _sessionsDetailId !== sessionId) return;
     if (!data || typeof data !== 'object') throw new Error('invalid session detail');
     _sessionsDetail = data;
     renderSessionDetail(data);
+    await loadSessionViewersPage(0);
   } catch (e) {
+    if (requestId !== _sessionsViewersRequest || _sessionsDetailId !== sessionId) return;
     log('Session detail load failed: ' + e.message, 'err');
     el.innerHTML = '<p class="text-muted">' + escapeHtml(I18N.t('sessions.detailFailed')) + '</p>';
   }
 }
 
-/** Hide the session detail panel. */
+/** Hide the session detail panel and discard its viewer pagination state. */
 function closeSessionDetail() {
   const section = document.getElementById('sessions-detail-section');
   if (section) section.hidden = true;
   _sessionsDetail = null;
+  _sessionsDetailId = null;
+  _sessionsDetailPage = 0;
+  _sessionsDetailViewersTotal = 0;
+  _sessionsDetailViewers = [];
+  _sessionsViewersRequest += 1;
 }
 
-/** Render the viewer detail table of one session. */
+/** Render the viewer detail table for one page of viewers (at most 50 rows). */
 function _renderSessionViewers(viewers) {
   if (!Array.isArray(viewers) || !viewers.length) {
     return _sessionEmpty('sessions.noDetailTitle', 'sessions.noDetails');
@@ -517,7 +605,8 @@ function renderSessionDetail(detail) {
     '<div class="sessions-metric-grid">' + metrics + '</div>' +
     '<h4 class="sessions-subhead">' + escapeHtml(I18N.t('sessions.topLists')) + '</h4>' + topHtml +
     '<h4 class="sessions-subhead">' + escapeHtml(I18N.t('sessions.viewers')) + '</h4>' +
-    '<div class="sessions-table-card">' + _renderSessionViewers(detail.viewers) + '</div>' +
+    '<div id="sessions-detail-viewers"><p class="text-muted">' +
+      escapeHtml(I18N.t('sessions.loadingDetail')) + '</p></div>' +
     '<h4 class="sessions-subhead">' + escapeHtml(I18N.t('sessions.gifts')) + '</h4>' +
     '<div class="sessions-table-card">' + _renderSessionGifts(detail.gift_stats) + '</div>';
 }

@@ -160,6 +160,7 @@ Pydantic request and response models for the HTTP API.
 - **class `SessionGiftStats`** — Per-gift aggregates for one session.
 - **class `TopEntry`** — One ranked entry in a session or all-time top list.
 - **class `SessionDetailResponse`** — One session with per-viewer, per-gift and top-list detail.
+- **class `SessionViewersResponse`** — One page of per-viewer stats for a single session.
 - **class `LeaderboardEntry`** — One row of an all-time leaderboard.
 - **class `LeaderboardResponse`** — All-time leaderboards computed from lifetime aggregates.
 
@@ -546,7 +547,8 @@ Session summary, detail and report endpoints (per-stream report viewer).
 
 - `async get_sessions(limit: int=Query(100, ge=1, le=500, description='Maximum sessions to return'), offset: int=Query(0, ge=0, description='Number of sessions to skip'))` — Return paginated stream sessions plus all-time totals, newest first.
 - `async get_sessions_report()` — Return a human-readable Markdown report of all stream sessions.
-- `async get_session_detail(session_id: str)` — Return one session with per-viewer, per-gift and top-list detail.
+- `async get_session_detail(session_id: str, include_viewers: bool=Query(True, description='Include all viewer rows (false for paged viewer requests)'))` — Return one session with per-viewer, per-gift and top-list detail.
+- `async get_session_viewers(session_id: str, limit: int=Query(50, ge=1, le=50, description='Maximum viewers per page'), offset: int=Query(0, ge=0, description='Number of viewers to skip'))` — Return one deterministic page of per-viewer stats for a session.
 
 ## `core.api.routes.system`
 

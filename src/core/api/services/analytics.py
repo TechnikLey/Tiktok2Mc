@@ -107,11 +107,15 @@ class AnalyticsService:
         ]
         return data
 
-    def get_session(self, session_id: str) -> dict[str, Any] | None:
+    def get_session(
+        self, session_id: str, *, include_viewers: bool = True
+    ) -> dict[str, Any] | None:
         """Return one session with viewer, gift and top-list detail.
 
         Args:
             session_id: Stable identifier of the stored session.
+            include_viewers: Load all viewer rows when true; skip them when
+                false so callers can fetch viewers page by page instead.
 
         Returns:
             Mapped session detail, or ``None`` when the id is unknown.
@@ -120,7 +124,7 @@ class AnalyticsService:
             Exception: Propagates analytics database errors to the caller.
         """
         self._ensure_ready()
-        detail = self.store.get_session(session_id)
+        detail = self.store.get_session(session_id, include_viewers=include_viewers)
         if detail is None:
             return None
         # ``store.get_session`` reuses the ``gifts`` key for the gift
@@ -132,6 +136,26 @@ class AnalyticsService:
         data["gifts"] = int(detail.get("gift_units", 0) or 0)
         data["gift_stats"] = detail.get("gifts", [])
         return data
+
+    def get_session_viewers(
+        self, session_id: str, limit: int = 50, offset: int = 0
+    ) -> dict[str, Any] | None:
+        """Return one page of per-viewer stats for a session.
+
+        Args:
+            session_id: Stable identifier of the stored session.
+            limit: Maximum number of viewers to return.
+            offset: Number of viewers to skip.
+
+        Returns:
+            Mapping with ``total``, ``limit``, ``offset`` and ``viewers``,
+            or ``None`` when the id is unknown.
+
+        Raises:
+            Exception: Propagates analytics database errors to the caller.
+        """
+        self._ensure_ready()
+        return self.store.get_session_viewers(session_id, limit=limit, offset=offset)
 
     def leaderboard(self, limit: int = 10) -> dict[str, list[dict[str, Any]]]:
         """Return all-time leaderboards, or empty lists when unavailable."""

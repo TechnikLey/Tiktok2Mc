@@ -195,6 +195,104 @@ describe('showSessionDetail', () => {
   });
 });
 
+describe('session viewer pagination', () => {
+  const baseDetail = {
+    session_id: 's1', start: '2026-08-16T21:00:00Z', end: '2026-08-16T23:00:00Z',
+    duration_seconds: 7200, gift_events: 2, gift_units: 5, gift_diamonds: 5,
+    gift_value_usd: 0.02, unique_gifters: 1, unique_viewers: 120, likes_counted: 4,
+    likes_raw: 10, follows: 1, comments: 1, shares: 1, joins: 1, reconnect_count: 0,
+    gift_stats: [],
+    tops: {},
+  };
+
+  function makeViewers(start, count) {
+    return Array.from({ length: count }, (_, i) => ({
+      user_key: 'u' + (start + i),
+      username: 'user' + (start + i),
+      display_name: 'Viewer ' + (start + i),
+      gift_units: 0, gift_value_usd: 0, likes_counted: 0, likes_raw: 0,
+      comments: 0, follows: 0, shares: 0, joins: 0,
+    }));
+  }
+
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('loads only the first 50 viewers and shows paging controls', async () => {
+    const fetchSpy = vi.fn(async (url) => ({
+      ok: true, status: 200,
+      json: async () => (url.includes('/viewers?')
+        ? { total: 120, limit: 50, offset: 0, viewers: makeViewers(0, 50) }
+        : baseDetail),
+    }));
+    globalThis.fetch = fetchSpy;
+    vi.spyOn(window, 'log').mockImplementation(() => {});
+
+    await window.showSessionDetail('s1');
+
+    expect(fetchSpy.mock.calls[0][0]).toBe('/api/v1/sessions/s1?include_viewers=false');
+    expect(fetchSpy.mock.calls[1][0]).toBe('/api/v1/sessions/s1/viewers?limit=50&offset=0');
+    const el = document.getElementById('sessions-detail');
+    const rows = el.querySelectorAll('#sessions-detail-viewers tbody tr');
+    expect(rows.length).toBe(50);
+    expect(rows[0].textContent).toContain('Viewer 0');
+    expect(el.querySelector('.sessions-pager__info').textContent).toContain('1–50 of 120 viewers');
+    expect(el.querySelector('.sessions-pager__status').textContent).toContain('Page 1 of 3');
+    expect(el.querySelector('[data-sessions-viewers-prev]').disabled).toBe(true);
+    expect(el.querySelector('[data-sessions-viewers-next]').disabled).toBe(false);
+  });
+
+  it('pages through subsequent viewer pages without reloading the detail', async () => {
+    const fetchSpy = vi.fn(async (url) => {
+      const match = /offset=(\d+)/.exec(url);
+      const offset = match ? Number(match[1]) : 0;
+      if (url.includes('/viewers?')) {
+        return { ok: true, status: 200, json: async () => ({
+          total: 120, limit: 50, offset, viewers: makeViewers(offset, Math.min(50, 120 - offset)),
+        }) };
+      }
+      return { ok: true, status: 200, json: async () => baseDetail };
+    });
+    globalThis.fetch = fetchSpy;
+    vi.spyOn(window, 'log').mockImplementation(() => {});
+
+    await window.showSessionDetail('s1');
+    expect(document.querySelector('[data-sessions-viewers-next]').getAttribute('onclick'))
+      .toContain('loadSessionViewersPage(1)');
+    await window.loadSessionViewersPage(1);
+    expect(document.querySelector('.sessions-pager__status').textContent).toContain('Page 2 of 3');
+    let rows = document.querySelectorAll('#sessions-detail-viewers tbody tr');
+    expect(rows.length).toBe(50);
+    expect(rows[0].textContent).toContain('Viewer 50');
+    expect(fetchSpy).toHaveBeenCalledWith('/api/v1/sessions/s1/viewers?limit=50&offset=50', expect.anything());
+
+    await window.loadSessionViewersPage(2);
+    expect(document.querySelector('.sessions-pager__status').textContent).toContain('Page 3 of 3');
+    rows = document.querySelectorAll('#sessions-detail-viewers tbody tr');
+    expect(rows.length).toBe(20);
+    expect(rows[0].textContent).toContain('Viewer 100');
+    expect(document.querySelector('[data-sessions-viewers-next]').disabled).toBe(true);
+    expect(document.querySelector('[data-sessions-viewers-prev]').disabled).toBe(false);
+  });
+
+  it('resets pagination state when the detail is closed', async () => {
+    globalThis.fetch = vi.fn(async (url) => ({
+      ok: true, status: 200,
+      json: async () => (url.includes('/viewers?')
+        ? { total: 1, limit: 50, offset: 0, viewers: makeViewers(0, 1) }
+        : baseDetail),
+    }));
+    vi.spyOn(window, 'log').mockImplementation(() => {});
+    await window.showSessionDetail('s1');
+
+    window.closeSessionDetail();
+
+    expect(document.getElementById('sessions-detail-section').hidden).toBe(true);
+    expect(window._sessionsDetailId).toBeNull();
+    expect(window._sessionsDetailPage).toBe(0);
+    expect(window._sessionsDetailViewersTotal).toBe(0);
+  });
+});
+
 describe('downloadSessionsReport', () => {
   const REPORT_MD = '# Session Report\n- Sessions: 1';
 

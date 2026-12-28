@@ -576,8 +576,20 @@ class AnalyticsStore:
             "sessions": [self._session_entry(row) for row in rows],
         }
 
-    def get_session(self, session_id: str) -> dict[str, Any] | None:
-        """Return one session with its stored detail rows and top lists."""
+    def get_session(
+        self, session_id: str, *, include_viewers: bool = True
+    ) -> dict[str, Any] | None:
+        """Return one session with its stored detail rows and top lists.
+
+        Args:
+            session_id: Stable identifier of the stored session.
+            include_viewers: Load all viewer rows when true; skip the viewer
+                query and return an empty list when false (callers that page
+                viewers through :meth:`get_session_viewers` should pass false).
+
+        Returns:
+            Mapped session detail, or ``None`` when the id is unknown.
+        """
         self.ensure_schema()
         with self._connect() as conn:
             row = conn.execute(
@@ -585,11 +597,16 @@ class AnalyticsStore:
             ).fetchone()
             if row is None:
                 return None
-            viewers = conn.execute(
-                "SELECT * FROM session_viewers WHERE session_id = ? "
-                "ORDER BY gift_value_usd DESC, gift_units DESC, username ASC",
-                (session_id,),
-            ).fetchall()
+            viewers = (
+                conn.execute(
+                    "SELECT * FROM session_viewers WHERE session_id = ? "
+                    "ORDER BY gift_value_usd DESC, gift_units DESC, "
+                    "username ASC, user_key ASC",
+                    (session_id,),
+                ).fetchall()
+                if include_viewers
+                else []
+            )
             gifts = conn.execute(
                 "SELECT * FROM session_gifts WHERE session_id = ? "
                 "ORDER BY units DESC, value_usd DESC, gift_name ASC",
@@ -611,6 +628,46 @@ class AnalyticsStore:
         result["gifts"] = [dict(g) for g in gifts]
         result["tops"] = top_map
         return result
+
+    def get_session_viewers(
+        self, session_id: str, limit: int = 50, offset: int = 0
+    ) -> dict[str, Any] | None:
+        """Return one deterministic page of per-viewer stats for a session.
+
+        Args:
+            session_id: Stable identifier of the stored session.
+            limit: Maximum number of viewer rows to load.
+            offset: Number of viewer rows to skip.
+
+        Returns:
+            Mapping with ``total``, ``limit``, ``offset`` and ``viewers``,
+            or ``None`` when the session id is unknown.
+        """
+        self.ensure_schema()
+        with self._connect() as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM sessions WHERE session_id = ?", (session_id,)
+            ).fetchone()
+            if exists is None:
+                return None
+            total = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM session_viewers WHERE session_id = ?",
+                    (session_id,),
+                ).fetchone()[0]
+            )
+            rows = conn.execute(
+                "SELECT * FROM session_viewers WHERE session_id = ? "
+                "ORDER BY gift_value_usd DESC, gift_units DESC, "
+                "username ASC, user_key ASC LIMIT ? OFFSET ?",
+                (session_id, limit, offset),
+            ).fetchall()
+        return {
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "viewers": [dict(row) for row in rows],
+        }
 
     def leaderboard(self, limit: int = 10) -> dict[str, list[dict[str, Any]]]:
         """Return all-time leaderboards from the lifetime tables."""

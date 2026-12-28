@@ -611,6 +611,10 @@
     'sessions.downloading': 'Generating report\u2026',
     'sessions.reportSaved': 'Report saved to {path}',
     'sessions.downloadFailed': 'Report download failed.',
+    'sessions.prevPage': 'Previous',
+    'sessions.nextPage': 'Next',
+    'sessions.pageOf': 'Page {page} of {pages}',
+    'sessions.viewersShowing': '{start}\u2013{end} of {total} viewers',
     'updates.exitCode': 'Exit code {code}',
 
     /* ── Server Manager ── */
@@ -1934,6 +1938,10 @@
     'sessions.downloading': 'Bericht wird erstellt\u2026',
     'sessions.reportSaved': 'Bericht gespeichert unter {path}',
     'sessions.downloadFailed': 'Bericht-Download fehlgeschlagen.',
+    'sessions.prevPage': 'Zur\u00fcck',
+    'sessions.nextPage': 'Weiter',
+    'sessions.pageOf': 'Seite {page} von {pages}',
+    'sessions.viewersShowing': '{start}\u2013{end} von {total} Zuschauern',
 
     /* ── Server Manager ── */
     'servers.title': 'Server-Manager',
