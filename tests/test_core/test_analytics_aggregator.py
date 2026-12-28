@@ -1,6 +1,5 @@
 """Tests for the in-memory analytics aggregator and SQLite store."""
 
-import json
 import sqlite3
 import time
 from types import SimpleNamespace
@@ -184,37 +183,6 @@ class TestRetentionAndImport:
         store.prune(AnalyticsRetention(summaries_days=1))
         assert store.get_session(old_id) is None
         assert store.get_session(new_id) is not None
-
-    def test_legacy_sessions_are_imported_once(self, tmp_path):
-        sessions_path = tmp_path / "sessions.jsonl"
-        sessions_path.write_text(
-            json.dumps(
-                {
-                    "start": "2026-01-01T10:00:00+00:00",
-                    "end": "2026-01-01T11:00:00+00:00",
-                    "duration_seconds": 3600,
-                    "gifts": 4,
-                    "gift_value_usd": 1.25,
-                    "likes": 20,
-                    "follows": 2,
-                    "comments": 3,
-                    "shares": 1,
-                    "joins": 5,
-                }
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-        store = AnalyticsStore(tmp_path / "analytics.sqlite3")
-
-        assert store.import_legacy_sessions(sessions_path) == 1
-        assert store.import_legacy_sessions(sessions_path) == 0
-
-        summary = store.summary()
-        assert summary["total"] == 1
-        assert summary["sessions"][0]["gift_units"] == 4
-        assert summary["sessions"][0]["likes_counted"] == 20
-        assert summary["sessions"][0]["end_reason"] == "legacy"
 
     def test_raw_events_and_comment_text_are_optional(self, tmp_path):
         config = _config(

@@ -328,7 +328,7 @@ All 168 registered endpoints on the `/api/v1` router. Interactive OpenAPI docs a
 
 | Method | Path | Summary |
 | --- | --- | --- |
-| GET | `/api/v1/sessions` | Return paginated stream sessions plus all-time totals |
+| GET | `/api/v1/sessions` | Return paginated stream sessions plus all-time totals, newest first |
 | GET | `/api/v1/sessions/report` | Return a human-readable Markdown report of all stream sessions |
 | GET | `/api/v1/sessions/{session_id}` | Return one session with per-viewer, per-gift and top-list detail |
 

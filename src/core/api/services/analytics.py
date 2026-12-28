@@ -1,9 +1,8 @@
-"""AnalyticsService — read stream analytics with a JSONL fallback.
+"""AnalyticsService — read stream analytics from SQLite.
 
-The bridge writes aggregates to ``data/analytics.sqlite3``.  This service reads
-that database for the sessions view, session detail and all-time leaderboards.
-If the database is missing, locked or corrupt, it transparently falls back to
-the legacy ``data/sessions.jsonl`` summaries so the GUI keeps working.
+The bridge writes aggregates to ``data/analytics.sqlite3``. This service reads
+that database for the sessions view, session detail, Markdown report and
+all-time leaderboards.
 """
 
 from __future__ import annotations
@@ -11,11 +10,9 @@ from __future__ import annotations
 import logging
 import threading
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
-from core.analytics.store import AnalyticsStore, legacy_session_id
-from core.api.services.sessions import SessionService
+from core.analytics.store import AnalyticsStore
 
 log = logging.getLogger(__name__)
 
@@ -52,27 +49,16 @@ def _format_duration(seconds: float | int | str | None) -> str:
 
 
 class AnalyticsService:
-    """Read analytics summaries, details and leaderboards."""
+    """Read analytics summaries, details and leaderboards from SQLite."""
 
-    def __init__(
-        self,
-        store: AnalyticsStore | None = None,
-        session_service: SessionService | None = None,
-        *,
-        sessions_path: Path | None = None,
-    ) -> None:
-        """Create the service with optional injected dependencies.
+    def __init__(self, store: AnalyticsStore | None = None) -> None:
+        """Create the service with an optional injected store.
 
         Args:
             store: Analytics database access. A default store is created on
                 first use when omitted.
-            session_service: Legacy JSONL reader used for the one-time import
-                and the summary/detail fallback when the database fails.
-            sessions_path: Optional explicit ``sessions.jsonl`` path forwarded
-                to a default :class:`SessionService`.
         """
         self._store = store
-        self._sessions = session_service or SessionService(sessions_path)
         self._ready_lock = threading.Lock()
         self._ready = False
 
@@ -84,22 +70,13 @@ class AnalyticsService:
         return self._store
 
     def _ensure_ready(self) -> None:
-        """Create the schema and import legacy sessions exactly once.
-
-        The import is guarded by an ``analytics_meta`` marker inside
-        :class:`AnalyticsStore`, so calling this repeatedly is safe. Errors are
-        logged and the caller falls back to JSONL.
-        """
+        """Create the analytics schema exactly once."""
         if self._ready:
             return
         with self._ready_lock:
             if self._ready:
                 return
             self.store.ensure_schema()
-            try:
-                self.store.import_legacy_sessions(self._sessions.sessions_path)
-            except Exception:
-                log.exception("Legacy session import failed; continuing")
             self._ready = True
 
     @staticmethod
@@ -113,82 +90,48 @@ class AnalyticsService:
     def summary_page(self, limit: int = 100, offset: int = 0) -> dict[str, Any]:
         """Return paginated session summaries, newest first.
 
-        Falls back to ``sessions.jsonl`` when the analytics database cannot be
-        read. In fallback mode the legacy totals are preserved and the entries
-        are sorted newest first before pagination.
-        """
-        try:
-            self._ensure_ready()
-            data = self.store.summary(limit=limit, offset=offset)
-            data["sessions"] = [
-                self._entry_from_row(row) for row in data.get("sessions", [])
-            ]
-            return data
-        except Exception:
-            log.exception("Analytics summary failed; falling back to sessions.jsonl")
-            return self._fallback_summary(limit, offset)
+        Args:
+            limit: Maximum number of sessions to return.
+            offset: Number of sessions to skip.
 
-    def _fallback_summary(self, limit: int, offset: int) -> dict[str, Any]:
-        """Build a paginated summary from the legacy JSONL log."""
-        try:
-            data = self._sessions.summary()
-        except Exception:
-            log.exception("Legacy session summary failed")
-            return {
-                "total": 0,
-                "total_gifts": 0,
-                "total_gift_value_usd": 0,
-                "total_likes": 0,
-                "total_follows": 0,
-                "total_comments": 0,
-                "total_shares": 0,
-                "total_joins": 0,
-                "sessions": [],
-            }
-        entries = list(data.get("sessions", []))
-        entries.reverse()  # newest first, matching the SQLite summary order
-        data["sessions"] = entries[offset : offset + limit]
+        Returns:
+            Paginated session totals and mapped session entries from SQLite.
+
+        Raises:
+            Exception: Propagates analytics database errors to the caller.
+        """
+        self._ensure_ready()
+        data = self.store.summary(limit=limit, offset=offset)
+        data["sessions"] = [
+            self._entry_from_row(row) for row in data.get("sessions", [])
+        ]
         return data
 
     def get_session(self, session_id: str) -> dict[str, Any] | None:
         """Return one session with viewer, gift and top-list detail.
 
-        Returns ``None`` when the id is unknown. Legacy sessions imported from
-        ``sessions.jsonl`` return empty detail lists (the old log only stored
-        totals).
-        """
-        try:
-            self._ensure_ready()
-            detail = self.store.get_session(session_id)
-            if detail is not None:
-                # ``store.get_session`` reuses the ``gifts`` key for the gift
-                # detail list; the API keeps ``gifts`` as the unit count and
-                # exposes the list separately as ``gift_stats``.
-                data = self._entry_from_row(
-                    {key: value for key, value in detail.items() if key != "gifts"}
-                )
-                data["gifts"] = int(detail.get("gift_units", 0) or 0)
-                data["gift_stats"] = detail.get("gifts", [])
-                return data
-        except Exception:
-            log.exception("Analytics detail failed; falling back to sessions.jsonl")
-        return self._fallback_detail(session_id)
+        Args:
+            session_id: Stable identifier of the stored session.
 
-    def _fallback_detail(self, session_id: str) -> dict[str, Any] | None:
-        """Find a legacy session by its deterministic id."""
-        try:
-            for entry in self._sessions.read_entries():
-                if legacy_session_id(entry) != session_id:
-                    continue
-                data = dict(entry)
-                data["session_id"] = session_id
-                data["viewers"] = []
-                data["gift_stats"] = []
-                data["tops"] = {}
-                return data
-        except Exception:
-            log.exception("Legacy session detail lookup failed")
-        return None
+        Returns:
+            Mapped session detail, or ``None`` when the id is unknown.
+
+        Raises:
+            Exception: Propagates analytics database errors to the caller.
+        """
+        self._ensure_ready()
+        detail = self.store.get_session(session_id)
+        if detail is None:
+            return None
+        # ``store.get_session`` reuses the ``gifts`` key for the gift
+        # detail list; the API keeps ``gifts`` as the unit count and
+        # exposes the list separately as ``gift_stats``.
+        data = self._entry_from_row(
+            {key: value for key, value in detail.items() if key != "gifts"}
+        )
+        data["gifts"] = int(detail.get("gift_units", 0) or 0)
+        data["gift_stats"] = detail.get("gifts", [])
+        return data
 
     def leaderboard(self, limit: int = 10) -> dict[str, list[dict[str, Any]]]:
         """Return all-time leaderboards, or empty lists when unavailable."""
@@ -212,9 +155,8 @@ class AnalyticsService:
         """Render the SQLite session report plus all-time leaderboards.
 
         Reads every stored session from ``data/analytics.sqlite3`` (newest
-        first). Unlike the sessions view, this report has no ``sessions.jsonl``
-        fallback: when the database is unavailable the caller receives an
-        error rather than an empty legacy report.
+        first) and propagates database errors instead of returning an empty
+        fallback report.
 
         Returns:
             Markdown text with aggregate totals, one section per session and

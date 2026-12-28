@@ -210,8 +210,8 @@ function renderSessionsTable() {
     wrap.innerHTML = _sessionEmpty('sessions.noSessionsTitle', 'sessions.noSessionsDesc');
     return;
   }
-  // The API already returns newest-first; sort defensively so the view stays
-  // correct for legacy JSONL fallbacks that return entries in file order.
+  // The API already returns newest-first; sort defensively as a safeguard
+  // against out-of-order responses.
   const ordered = [...sessions].sort((a, b) => String(b.start || '').localeCompare(String(a.start || '')));
   const rows = ordered.map(s => {
     const sessionId = s.session_id || '';

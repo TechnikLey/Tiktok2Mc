@@ -953,8 +953,7 @@ class SessionEntry(BaseModel):
     comments: int = Field(0, description="Comments received")
     shares: int = Field(0, description="Shares received")
     joins: int = Field(0, description="Joins received")
-    # Extended analytics totals. All optional so legacy JSONL sessions and
-    # older clients keep working unchanged.
+    # Extended analytics totals kept optional for older API clients.
     gift_events: int = Field(0, description="Gift events (not units)")
     gift_units: int = Field(0, description="Gift units (combo count applied)")
     gift_diamonds: int = Field(0, description="Gift diamonds received")

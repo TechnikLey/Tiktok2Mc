@@ -24,12 +24,13 @@ Grundprinzip:
 
 ## 2. Aktueller Stand
 
-Bereits vorhanden:
+Umgesetzt:
 
+- `data/analytics.sqlite3`: SQLite-Datenbank für Session-Summen, Per-Zuschauer-,
+  Per-Gift- und Roh-Event-Details, Top-Listen, Aggregate und Retention.
 - `data/revenue_log.jsonl`: pro Tag `date` und `estimated_revenue_usd`.
-- `data/sessions.jsonl`: pro Stream Start, Ende, Dauer sowie Summen für Gifts,
-  Gift-Wert, Likes, Follows, Kommentare, Shares und Joins.
-- Keine per-Zuschauer-, per-Gift-, Unique- oder All-Time-Auswertung.
+- Die API und der Sessions-Tab lesen ausschließlich aus SQLite; es gibt keinen
+  Legacy-JSONL-Session-Pfad mehr.
 
 ---
 
@@ -194,11 +195,10 @@ Einstellungen:
 
 ### 5.2 Kompatibilität
 
-- `data/sessions.jsonl` bleibt vorerst als kleiner Summary-Backup-Log bestehen.
 - `data/revenue_log.jsonl` bleibt unverändert.
-- Alte Session-Summaries werden beim ersten Start einmalig importiert.
-- Die API liest primär SQLite und fällt bei Problemen auf JSONL zurück.
-- Neue optionale Felder brechen alte Einträge nicht.
+- Sessions werden ausschließlich in `data/analytics.sqlite3` gespeichert und
+  gelesen; es gibt keinen JSONL-Fallback und keinen Legacy-Import mehr.
+- Neue optionale Felder brechen ältere API-Clients nicht.
 
 ---
 
@@ -330,6 +330,5 @@ Keine Timeline- und keine Kennzahlen-Endpunkte.
 - Retention löscht nur die konfigurierten Stufen.
 - `enabled: false` erzeugt keine Analytics-Schreibvorgänge.
 - Ein voller Writer-Puffer blockiert den Event-Loop nicht.
-- Alte `sessions.jsonl`-Einträge bleiben lesbar.
-- API liefert bei alten Sessions leere Detailfelder statt Fehlern.
+- Sessions-Tab, Session-Details und Markdown-Export lesen dieselben SQLite-Daten.
 - Ein Burst-Test mit vielen Events bleibt ohne Speicher- oder CPU-Ausreißer.

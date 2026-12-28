@@ -1,6 +1,5 @@
 """Tests for the analytics service and API endpoints."""
 
-import json
 import time
 from types import SimpleNamespace
 
@@ -8,22 +7,8 @@ import pytest
 
 from core.analytics.aggregator import SessionAggregator
 from core.analytics.config import AnalyticsConfig
-from core.analytics.store import AnalyticsStore, legacy_session_id
+from core.analytics.store import AnalyticsStore
 from core.api.services.analytics import AnalyticsService
-from core.api.services.sessions import SessionService
-
-SAMPLE_LEGACY = {
-    "start": "2026-08-16T20:00:00+00:00",
-    "end": "2026-08-16T21:30:00+00:00",
-    "duration_seconds": 5400.0,
-    "gifts": 12,
-    "gift_value_usd": 4.5,
-    "likes": 340,
-    "follows": 5,
-    "comments": 78,
-    "shares": 2,
-    "joins": 41,
-}
 
 
 def _user(user_id="1", unique_id="alice", nickname="Alice"):
@@ -54,10 +39,7 @@ def _populate(tmp_path, sessions=1):
 @pytest.fixture
 def analytics_service(tmp_path):
     store, _ = _populate(tmp_path, sessions=3)
-    return AnalyticsService(
-        store=store,
-        session_service=SessionService(path=tmp_path / "data" / "sessions.jsonl"),
-    )
+    return AnalyticsService(store=store)
 
 
 class TestAnalyticsService:
@@ -89,6 +71,17 @@ class TestAnalyticsService:
     def test_unknown_session_returns_none(self, analytics_service):
         assert analytics_service.get_session("missing") is None
 
+    def test_sqlite_errors_propagate(self, tmp_path, monkeypatch):
+        store = AnalyticsStore(tmp_path / "analytics.sqlite3")
+        service = AnalyticsService(store=store)
+
+        def _fail(*_args, **_kwargs):
+            raise RuntimeError("database unavailable")
+
+        monkeypatch.setattr(store, "ensure_schema", _fail)
+        with pytest.raises(RuntimeError, match="database unavailable"):
+            service.summary_page()
+
     def test_leaderboard_contains_all_groups(self, analytics_service):
         board = analytics_service.leaderboard(limit=5)
         assert board["top_gifters_value"][0]["username"] == "alice"
@@ -114,12 +107,9 @@ class TestAnalyticsService:
         assert "- Likes: 4 (raw: 10)" in md
         assert "- Duration: " in md
 
-    def test_markdown_has_no_legacy_fallback(self, tmp_path, monkeypatch):
-        sessions_path = tmp_path / "data" / "sessions.jsonl"
-        sessions_path.parent.mkdir(parents=True)
-        sessions_path.write_text(json.dumps(SAMPLE_LEGACY) + "\n", encoding="utf-8")
+    def test_markdown_propagates_store_errors(self, tmp_path, monkeypatch):
         store = AnalyticsStore(tmp_path / "analytics.sqlite3")
-        service = AnalyticsService(store=store, sessions_path=sessions_path)
+        service = AnalyticsService(store=store)
 
         def _fail(*_args, **_kwargs):
             raise RuntimeError("database unavailable")
@@ -127,49 +117,6 @@ class TestAnalyticsService:
         monkeypatch.setattr(store, "summary", _fail)
         with pytest.raises(RuntimeError, match="database unavailable"):
             service.generate_markdown()
-
-
-class TestLegacyFallback:
-    def _write_sessions(self, path):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(SAMPLE_LEGACY) + "\n", encoding="utf-8")
-
-    def test_legacy_sessions_are_imported_and_readable(self, tmp_path):
-        sessions_path = tmp_path / "data" / "sessions.jsonl"
-        self._write_sessions(sessions_path)
-        service = AnalyticsService(
-            store=AnalyticsStore(tmp_path / "analytics.sqlite3"),
-            sessions_path=sessions_path,
-        )
-
-        page = service.summary_page()
-        assert page["total"] == 1
-        assert page["sessions"][0]["start"] == SAMPLE_LEGACY["start"]
-        assert page["sessions"][0]["gifts"] == 12
-
-        legacy_id = legacy_session_id(SAMPLE_LEGACY)
-        detail = service.get_session(legacy_id)
-        assert detail is not None
-        assert detail["gifts"] == 12
-        assert detail["viewers"] == []
-        assert detail["gift_stats"] == []
-        assert detail["tops"] == {}
-
-    def test_summary_falls_back_to_jsonl_when_store_fails(self, tmp_path, monkeypatch):
-        sessions_path = tmp_path / "data" / "sessions.jsonl"
-        self._write_sessions(sessions_path)
-        store = AnalyticsStore(tmp_path / "analytics.sqlite3")
-        service = AnalyticsService(store=store, sessions_path=sessions_path)
-
-        def _fail():
-            raise RuntimeError("database unavailable")
-
-        monkeypatch.setattr(store, "ensure_schema", _fail)
-
-        page = service.summary_page()
-        assert page["total"] == 1
-        assert page["sessions"][0]["gifts"] == 12
-        assert service.leaderboard()["top_gifters_value"] == []
 
 
 # ---------------------------------------------------------------------------
@@ -183,10 +130,7 @@ def mocked_analytics(monkeypatch, tmp_path):
     import core.api.routes.sessions as sessions_route
 
     store, _ = _populate(tmp_path, sessions=2)
-    service = AnalyticsService(
-        store=store,
-        session_service=SessionService(path=tmp_path / "data" / "sessions.jsonl"),
-    )
+    service = AnalyticsService(store=store)
     monkeypatch.setattr(sessions_route, "_get_service", lambda: service)
     monkeypatch.setattr(analytics_route, "_get_service", lambda: service)
     return service

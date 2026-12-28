@@ -145,7 +145,7 @@ FastAPI app factory in `server.py`. Routes under `/api/v1` (see `routes/__init__
 | `BackupService` | Config/action/plugin backup & restore (facade over `core.backup.BackupManager`) |
 | `ReactionCatalogService` | Event-Reaction catalog (`build_reaction_catalog()`) |
 | `RconService` | RCON connection pool |
-| `SessionService` | Stream session persistence |
+| `AnalyticsService` | Stream session analytics (SQLite) |
 | `ConfigBundleService` | Full config bundle export/import |
 | `ConsoleCapture` | Minecraft server console capture (`server.console` events) |
 | `PluginDiscovery` | Manifest scanning (`discover_plugins_from_manifests()`) |
