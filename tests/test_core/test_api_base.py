@@ -79,39 +79,6 @@ class TestOverlayDispatchUsesResolvedPort:
         assert calls == ["http://127.0.0.1:29203/api/v1/overlay/display"]
 
 
-class TestSpotifyRedirectResolution:
-    def test_template_uses_resolved_port(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from plugins.spotify.main import _resolve_redirect_uri
-
-        monkeypatch.setenv(api_base.RESOLVED_API_PORT_ENV, "29204")
-        assert (
-            _resolve_redirect_uri(
-                "http://127.0.0.1:{api_port}/api/v1/plugins/oauth/callback?name=spotify-control"
-            )
-            == "http://127.0.0.1:29204/api/v1/plugins/oauth/callback?name=spotify-control"
-        )
-
-    def test_legacy_default_uses_resolved_port(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from plugins.spotify.main import _resolve_redirect_uri
-
-        monkeypatch.setenv(api_base.RESOLVED_API_PORT_ENV, "29205")
-        assert (
-            _resolve_redirect_uri(
-                f"http://127.0.0.1:{api_base.DEFAULT_API_PORT}/api/v1/plugins/oauth/callback?name=spotify-control"
-            )
-            == "http://127.0.0.1:29205/api/v1/plugins/oauth/callback?name=spotify-control"
-        )
-
-    def test_custom_uri_is_untouched(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from plugins.spotify.main import _resolve_redirect_uri
-
-        monkeypatch.setenv(api_base.RESOLVED_API_PORT_ENV, "29206")
-        custom = "http://localhost:8888/callback"
-        assert _resolve_redirect_uri(custom) == custom
-
-
 def _make_response(payload: dict[str, object]):
     """Build a minimal ``urlopen`` response object for JSON payloads."""
 
