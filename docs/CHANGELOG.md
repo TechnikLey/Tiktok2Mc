@@ -92,7 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Overlays page now shows previews correctly when you are connected to another instance.
 - The Shutdown button now shuts down the connected instance when you are using Remote Connect.
 - The Live Log now includes recent messages from before you connected, so you do not miss earlier activity.
-- The dashboard no longer fails to load on some Linux systems because a local connection was blocked.
+- The dashboard now opens correctly on Linux systems where it could fail to load before.
 
 ---
 
