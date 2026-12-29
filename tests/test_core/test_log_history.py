@@ -77,3 +77,36 @@ def test_event_bus_handler_buffers_payload_with_seq() -> None:
         assert entry["seq"] > 0
     finally:
         _restore_history(old)
+
+
+def test_event_bus_handler_skips_debug_in_history() -> None:
+    old = _clear_history()
+    try:
+        handler = _EventBusHandler()
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        debug_record = logging.LogRecord(
+            name="urllib3.connectionpool",
+            level=logging.DEBUG,
+            pathname=__file__,
+            lineno=1,
+            msg="debug noise",
+            args=(),
+            exc_info=None,
+        )
+        info_record = logging.LogRecord(
+            name="core.start",
+            level=logging.INFO,
+            pathname=__file__,
+            lineno=1,
+            msg="startup ok",
+            args=(),
+            exc_info=None,
+        )
+
+        handler.emit(debug_record)
+        handler.emit(info_record)
+
+        history = get_recent_unified_logs()
+        assert [entry["raw"] for entry in history] == ["startup ok"]
+    finally:
+        _restore_history(old)

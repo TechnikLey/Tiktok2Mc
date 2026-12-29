@@ -420,7 +420,11 @@ class _EventBusHandler(logging.Handler):
                     "raw": record.getMessage(),
                     "timestamp": record.created,
                 }
-                _LOG_HISTORY.append(payload)
+                # Keep history focused on actionable entries; DEBUG spam (e.g.
+                # urllib3 connection logs during gift image sync) would drown
+                # out useful startup messages in the replay buffer.
+                if record.levelno >= logging.INFO:
+                    _LOG_HISTORY.append(payload)
         except Exception:  # a logging handler must never raise
             self.handleError(record)
             return
