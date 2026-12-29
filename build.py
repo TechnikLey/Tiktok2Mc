@@ -1173,6 +1173,25 @@ def cmd_app(args):
             ]
             spec_path.write_text("\n".join(lines), encoding="utf-8")
 
+        def _prune_qt_bundle_cache(cache_root: Path, keep_hash: str) -> None:
+            """Remove stale Qt bundle cache entries, keeping only the active hash."""
+            if not cache_root.exists():
+                return
+            for child in cache_root.iterdir():
+                if child.name == "current.txt":
+                    continue
+                if child.is_dir() and child.name != keep_hash:
+                    try:
+                        shutil.rmtree(child)
+                        cprint(
+                            f"  Pruned old Qt bundle cache: {child.name}", Color.GRAY
+                        )
+                    except OSError as exc:
+                        cprint(
+                            f"  WARNING: could not prune Qt bundle cache {child.name}: {exc}",
+                            Color.YELLOW,
+                        )
+
         def _make_symlink(target: str, link: Path) -> None:
             if link.is_symlink() or link.exists():
                 try:
@@ -1250,11 +1269,13 @@ def cmd_app(args):
                     cache_missing.append("qt-bundle")
                     return False
                 cprint("Cache hit: qt-bundle (use-cache)", Color.GRAY)
+                _prune_qt_bundle_cache(QT_BUNDLE_CACHE, bundle_hash)
                 _deploy_qt_bundle(cache_dir, qt_tasks)
                 return True
 
             if cached:
                 cprint("Cache hit: qt-bundle", Color.GRAY)
+                _prune_qt_bundle_cache(QT_BUNDLE_CACHE, bundle_hash)
                 _deploy_qt_bundle(cache_dir, qt_tasks)
                 return True
 
@@ -1312,6 +1333,7 @@ def cmd_app(args):
                 shutil.rmtree(cache_dir, ignore_errors=True)
             shutil.move(str(bundle_root), str(cache_dir))
             stamp.write_text(bundle_hash)
+            _prune_qt_bundle_cache(QT_BUNDLE_CACHE, bundle_hash)
 
             for p in (t_dist, t_work, t_spec):
                 shutil.rmtree(p, ignore_errors=True)
