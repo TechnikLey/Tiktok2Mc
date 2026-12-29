@@ -372,10 +372,21 @@
 
     <script src="./i18n.js?v=1"></script>
     <script>
-        const API_URL = 'http://127.0.0.1:29185/api/v1/health';
-        const GUI_URL = 'http://127.0.0.1:29185/gui/index.html';
+        let API_URL = 'http://127.0.0.1:29185/api/v1/health';
+        let GUI_URL = 'http://127.0.0.1:29185/gui/index.html';
         let isStarting = false;
         let shutdownPoll = null;
+
+        // Ask the desktop bridge for the resolved local API port; the
+        // defaults above keep standalone browser use working.
+        async function initLocalUrls() {
+            if (typeof pywebview === 'undefined' || !pywebview.api || !pywebview.api.get_local_api_urls) return;
+            try {
+                const urls = await pywebview.api.get_local_api_urls();
+                if (urls && urls.api_url) API_URL = urls.api_url;
+                if (urls && urls.gui_url) GUI_URL = urls.gui_url;
+            } catch (_) {}
+        }
 
         function setStatus(state, text) {
             const pill = document.getElementById('status-pill');
@@ -772,6 +783,7 @@
 
         // Initial check — shutdown-aware
         (async function() {
+            await initLocalUrls();
             // During a previous shutdown the API may still respond briefly.
             // Check shutdown state first to avoid connecting to a dying instance.
             if (await isShuttingDown()) {
@@ -820,6 +832,54 @@
         /* ─── Remote Connect ─── */
         const REMOTE_STORAGE_KEY = 'tiktok2mc_remote';
 
+        /** Validate host/port and return { baseUrl, error } (error: 'host' | 'port' | null). */
+        function parseRemoteTarget(host, port) {
+            let raw = host.trim();
+            let scheme = 'http';
+            const schemeMatch = raw.match(/^(https?):\/\/(.*)$/i);
+            if (schemeMatch) {
+                scheme = schemeMatch[1].toLowerCase();
+                raw = schemeMatch[2];
+            }
+            if (!raw || /[\s@/?#\\]/.test(raw)) return { baseUrl: null, error: 'host' };
+
+            const portStr = String(port || '').trim();
+            if (!/^\d+$/.test(portStr)) return { baseUrl: null, error: 'port' };
+            const portNum = Number(portStr);
+            if (portNum < 1 || portNum > 65535) return { baseUrl: null, error: 'port' };
+
+            let candidate = raw;
+            if (!candidate.startsWith('[') && candidate.includes(':')) {
+                candidate = '[' + candidate + ']'; // bare IPv6 literal
+            }
+            let url;
+            try {
+                url = new URL(scheme + '://' + candidate + ':' + portNum);
+            } catch (_) {
+                return { baseUrl: null, error: 'host' };
+            }
+            if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+                return { baseUrl: null, error: 'host' };
+            }
+            const hostname = url.hostname;
+            if (!/^[A-Za-z0-9.-]+$/.test(hostname) && !/^\[[0-9A-Fa-f:.]+\]$/.test(hostname)) {
+                return { baseUrl: null, error: 'host' };
+            }
+            return { baseUrl: scheme + '://' + url.host, error: null };
+        }
+
+        /** Persist the remote target only after a successful connection. */
+        function saveRemoteTarget(host, port, apiKey) {
+            try { localStorage.setItem(REMOTE_STORAGE_KEY, JSON.stringify({ host, port, apiKey })); } catch (_) {}
+        }
+
+        /** Display a localized error in the remote modal. */
+        function showRemoteError(message) {
+            const el = document.getElementById('remote-msg');
+            el.className = 'modal-msg error';
+            el.textContent = message;
+        }
+
         function openRemoteModal() {
             document.getElementById('remote-modal').classList.add('open');
             const msg = document.getElementById('remote-msg');
@@ -845,9 +905,9 @@
             const msg = document.getElementById('remote-msg');
             const btn = document.getElementById('btn-remote-connect');
 
-            if (!host) {
-                msg.className = 'modal-msg error';
-                msg.textContent = I18N.t('launcher.remoteInvalidHost');
+            const { baseUrl, error } = parseRemoteTarget(host, port);
+            if (error) {
+                showRemoteError(I18N.t(error === 'port' ? 'launcher.remoteInvalidPort' : 'launcher.remoteInvalidHost'));
                 return;
             }
 
@@ -856,36 +916,26 @@
             msg.className = 'modal-msg';
             msg.textContent = '';
 
-            try { localStorage.setItem(REMOTE_STORAGE_KEY, JSON.stringify({ host, port, apiKey })); } catch (_) {}
+            const dashUrl = baseUrl + '/gui/index.html' + (apiKey ? '?key=' + encodeURIComponent(apiKey) : '');
 
-            if (typeof pywebview !== 'undefined' && pywebview.api && pywebview.api.connect_remote) {
-                const result = await pywebview.api.connect_remote(host, port, apiKey);
-                if (result === 'ok') return;
-                msg.className = 'modal-msg error';
-                msg.textContent = I18N.t('launcher.remoteFailed', { msg: String(result).replace('error:', '') });
-                btn.disabled = false;
-                btn.textContent = I18N.t('launcher.remoteConnectBtn');
-                return;
-            }
-
-            const baseUrl = 'http://' + host + ':' + port;
             try {
-                const headers = {};
-                if (apiKey) headers['X-API-Key'] = apiKey;
-                const res = await fetch(baseUrl + '/api/v1/health', {
-                    method: 'GET',
-                    cache: 'no-store',
-                    headers: headers,
-                    signal: AbortSignal.timeout(5000)
-                });
-                if (!res.ok && res.status !== 401) {
-                    throw new Error('HTTP ' + res.status);
+                if (typeof pywebview !== 'undefined' && pywebview.api && pywebview.api.connect_remote) {
+                    const result = await pywebview.api.connect_remote(host, port, apiKey);
+                    if (result !== 'ok') {
+                        throw new Error(String(result).replace(/^error:/, ''));
+                    }
+                    saveRemoteTarget(host, port, apiKey);
+                    return;
                 }
-                const dashUrl = baseUrl + '/gui/index.html' + (apiKey ? '?key=' + encodeURIComponent(apiKey) : '');
+
+                // Browser fallback: navigate directly without a fetch() probe.
+                // LocalOriginGuardMiddleware rejects cross-origin fetch() with
+                // 403, while top-level navigation sends ?key= without CORS.
+                saveRemoteTarget(host, port, apiKey);
                 window.location.href = dashUrl;
             } catch (e) {
-                msg.className = 'modal-msg error';
-                msg.textContent = I18N.t('launcher.remoteFailed', { msg: e.message || e });
+                showRemoteError(I18N.t('launcher.remoteFailed', { msg: e.message || String(e) }));
+            } finally {
                 btn.disabled = false;
                 btn.textContent = I18N.t('launcher.remoteConnectBtn');
             }

@@ -19,12 +19,13 @@ let wizardData = {};
  * localStorage and attached to every request (and the SSE stream).
  */
 let _apiKey = (typeof localStorage !== 'undefined' && localStorage.getItem('tiktok2mc_api_key')) || '';
-const _urlKey = new URLSearchParams(window.location.search).get('key');
+const _currentUrl = new URL(window.location.href);
+const _urlKey = _currentUrl.searchParams.get('key');
 if (_urlKey) {
   _apiKey = _urlKey;
   try { localStorage.setItem('tiktok2mc_api_key', _apiKey); } catch (_) {}
-  const cleanUrl = window.location.href.replace(/([?&])key=[^&]*/, '$1').replace(/[?&]$/, '');
-  window.history.replaceState({}, document.title, cleanUrl);
+  _currentUrl.searchParams.delete('key');
+  window.history.replaceState({}, document.title, _currentUrl.pathname + _currentUrl.search + _currentUrl.hash);
 }
 /** Return a copy of `headers` with the dashboard `X-API-Key` header when a key is configured. */
 function _withApiKey(headers) {
