@@ -47,6 +47,19 @@ DEFAULT_PORT = DEFAULT_API_PORT
 
 _LOCALHOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 
+# Read-only static assets served without an API key: a browser loads the
+# dashboard's CSS/JS/images as subresources without the initial ?key=, so they
+# cannot attach X-API-Key. All data and control endpoints stay key-protected.
+_PUBLIC_STATIC_PREFIXES = ("/gui", "/gifts-pictures")
+
+
+def _is_public_static_path(path: str) -> bool:
+    """Return ``True`` when *path* is a public static asset mount."""
+    return any(
+        path == prefix or path.startswith(prefix + "/")
+        for prefix in _PUBLIC_STATIC_PREFIXES
+    )
+
 
 def _same_host_origin(origin: str, host: str) -> bool:
     """Return ``True`` when an Origin's netloc matches the request Host."""
@@ -424,10 +437,13 @@ def create_app(
         development — it disables both middlewares.
     api_key:
         Optional API key for authentication.  When set, all non-localhost
-        requests must include the ``X-API-Key`` header (or ``?key=`` query
-        parameter for SSE).  Empty means authentication is disabled.
-        Non-string values from YAML are normalized to ``str`` so authentication
-        fails closed instead of raising ``TypeError`` on remote requests.
+        requests to data/control endpoints must include the ``X-API-Key``
+        header (or ``?key=`` query parameter for SSE); read-only static UI
+        assets under ``/gui`` and ``/gifts-pictures`` are public so browsers
+        can load the dashboard's styles, scripts and images.  Empty means
+        authentication is disabled.  Non-string values from YAML are
+        normalized to ``str`` so authentication fails closed instead of
+        raising ``TypeError`` on remote requests.
 
     Returns
     -------
@@ -499,14 +515,19 @@ def create_app(
         async def check_api_key(request: Request, call_next):
             """Enforce the optional API key for non-local HTTP requests.
 
-            CORS preflight requests and localhost clients bypass the check.
-            Remote clients must send ``X-API-Key`` (or ``?key=`` for SSE
-            clients, which cannot set headers); a missing or wrong key yields
-            HTTP 401.
+            CORS preflights, localhost clients and public static UI assets
+            bypass the check.  Remote clients must send ``X-API-Key`` (or
+            ``?key=`` for SSE clients, which cannot set headers); a missing or
+            wrong key yields HTTP 401.
             """
             # CORS preflights carry no API key by design; the actual request
             # (which does send it) is still checked below.
             if request.method == "OPTIONS":
+                return await call_next(request)
+
+            # Browser subresources (<link>, <script>, <img>) cannot carry the
+            # key from the initial page URL; the static files hold no secrets.
+            if _is_public_static_path(request.url.path):
                 return await call_next(request)
 
             client_host = request.client.host if request.client else ""

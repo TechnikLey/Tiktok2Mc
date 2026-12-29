@@ -88,6 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The remote address and API key are now remembered only after a connection succeeds, so failed attempts do not leave saved data behind.
 - A purely numeric API key no longer causes errors when connecting from another device.
 - Opening the dashboard with an API key in the address bar now removes only the key and keeps other link parameters intact.
+- Remote Connect now loads the dashboard's styling, scripts and gift pictures properly, so the remote dashboard looks and works exactly like the local one.
 
 ---
 

@@ -26,7 +26,10 @@ therefore part of the trusted computing base once enabled; their manifest and
 The API binds to `server_host` (default `127.0.0.1`, see
 `defaults/config.yaml`). Requests from `127.0.0.1`, `::1` and `localhost`
 bypass the API-key check; all other clients must authenticate with
-`X-API-Key` (HTTP/WS) or `?key=` (SSE, which cannot set headers).
+`X-API-Key` (HTTP/WS) or `?key=` (SSE, which cannot set headers). Read-only
+static dashboard files (`/gui`, `/gifts-pictures`) are public so a browser
+can load the page, its styles, scripts and images; they contain no secrets or
+control functionality.
 
 Consequences:
 

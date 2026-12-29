@@ -108,6 +108,36 @@ def test_auth_allows_preflight_options_without_key():
     assert resp.status_code == 200
 
 
+class TestPublicStaticAssets:
+    """Static dashboard assets must load for remote browsers without a key."""
+
+    def _app(self, monkeypatch):
+        from pathlib import Path
+
+        import core.api.server as server_module
+
+        real_root = Path(__file__).resolve().parents[2]
+        monkeypatch.setattr(server_module, "get_root_dir", lambda: real_root)
+        return server_module.create_app(api_key="secret123")
+
+    def test_gui_assets_load_without_key(self, monkeypatch):
+        with TestClient(self._app(monkeypatch)) as tc:
+            for path in (
+                "/gui/index.html",
+                "/gui/style.css?v=12",
+                "/gui/js/app-00-core.js?v=9",
+            ):
+                resp = tc.get(path)
+                assert resp.status_code == 200, path
+                assert "application/json" not in resp.headers.get("content-type", "")
+
+    def test_api_remains_protected_and_prefix_must_match_exactly(self, monkeypatch):
+        with TestClient(self._app(monkeypatch)) as tc:
+            assert tc.get("/api/v1/health").status_code == 401
+            assert tc.get("/api/v1/config").status_code == 401
+            assert tc.get("/gui-fake").status_code == 401
+
+
 class TestSameHostCORS:
     def _app(self):
         from core.api import create_app
