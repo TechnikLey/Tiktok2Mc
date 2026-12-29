@@ -118,10 +118,10 @@ async def restart_system(request: Request):
 async def shutdown_now(request: Request):
     """Trigger immediate shutdown of the entire application.
 
-    Signed request required.  A valid HMAC signature over the canonical
-    request must be present (``X-Shutdown-*`` headers) — the GUI signs
-    with the per-install runtime secret.  Every attempt, accepted or
-    rejected, is recorded in the shutdown audit log.
+    Authorization: a valid HMAC signature (``X-Shutdown-*`` headers) signed by
+    the local GUI runtime secret, or an authenticated remote request when an API
+    key is configured (for Remote Connect dashboards).  Local unsigned requests
+    are rejected to preserve CSRF protection.  Every attempt is audit-logged.
 
     Routes through the ShutdownController for proper diagnostics.
     The caller (GUI) gets an immediate response; the actual shutdown
@@ -129,14 +129,22 @@ async def shutdown_now(request: Request):
     """
     ensure_secret()
     ok, reason = verify_headers(request.headers, method=request.method)
-    if not ok:
-        _log_and_audit(request, reason=f"rejected:{reason}")
-        raise HTTPException(
-            status_code=403,
-            detail=f"Shutdown request rejected: {reason}",
-        )
-
     identity = request.headers.get(HDR_IDENTITY, "unknown")
+    client_host = request.client.host if request.client else ""
+
+    if not ok:
+        # Remote dashboards cannot read the local runtime secret to sign the
+        # request. Allow only authenticated remote clients (API key enforced by
+        # middleware for non-localhost requests) so Remote Connect can shut down
+        # the connected instance without weakening local CSRF protection.
+        if client_host not in _LOCALHOSTS and get_api_key():
+            identity = identity or "remote-api-key"
+        else:
+            _log_and_audit(request, reason=f"rejected:{reason}")
+            raise HTTPException(
+                status_code=403,
+                detail=f"Shutdown request rejected: {reason}",
+            )
     ctrl = get_shutdown_controller()
     req = ctrl.request_shutdown(
         reason=ShutdownReason.USER_REQUEST,

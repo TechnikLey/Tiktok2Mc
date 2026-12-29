@@ -159,6 +159,19 @@ class TestShutdown:
         assert content
         assert '"verdict": "rejected:missing timestamp"' in content
 
+    def test_shutdown_now_allows_authenticated_remote_client(
+        self, client, mock_supervisor, monkeypatch
+    ):
+        """Remote dashboards can shut down via API key when no HMAC signature is available."""
+        import core.api.routes.system as system_routes
+
+        monkeypatch.setattr(system_routes, "get_api_key", lambda: "configured")
+        resp = client.post("/api/v1/shutdown/now")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["status"] == "shutdown_requested"
+        assert "shutdown_id" in body
+
 
 class TestServerRestart:
     def test_restart_server_not_registered(self, client, project_dir):
