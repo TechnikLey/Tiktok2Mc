@@ -348,6 +348,26 @@ class Heartbeat:
 # EventBus log publisher (lightweight, non-blocking)
 # ---------------------------------------------------------------------------
 
+_LOG_HISTORY: deque[dict[str, Any]] = deque(maxlen=500)
+_LOG_HISTORY_LOCK = threading.Lock()
+_LOG_HISTORY_SEQ = 0
+
+
+def get_recent_unified_logs(limit: int = 500) -> list[dict[str, Any]]:
+    """Return the most recent unified log entries (oldest first).
+
+    The buffer is filled by ``_EventBusHandler`` and keeps the last 500
+    entries in memory so remote dashboards can show logs emitted before they
+    connected.
+    """
+    if limit <= 0:
+        return []
+    with _LOG_HISTORY_LOCK:
+        items = list(_LOG_HISTORY)
+    if limit >= len(items):
+        return items
+    return items[-limit:]
+
 
 class _EventBusHandler(logging.Handler):
     """Publish log records to the central EventBus as ``log.unified`` events.
@@ -388,6 +408,23 @@ class _EventBusHandler(logging.Handler):
         thread. Without a running loop the record is dropped, keeping logging
         non-blocking and safe during interpreter shutdown."""
 
+        global _LOG_HISTORY_SEQ
+        try:
+            with _LOG_HISTORY_LOCK:
+                _LOG_HISTORY_SEQ += 1
+                payload = {
+                    "seq": _LOG_HISTORY_SEQ,
+                    "level": record.levelname.lower(),
+                    "name": record.name,
+                    "message": self.format(record),
+                    "raw": record.getMessage(),
+                    "timestamp": record.created,
+                }
+                _LOG_HISTORY.append(payload)
+        except Exception:  # a logging handler must never raise
+            self.handleError(record)
+            return
+
         bus = self._get_bus()
         if bus is None:
             return
@@ -395,18 +432,7 @@ class _EventBusHandler(logging.Handler):
             # Use the running loop if available, otherwise fire-and-forget
             loop = asyncio.get_running_loop()
             loop.call_soon_threadsafe(
-                lambda: asyncio.create_task(
-                    bus.publish(
-                        "log.unified",
-                        {
-                            "level": record.levelname.lower(),
-                            "name": record.name,
-                            "message": self.format(record),
-                            "raw": record.getMessage(),
-                            "timestamp": record.created,
-                        },
-                    )
-                )
+                lambda p=payload: asyncio.create_task(bus.publish("log.unified", p))
             )
         except RuntimeError:
             # No running loop — best-effort sync publish (should not happen

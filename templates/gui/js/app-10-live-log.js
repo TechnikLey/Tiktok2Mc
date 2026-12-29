@@ -30,6 +30,7 @@ class LiveLog {
     this.levelCounts = { all: 0, info: 0, warning: 0, error: 0, debug: 0, critical: 0 };
     this._sse = null;
     this._reconnectTimer = null;
+    this._lastSeq = 0;
     this._restorePrefs();
     this._bindFilters();
     this._bindAutoscroll();
@@ -106,6 +107,14 @@ class LiveLog {
           const msg = JSON.parse(e.data);
           if (msg.type === 'log.unified') {
             const d = msg.data || {};
+            const seq = Number(d.seq || 0);
+            if (seq) {
+              if (seq <= this._lastSeq) {
+                // Ignore replay overlap; but accept counter reset after server restart.
+                if (this._lastSeq - seq < 400) return;
+              }
+              this._lastSeq = seq;
+            }
             this._addFromSSE(d.message || d.raw || '', d.level || 'info', d.name || '');
           }
         } catch (_) {}

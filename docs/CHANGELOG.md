@@ -89,6 +89,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A purely numeric API key no longer causes errors when connecting from another device.
 - Opening the dashboard with an API key in the address bar now removes only the key and keeps other link parameters intact.
 - Remote Connect now loads the dashboard's styling, scripts and gift pictures properly, so the remote dashboard looks and works exactly like the local one.
+- The Overlays page now shows previews correctly when you are connected to another instance.
+- The Shutdown button now shuts down the connected instance when you are using Remote Connect.
+- The Live Log now includes recent messages from before you connected, so you do not miss earlier activity.
+- The dashboard no longer fails to load on some Linux systems because a local connection was blocked.
 
 ---
 

@@ -71,7 +71,15 @@ def _same_host_origin(origin: str, host: str) -> bool:
         return False
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         return False
-    return parsed.netloc == host
+    if parsed.netloc == host:
+        return True
+    # Desktop webviews (notably pywebview/WebKitGTK on Linux) may serve the
+    # local GUI from a random localhost port (e.g. http://127.0.0.1:22949)
+    # while the API listens on 127.0.0.1:29185. Treat loopback origins as
+    # same-machine: a malicious web page cannot obtain a localhost origin, and
+    # a local process can already call the API directly without a browser.
+    origin_host = (parsed.hostname or "").lower()
+    return origin_host in _LOCALHOSTS
 
 
 def _is_local_machine_host(hostname: str | None) -> bool:

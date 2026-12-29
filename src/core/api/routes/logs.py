@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException
 from starlette.responses import StreamingResponse
 
 from core.api.eventbus import event_bus
-from core.logger import _get_log_dir
+from core.logger import _get_log_dir, get_recent_unified_logs
 
 log = logging.getLogger(__name__)
 
@@ -32,16 +32,26 @@ async def logs_stream():
     async def generate():
         """Yield unified log entries as server-sent events.
 
-        Sends an initial comment when connected, keepalive comments after 30 s
-        without entries, and unsubscribes from the bus when the client disconnects
-        or the generator is cancelled."""
+        Sends an initial comment when connected, replays recent in-memory
+        history so remote dashboards see logs emitted before they connected,
+        then forwards live entries. Keepalive comments are emitted after 30 s
+        without entries, and the bus subscription is released on disconnect.
+        """
 
         q = event_bus.subscribe("log.unified")
         try:
             yield ": connected\n\n"
+            history = get_recent_unified_logs()
+            last_seq = history[-1].get("seq", 0) if history else 0
+            for entry in history:
+                yield f"data: {json.dumps({'type': 'log.unified', 'data': entry})}\n\n"
             while True:
                 try:
                     msg = await asyncio.wait_for(q.get(), timeout=30)
+                    data = msg.get("data") or {}
+                    seq = data.get("seq", 0)
+                    if seq and seq <= last_seq:
+                        continue
                     yield f"data: {json.dumps(msg)}\n\n"
                 except TimeoutError:
                     yield ": keepalive\n\n"

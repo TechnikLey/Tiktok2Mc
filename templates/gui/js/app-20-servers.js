@@ -1094,6 +1094,7 @@ function renderOverlayUrls() {
   if (!container) return;
   let html = '<h3 class="overlay-section-title">' + I18N.t('overlays.builtin') + '</h3>';
   const base = location.origin + '/api/v1/overlay';
+  const keyParam = (typeof _apiKey !== 'undefined' && _apiKey) ? `&key=${encodeURIComponent(_apiKey)}` : '';
   const overlayNames = ['default'];
   if (currentConfig.overlay && Array.isArray(currentConfig.overlay.overlays)) {
     for (const o of currentConfig.overlay.overlays) {
@@ -1101,8 +1102,8 @@ function renderOverlayUrls() {
     }
   }
   for (const name of overlayNames) {
-    const u = `${base}?overlay=${encodeURIComponent(name)}&chroma=1`;
-    const preview = `${base}?overlay=${encodeURIComponent(name)}&chroma=0`;
+    const u = `${base}?overlay=${encodeURIComponent(name)}&chroma=1${keyParam}`;
+    const preview = `${base}?overlay=${encodeURIComponent(name)}&chroma=0${keyParam}`;
     html += `<div class="card overlay-item" data-overlay="${escapeHtml(name)}">
       <div class="url-row">
         <span class="overlay-name">${escapeHtml(name)}</span>
@@ -1118,7 +1119,8 @@ function renderOverlayUrls() {
   if (en.length) {
     html += '<h3 class="overlay-section-title">' + I18N.t('overlays.plugins') + '</h3>';
     html += en.map(p => {
-      const u = `http://localhost:${p.port}`;
+      const host = location.hostname || 'localhost';
+      const u = `${location.protocol}//${host}:${p.port}`;
       return `<div class="card overlay-item" data-overlay="${escapeHtml(p.name)}">
         <div class="url-row">
           <span class="overlay-name">${escapeHtml(p.display_name || p.name)}</span>

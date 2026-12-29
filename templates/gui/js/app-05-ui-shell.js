@@ -36,7 +36,9 @@ async function _closeWindowForShutdown() {
   _stopDashboardPolling();
   if (_sseSource) { _sseSource.close(); _sseSource = null; }
   const bridge = (typeof pywebview !== 'undefined' && pywebview.api) ? pywebview.api : null;
-  if (bridge && typeof bridge.request_shutdown === 'function') {
+  const isLocalHost = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(location.hostname);
+
+  if (bridge && isLocalHost && typeof bridge.request_shutdown === 'function') {
     let result;
     try {
       result = await bridge.request_shutdown();
@@ -56,9 +58,25 @@ async function _closeWindowForShutdown() {
       showToast(I18N.t('dialog.shutdownFailed'), 'error');
       return;
     }
+  } else {
+    // Remote dashboard (or plain browser): call the API we are connected to.
+    try {
+      await postJSON('/shutdown/now', {});
+    } catch (e) {
+      log('Shutdown request failed: ' + (e && e.message ? e.message : e), 'err');
+      const overlay = document.getElementById('shutdown-overlay');
+      if (overlay) overlay.classList.add('hidden');
+      const nowBtn = document.getElementById('btn-shutdown-now');
+      const cancelBtn = document.getElementById('btn-shutdown-cancel');
+      if (nowBtn) nowBtn.disabled = false;
+      if (cancelBtn) cancelBtn.disabled = false;
+      showToast(I18N.t('dialog.shutdownFailed'), 'error');
+      return;
+    }
   }
+
   try { window.close(); } catch (_) {}
-  if (bridge && typeof bridge.close_app === 'function') {
+  if (bridge && isLocalHost && typeof bridge.close_app === 'function') {
     try { await bridge.close_app(); } catch (_) {}
   }
 }

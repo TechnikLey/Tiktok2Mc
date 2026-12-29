@@ -96,7 +96,9 @@ HTML_TEMPLATE = """
         const FADE_OUT_MS = {{ fade_out }};
         const OVERLAY_NAME = "{{ overlay_name }}";
 
-        const eventSource = new EventSource("/api/v1/overlay/stream");
+        const _overlayKey = new URLSearchParams(window.location.search).get('key');
+        const _overlayStream = "/api/v1/overlay/stream" + (_overlayKey ? '?key=' + encodeURIComponent(_overlayKey) : '');
+        const eventSource = new EventSource(_overlayStream);
 
         const container = document.getElementById('container');
         const titleEl = document.getElementById('title');

@@ -256,6 +256,22 @@ class TestSameHostCORS:
             resp.headers.get("access-control-allow-origin") == "http://127.0.0.1:29185"
         )
 
+    def test_localhost_origin_different_port_is_allowed(self):
+        """Pywebview/WebKitGTK may serve the local GUI from a random localhost port."""
+        with TestClient(self._app()) as tc:
+            resp = tc.get(
+                "/api/v1/health",
+                headers={
+                    "Origin": "http://127.0.0.1:22949",
+                    "Host": "127.0.0.1:29185",
+                    "X-API-Key": "secret123",
+                },
+            )
+        assert resp.status_code == 200
+        assert (
+            resp.headers.get("access-control-allow-origin") == "http://127.0.0.1:22949"
+        )
+
 
 class TestDnsRebindingGuard:
     def _client(self):
