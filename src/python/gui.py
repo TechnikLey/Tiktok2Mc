@@ -9,8 +9,10 @@ Supports --gui-hidden for headless mode.
 import argparse
 import atexit
 import base64
+import ipaddress
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -123,6 +125,9 @@ _full_system_proc = None
 _start_error: str | None = None
 _start_log_file: Path | None = None
 _window = None
+# Set once the launcher navigates to a remote instance, so the local
+# api-ready poll thread cannot switch the window back to the local dashboard.
+_remote_connected = threading.Event()
 
 GUI_LOCKFILE = (ROOT_DIR / "tmp" / "gui.lock").resolve()
 SHUTDOWN_PENDING = (ROOT_DIR / "tmp" / "shutdown_pending").resolve()
@@ -522,6 +527,84 @@ def _kill_orphaned_sessions() -> None:
                     pass
     except OSError:
         pass
+
+
+# DNS label / hostname pattern (RFC 1123 labels, optional trailing dot).
+_REMOTE_HOST_RE = re.compile(
+    r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.?$"
+)
+
+
+def _parse_remote_target(host: str, port: str | None) -> tuple[str, str]:
+    """Validate a remote host/port pair and build its base URL.
+
+    Accepts an optional ``http://`` or ``https://`` scheme prefix, IPv4,
+    bracketed or bare IPv6, and DNS hostnames.  Rejects credentials
+    (``user@host``), paths, queries and whitespace so ``X-API-Key`` can never
+    be sent to an attacker-controlled URL.
+
+    Args:
+        host: User-supplied host, optionally prefixed with a scheme.
+        port: Port string; defaults to the locally resolved API port.
+
+    Returns:
+        ``(base_url, "")`` on success, or ``("", error_message)`` on failure.
+    """
+    raw = (host or "").strip()
+    scheme = "http"
+    for prefix in ("https://", "http://"):
+        if raw.lower().startswith(prefix):
+            scheme = prefix[:-3]
+            raw = raw[len(prefix) :]
+            break
+    if (
+        not raw
+        or "://" in raw
+        or any(ch.isspace() for ch in raw)
+        or any(ch in raw for ch in ("@", "/", "?", "#", "\\"))
+    ):
+        return "", "invalid host"
+
+    port_str = str(port or get_api_port()).strip()
+    if not port_str.isascii() or not port_str.isdigit():
+        return "", "invalid port"
+    port_num = int(port_str)
+    if not 1 <= port_num <= 65535:
+        return "", "invalid port"
+
+    if raw.startswith("["):
+        if not raw.endswith("]"):
+            return "", "invalid host"
+        try:
+            addr = ipaddress.ip_address(raw[1:-1])
+        except ValueError:
+            return "", "invalid host"
+        host_part = f"[{addr}]" if addr.version == 6 else raw
+    else:
+        try:
+            addr = ipaddress.ip_address(raw)
+        except ValueError:
+            if ":" in raw or len(raw) > 253 or not _REMOTE_HOST_RE.match(raw):
+                return "", "invalid host"
+            host_part = raw
+        else:
+            host_part = f"[{addr}]" if addr.version == 6 else raw
+
+    return f"{scheme}://{host_part}:{port_num}", ""
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse HTTP redirects during the remote health check.
+
+    ``urllib`` forwards custom headers on cross-host redirects, which would
+    leak ``X-API-Key`` to the redirect target.  The health endpoint never
+    redirects legitimately, so denying redirects aborts the check instead.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """Deny every redirect by returning ``None``."""
+        return None
 
 
 class LauncherAPI:
@@ -1107,46 +1190,73 @@ class LauncherAPI:
         with _login_lock:
             return dict(_login_state)
 
+    def get_local_api_urls(self) -> dict[str, str]:
+        """Return the resolved local API health and dashboard URLs.
+
+        The launcher HTML hardcodes port 29185 as a browser fallback; the
+        desktop GUI supplies the resolved port when ``port_policy.auto_resolve``
+        relocated the API server.
+
+        Returns:
+            Mapping with ``api_url`` and ``gui_url`` keys.
+        """
+        return {"api_url": f"{API_URL}/api/v1/health", "gui_url": GUI_URL}
+
     def connect_remote(
         self, host: str, port: str | None = None, api_key: str = ""
     ) -> str:
         """Verify a remote TikTok2Mc instance and navigate to its dashboard.
 
-        An omitted *port* defaults to the locally resolved API port.
-        Returns "ok" on success, or "error:<message>" on failure.
+        An omitted *port* defaults to the locally resolved API port.  Host and
+        port are validated before any request is made; redirects are refused so
+        the API key cannot leak to another host.  A successful connection stops
+        the launcher's local API-ready poll thread from navigating away.
+
+        Args:
+            host: Remote IP address or hostname, optionally with ``http://`` or
+                ``https://`` prefix and bracketed IPv6 literal.
+            port: Remote API port; defaults to the local API port.
+            api_key: Optional API key for the remote instance.
+
+        Returns:
+            ``"ok"`` on success, or ``"error:<message>"`` on failure.
         """
-        host = (host or "").strip()
-        port = str(port or get_api_port()).strip()
-        if not host:
-            return "error:empty host"
+        base, err = _parse_remote_target(host, port)
+        if err:
+            return f"error:{err}"
 
-        base = f"http://{host}:{port}"
         health_url = f"{base}/api/v1/health"
+        key = (api_key or "").strip()
         headers: dict[str, str] = {}
-        if api_key:
-            headers["X-API-Key"] = api_key.strip()
+        if key:
+            headers["X-API-Key"] = key
 
+        opener = urllib.request.build_opener(_NoRedirectHandler)
+        req = urllib.request.Request(health_url, headers=headers)
         try:
-            req = urllib.request.Request(health_url, headers=headers)
-            with urllib.request.urlopen(req, timeout=5.0) as resp:
-                if resp.status not in (200, 401):
-                    return f"error:unexpected status {resp.status}"
+            with opener.open(req, timeout=5.0) as resp:
+                status = resp.status
         except urllib.error.HTTPError as exc:
-            # 401 means the server is reachable but requires auth — that's fine.
-            if exc.code != 401:
-                return f"error:HTTP {exc.code}"
-        except (urllib.error.URLError, OSError, TimeoutError) as exc:
+            status = exc.code
+        except (urllib.error.URLError, ValueError, OSError, TimeoutError) as exc:
             return f"error:{exc}"
 
+        if status == 401:
+            return "error:invalid API key"
+        if status != 200:
+            return f"error:HTTP {status}"
+
         dashboard_url = f"{base}/gui/index.html"
-        if api_key:
-            dashboard_url += f"?key={urllib.parse.quote(api_key.strip())}"
+        if key:
+            dashboard_url += f"?key={urllib.parse.quote(key)}"
 
         if _window is not None and hasattr(_window, "load_url"):
             try:
+                _remote_connected.set()
                 _window.load_url(dashboard_url)
                 return "ok"
             except Exception as exc:
+                _remote_connected.clear()
                 return f"error:{exc}"
         return "error:no window"
 
@@ -1490,11 +1600,14 @@ def _open_window(url: str, is_launcher: bool = False) -> None:
             stop its update-status polling so no in-flight ``pywebview.api``
             callback is resolved after page teardown.
             """
-            while True:
-                time.sleep(2.0)
+            # ``wait`` returns immediately when the user navigates to a remote
+            # instance via connect_remote, stopping this poll without a delay.
+            while not _remote_connected.wait(2.0):
                 try:
                     if _api_ready(timeout=1.0):
                         with _nav_lock:
+                            if _remote_connected.is_set():
+                                break
                             if _window is not None and hasattr(_window, "load_url"):
                                 # Give JS navigation a chance first.
                                 time.sleep(0.8)
@@ -1506,6 +1619,8 @@ def _open_window(url: str, is_launcher: bool = False) -> None:
                                     pass
                                 # Let any in-flight get_update_status callback settle.
                                 time.sleep(1.0)
+                                if _remote_connected.is_set():
+                                    break
                                 if _window is not None and hasattr(_window, "load_url"):
                                     try:
                                         _window.load_url(GUI_URL)

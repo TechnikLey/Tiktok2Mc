@@ -39,6 +39,20 @@ def test_auth_allows_correct_key():
     assert resp.status_code == 200
 
 
+def test_auth_normalizes_non_string_key_from_yaml():
+    """An unquoted numeric YAML key must authenticate, not raise TypeError/500."""
+    from core.api import create_app
+    from core.api.api_key import get_api_key
+
+    app = create_app(api_key=12345)
+    assert get_api_key() == "12345"
+    with TestClient(app) as tc:
+        assert tc.get("/api/v1/health").status_code == 401
+        assert (
+            tc.get("/api/v1/health", headers={"X-API-Key": "12345"}).status_code == 200
+        )
+
+
 def test_auth_localhost_bypass():
     """Verify the middleware marks localhost as allowed."""
     from core.api.server import _LOCALHOSTS

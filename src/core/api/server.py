@@ -426,13 +426,15 @@ def create_app(
         Optional API key for authentication.  When set, all non-localhost
         requests must include the ``X-API-Key`` header (or ``?key=`` query
         parameter for SSE).  Empty means authentication is disabled.
+        Non-string values from YAML are normalized to ``str`` so authentication
+        fails closed instead of raising ``TypeError`` on remote requests.
 
     Returns
     -------
     FastAPI
         Ready-to-serve application.
     """
-    set_api_key(api_key)
+    api_key = set_api_key(api_key)
     # Create the bridge token before any child process starts so the bridge
     # can authenticate its reserved-event publishes from the first request.
     ensure_bridge_secret()

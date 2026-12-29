@@ -589,3 +589,163 @@ class TestShutdownMarker:
 
         assert len(opened_urls) == 1
         assert "launcher.html" in opened_urls[0]
+
+
+class TestConnectRemote:
+    """Tests for remote target validation and LauncherAPI.connect_remote."""
+
+    def test_parse_remote_target_valid_inputs(self):
+        from python.gui import _parse_remote_target
+
+        assert _parse_remote_target("192.168.1.100", "29185") == (
+            "http://192.168.1.100:29185",
+            "",
+        )
+        assert _parse_remote_target("server.local", "8080") == (
+            "http://server.local:8080",
+            "",
+        )
+        assert _parse_remote_target("https://server.local", "443") == (
+            "https://server.local:443",
+            "",
+        )
+        assert _parse_remote_target("::1", "29185") == ("http://[::1]:29185", "")
+        assert _parse_remote_target("[2001:db8::1]", "29185") == (
+            "http://[2001:db8::1]:29185",
+            "",
+        )
+
+    @pytest.mark.parametrize(
+        ("host", "port"),
+        [
+            ("127.0.0.1@evil.example", "29185"),
+            ("evil.example/foo", "29185"),
+            ("evil.example?key=x", "29185"),
+            ("http://user@evil.example", "29185"),
+            ("bad host", "29185"),
+            ("[::1", "29185"),
+            ("ftp://evil.example", "29185"),
+            ("", "29185"),
+            ("127.0.0.1", "29185/foo"),
+            ("127.0.0.1", "0"),
+            ("127.0.0.1", "65536"),
+            ("127.0.0.1", "abc"),
+        ],
+    )
+    def test_parse_remote_target_rejects_injection(self, host, port):
+        from python.gui import _parse_remote_target
+
+        base, err = _parse_remote_target(host, port)
+        assert base == ""
+        assert err in ("invalid host", "invalid port")
+
+    def test_no_redirect_handler_denies_redirects(self):
+        from python.gui import _NoRedirectHandler
+
+        assert (
+            _NoRedirectHandler().redirect_request(
+                None, None, 302, "", {}, "http://evil"
+            )
+            is None
+        )
+
+    def _mock_opener(self, monkeypatch, status=200):
+        """Return a list that records every Request passed to the mocked opener."""
+        import urllib.error
+
+        requests: list = []
+
+        def fake_open(req, timeout=5.0):
+            requests.append(req)
+            if status == 200:
+                resp = MagicMock()
+                resp.status = 200
+                return MagicMock(
+                    __enter__=MagicMock(return_value=resp),
+                    __exit__=MagicMock(return_value=False),
+                )
+            raise urllib.error.HTTPError(req.full_url, status, "err", {}, None)
+
+        monkeypatch.setattr(
+            "urllib.request.build_opener",
+            lambda *_handlers: MagicMock(open=MagicMock(side_effect=fake_open)),
+        )
+        return requests
+
+    def test_connect_remote_success_sets_flag_and_navigates(self, monkeypatch):
+        import threading
+
+        monkeypatch.setattr("python.gui._remote_connected", threading.Event())
+        monkeypatch.setattr("python.gui._window", MagicMock())
+        requests = self._mock_opener(monkeypatch, status=200)
+
+        assert LauncherAPI().connect_remote("192.168.1.50", "29185", "s3cret") == "ok"
+        assert requests[0].full_url == "http://192.168.1.50:29185/api/v1/health"
+        assert dict(requests[0].header_items())["X-api-key"] == "s3cret"
+        gui_module._window.load_url.assert_called_once_with(
+            "http://192.168.1.50:29185/gui/index.html?key=s3cret"
+        )
+        assert gui_module._remote_connected.is_set()
+
+    def test_connect_remote_401_is_rejected(self, monkeypatch):
+        import threading
+
+        monkeypatch.setattr("python.gui._remote_connected", threading.Event())
+        monkeypatch.setattr("python.gui._window", MagicMock())
+        self._mock_opener(monkeypatch, status=401)
+
+        assert (
+            LauncherAPI().connect_remote("192.168.1.50", "29185", "wrong")
+            == "error:invalid API key"
+        )
+        gui_module._window.load_url.assert_not_called()
+        assert not gui_module._remote_connected.is_set()
+
+    def test_connect_remote_rejects_invalid_host_before_network(self, monkeypatch):
+        import threading
+
+        monkeypatch.setattr("python.gui._remote_connected", threading.Event())
+        monkeypatch.setattr("python.gui._window", MagicMock())
+        requests = self._mock_opener(monkeypatch, status=200)
+
+        assert (
+            LauncherAPI().connect_remote("127.0.0.1@evil.example", "29185", "secret")
+            == "error:invalid host"
+        )
+        assert requests == []
+        gui_module._window.load_url.assert_not_called()
+
+    def test_connect_remote_handles_value_error(self, monkeypatch):
+        monkeypatch.setattr(
+            "urllib.request.build_opener",
+            MagicMock(
+                return_value=MagicMock(
+                    open=MagicMock(side_effect=ValueError("Invalid IPv6 URL"))
+                )
+            ),
+        )
+        assert LauncherAPI().connect_remote("[::1", "29185").startswith("error:")
+
+    def test_connect_remote_navigation_failure_clears_flag(self, monkeypatch):
+        import threading
+
+        monkeypatch.setattr("python.gui._remote_connected", threading.Event())
+        window = MagicMock()
+        window.load_url.side_effect = RuntimeError("nav failed")
+        monkeypatch.setattr("python.gui._window", window)
+        self._mock_opener(monkeypatch, status=200)
+
+        assert (
+            LauncherAPI().connect_remote("192.168.1.50", "29185") == "error:nav failed"
+        )
+        assert not gui_module._remote_connected.is_set()
+
+    def test_get_local_api_urls_uses_resolved_port(self, monkeypatch):
+        monkeypatch.setattr(gui_module, "API_URL", "http://127.0.0.1:29199")
+        monkeypatch.setattr(
+            gui_module, "GUI_URL", "http://127.0.0.1:29199/gui/index.html"
+        )
+        assert LauncherAPI().get_local_api_urls() == {
+            "api_url": "http://127.0.0.1:29199/api/v1/health",
+            "gui_url": "http://127.0.0.1:29199/gui/index.html",
+        }
