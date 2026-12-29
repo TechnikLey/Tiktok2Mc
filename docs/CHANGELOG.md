@@ -12,9 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - The application now prevents the Linux sudo password from being written to application logs.
+- Remote Connect now checks the entered address and blocks unexpected redirects, so your API key cannot be sent to a different server.
 
 ### Added
 
+- Remote Connect now supports `https://` addresses for secure connections and automatically uses the API port configured on your computer.
 - You can now turn the TikTok connection back on directly from the sidebar if it has been turned off.
 - A new tab in the dashboard lets you manage features that are already built into the tool (for example the Random feature).
 - The tool now saves your stream history on your computer. In the dashboard, you can see session overviews, leaderboards, and top viewers/gifts, including gifts, diamonds, and unique gifters.
@@ -80,6 +82,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `Start System` button now works when the launcher is opened directly from the installed app. It no longer reports that the start program is missing.
 - Shutdown now completes cleanly and much faster, instead of sometimes hanging, taking much longer than expected, or ending with a forced stop when not all parts of the tool were stopped cleanly.
 - Changing the API port now correctly updates the port used by the tool.
+- A wrong API key in Remote Connect now shows a clear error instead of claiming the connection succeeded while the dashboard stays locked.
+- Remote Connect now also works when opened in a regular browser, shows clear error messages, and no longer gets stuck on "Connecting...".
+- Connecting to a remote instance is no longer taken over when the local instance starts up in the background.
+- The remote address and API key are now remembered only after a connection succeeds, so failed attempts do not leave saved data behind.
+- A purely numeric API key no longer causes errors when connecting from another device.
+- Opening the dashboard with an API key in the address bar now removes only the key and keeps other link parameters intact.
 
 ---
 
