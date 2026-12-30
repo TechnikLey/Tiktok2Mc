@@ -27,7 +27,6 @@ Connect your TikTok Live stream to a Minecraft server. When viewers send gifts, 
 
 > [!NOTE]
 > The installer does **not** bundle `server.jar` or Java. On first start the tool downloads the Minecraft server version (default `26.4`) and, if no Java runtime is found, offers an automatic Java installation. Both only need an internet connection and happen once.
-> Heads-up for Minecraft **26.4**: freshly created `server.properties` files default to `white-list=true`. If viewers without a whitelist entry cannot join, set `white-list=false` in the instance's `server.properties`. This is a change by Mojang, not by the tool.
 
 ## Installation
 
@@ -63,12 +62,6 @@ All overlays are served through the central API at `http://127.0.0.1:29185`:
 |---------|-----|
 | Text overlay (default) | `http://127.0.0.1:29185/api/v1/overlay?overlay=default` |
 | Text overlay (chroma key) | `http://127.0.0.1:29185/api/v1/overlay?overlay=default&chroma=true` |
-| Timer (reference plugin) | `http://127.0.0.1:29185/api/v1/plugins/timer/overlay` |
-| Death Counter (reference plugin) | `http://127.0.0.1:29185/api/v1/plugins/death-counter/overlay` |
-| Win Counter (reference plugin) | `http://127.0.0.1:29185/api/v1/plugins/win-counter/overlay` |
-| Spotify Control (reference plugin) | `http://127.0.0.1:29185/api/v1/plugins/spotify-control/overlay` |
-
-> Plugin overlays are only available while the corresponding plugin is installed and enabled. Plugins are not bundled with the release — see [Plugins](./docs/GUIDE.md#plugins).
 
 **Real-time updates (SSE streams)** — for browser sources that need live updates without refresh:
 - Core overlay: `http://127.0.0.1:29185/api/v1/overlay/stream`

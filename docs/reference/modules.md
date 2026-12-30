@@ -34,7 +34,7 @@ SQLite persistence for stream analytics.
 Shared API key store — avoids circular imports between server.py and routes.
 
 - `get_api_key()` — Return the configured API key (empty string = auth disabled).
-- `set_api_key(key: str)` — Store the API key at startup.
+- `set_api_key(key: str | None)` — Normalize and store the configured API key at startup.
 
 ## `core.api.chatbot_status`
 
@@ -1058,6 +1058,7 @@ Unified logging and crash reporting system for TikTok2MC.
 
 - **class `CrashReporter`** — Generates structured JSON crash reports and tracks recurrence.
 - **class `Heartbeat`** — Periodic heartbeat for long-running processes.
+- `get_recent_unified_logs(limit: int=500)` — Return the most recent unified log entries (oldest first).
 - `initialize_logging(module_name: str, level: int=logging.INFO, log_to_file: bool=True)` — Initialize unified logging for a process entry point.
 - `get_recent_logs(count: int=100)` — Retrieve recent log lines from the circular buffer.
 - `install_global_exception_hook(module_name: str)` — Install sys.excepthook and (when available) threading.excepthook so every uncaught exception produces a crash report.

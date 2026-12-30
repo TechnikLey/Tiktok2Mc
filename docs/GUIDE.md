@@ -45,7 +45,7 @@ You cannot open the setup wizard from the Dashboard later; it only appears on fi
 Download `TikTok2MC-<version>-Windows-Setup.exe` from the [Releases page](https://github.com/TechnikLey/Tiktok2Mc/releases) and run it. The installer guides you through setup:
 
 - **Basic** — quick install with default settings
-- **Advanced** — choose which components to install (Plugins, Minecraft Server, Documentation), set GUI mode, Java path, and port
+- **Advanced** — choose which components to install (Minecraft Server, Documentation), set GUI mode, Java path, and port
 
 The installer is per-user: it places the tool in `%LOCALAPPDATA%\Programs\TikTok2MC` (no administrator/UAC prompt) and creates desktop and Start Menu shortcuts. Use Windows Add/Remove Programs to uninstall.
 
@@ -130,15 +130,6 @@ All main settings are in `config/config.yaml`. Open this file with any text edit
 2. **Your RCON password** — under `rcon.password`. Change this from the default to something secure. This password connects the tool to your Minecraft server. The tool will ask you to set one on first start if left empty.
 3. **Which features are enabled** — each section has `enabled: true` or `enabled: false`. **Core services** (RCON, GUI, Overlay, Update, Minecraft Server API, Shutdown) are enabled by default in `config.yaml`. **Plugins and comment commands** start disabled. Turn on only what you need.
 
-### Plugin-specific config files
-
-Each plugin (e.g. Timer, Spotify Control) has its own `config.yaml` inside its plugin directory (e.g., `plugins/timer/config.yaml`). You can edit these files to change plugin-specific behavior like colors, timers, and milestones.
-
-> [!TIP]
-> The Dashboard (web interface) provides a visual editor for all settings. You don't need to edit files by hand unless you prefer to.
-
-![Screenshot of the Dashboard configuration editor showing the section navigation and search bar](../images/Plugin_Config.png)
-
 ---
 
 ## Setup Wizard
@@ -190,6 +181,12 @@ Trigger:Command
 | `$` | Hook / Script | `$random` |
 | `>>` | Show text on your stream overlay | `>>New Follower!\|{user}\|5` |
 | `&` | Shell / system command | `&notepad.exe` (Windows) / `&notify-send "Done!"` (Linux) |
+
+**`!rc` suffix (vanilla via RCON):** Append `!rc` to a `/` command to send it through RCON instead of the datapack queue. This is useful when you need placeholders like `{user}` in a vanilla command.
+
+```
+7654:/say Welcome {user}! !rc
+```
 
 ### Simple examples
 
@@ -264,7 +261,7 @@ follow:>>New Follower!|{user} is now following you!|5
 16071:$random
 ```
 
-You can control which triggers are eligible in the Random hook's config file (`hooks/random/config.yaml`). Set `mode: deny-all` to exclude the listed triggers from the random pool, or `mode: allow-all` to only allow the listed triggers.
+`$random` is a **built-in** action (not a plugin/hook). Configure it in the Dashboard under **Built-ins**, or in `config/config.yaml` under `builtins.random`. Set `mode: deny-all` to exclude the listed triggers from the random pool, or `mode: allow-all` to only allow the listed triggers.
 
 To prevent infinite loops, chained triggers are limited to a depth of 3 — if a chain gets deeper (e.g. `$random` keeps picking a trigger that maps back to `$random`), the offending trigger is permanently banned for the session.
 
@@ -326,44 +323,26 @@ Each entry has an **event type** and a list of **actions** to run:
 ```yaml
 event_commands:
   minecraft.player_death:
-    - target: timer
-      command: pause
-    - target: spotify-control
+    - target: my-plugin
       command: pause
   minecraft.player_respawn:
-    - target: timer
+    - target: my-plugin
       command: resume
-  timer.zero:
-    - target: win-counter
-      command: add_win
-      args:
-        amount: 1
 ```
 
-**Available event types:**
+- **`target`** — the plugin name (from the plugin's `plugin.json` `name`).
+- **`command`** — a command the target plugin registers.
+- **`args`** — optional key/value arguments passed to the command.
+
+**Common event types** (plugins can also publish their own):
 - `minecraft.player_death` — a player dies
 - `minecraft.player_respawn` — a player respawns
 - `timer.started`, `timer.paused`, `timer.resumed`, `timer.reset` — timer state changes
 - `timer.tick`, `timer.zero`, `timer.milestone` — timer progress events
 - `server.started`, `server.stopping` — server lifecycle events
 
-**Available targets:**
-- `timer` — send commands to the Timer plugin
-- `spotify-control` — send commands to the Spotify plugin
-- `death-counter` — send commands to the Death Counter plugin
-- `win-counter` — send commands to the Win Counter plugin
-
-**Available commands per target:**
-
-| Target | Commands |
-|--------|----------|
-| timer | `start`, `pause`, `resume`, `reset`, `add_time`, `set_time`, `save_dims` |
-| spotify-control | `play`, `pause`, `next`, `previous`, `volume`, `volume_up`, `volume_down`, `shuffle`, `repeat`, `save`, `playtrack` |
-| win-counter | `add_win`, `remove_win`, `save_dims` |
-| death-counter | `player_death`, `add_death`, `reset`, `save_dims` |
-
 > [!NOTE]
-> `save_dims` is an internal command used by plugins to persist overlay window dimensions. It is registered by the timer, death-counter and win-counter plugins but not typically invoked manually.
+> Available targets and commands depend on the plugins you have installed. Check the plugin's own README/manifest for the commands it supports.
 
 The Event-Command Mapper can also be edited visually in the Dashboard.
 
@@ -392,7 +371,7 @@ Chat commands are configured in `data/comment_commands.yaml` (or via the **Comma
 
 1. **`#` group** — Minecraft commands via RCON. Only moderators and superfans can use it. **Disabled by default** (`comment_commands.enabled: false`).
 
-A second group for **Spotify control** (`$` prefix) ships as a commented example in the same file — uncomment it to let viewers control Spotify via chat.
+The default file also contains a commented plugin-command example (handler `plugin`) you can adapt for an installed plugin.
 
 ### Security
 
@@ -492,51 +471,16 @@ Each channel has its own circuit breaker: after repeated failed deliveries it pa
 
 ## Plugins
 
-Plugins are optional add-ons you can turn on or off. They are **not bundled with the release** anymore — the **Plugins** page shows the plugins found in your installation's `plugins/` folder. The reference plugins described below live in the repository under `src/plugins/`; copy a plugin folder into your installation's `plugins/` directory to use it. Built-in functions (like the Random hook) are managed on the **Built-ins** page instead.
+Plugins are optional add-ons you can turn on or off. They are **not bundled with the release** — the **Plugins** page shows the plugins found in your installation's `plugins/` folder. To use a plugin, place its folder into your installation's `plugins/` directory (the repository contains only developer example templates under `src/plugins/`). Built-in functions (like `$random`) are managed on the **Built-ins** page instead.
 
 ### How to enable a plugin
 
 1. Open the **Plugins** page in the Dashboard.
 2. Find the plugin you want and toggle it on.
-3. Some plugins have additional setup (see below).
+3. Some plugins have additional setup (check the plugin's own README/config).
 
 > [!NOTE]
-> Everything starts disabled **except** core services (RCON, GUI, Overlay, Update, Minecraft Server API, Shutdown — these are enabled by default in `config.yaml`). Only plugins and comment commands start disabled. Turn on only what you need.
-
-### Reference plugins
-
-These plugins ship in the repository (not in the release) and can be installed by copying their folder into `plugins/`:
-
-| Plugin | What it does | Overlay URL |
-|--------|-------------|-------------|
-| **Timer** | Countdown or count-up timer for your stream | `http://127.0.0.1:29185/api/v1/plugins/timer/overlay` |
-| **Death Counter** | Counts player deaths automatically | `http://127.0.0.1:29185/api/v1/plugins/death-counter/overlay` |
-| **Win Counter** | Tracks wins and losses | `http://127.0.0.1:29185/api/v1/plugins/win-counter/overlay` |
-| **Spotify Control** | Viewers control your Spotify via chat | `http://127.0.0.1:29185/api/v1/plugins/spotify-control/overlay` |
-
-### Timer
-
-A configurable timer for your stream. Can count down from a set time or count up from zero. Supports milestones, auto-start, looping, and an OBS overlay.
-
-[Timer Plugin — full documentation](../src/plugins/timer/README.md)
-
-### Death Counter
-
-Automatically detects player deaths and counts them. No setup needed beyond enabling. Supports milestones and an OBS overlay.
-
-[Death Counter Plugin — full documentation](../src/plugins/deathcounter/README.md)
-
-### Win Counter
-
-Tracks wins and losses with configurable milestones. Use the Event-Command Mapper to add wins automatically (e.g., when the timer hits zero).
-
-[Win Counter Plugin — full documentation](../src/plugins/wincounter/README.md)
-
-### Spotify Control
-
-Lets viewers control your Spotify playback through TikTok chat. Requires a Spotify Developer App (Client ID + Secret) and the `$` comment command group to be enabled.
-
-[Spotify Control Plugin — full documentation](../src/plugins/spotify/README.md)
+> Core services (RCON, GUI, Overlay, Update, Minecraft Server API, Shutdown) are enabled by default in `config.yaml`. Plugins and comment commands start disabled. Turn on only what you need.
 
 ---
 
@@ -548,14 +492,14 @@ Overlays are web pages you can add as a **Browser Source** in OBS Studio (or any
 
 There are two types of overlays:
 
-1. **Plugin overlays** — provided by installed plugins (e.g. Timer, Death Counter, Win Counter, Spotify Control). Each has its own URL.
+1. **Plugin overlays** — provided by installed plugins. Each plugin exposes its own URL (only available while that plugin is installed and enabled).
 2. **Core overlay** — displays text messages triggered by `>>` commands in `actions.mca`. Served at `http://127.0.0.1:29185/api/v1/overlay?overlay=default`.
 
 ### How to add an overlay to OBS
 
 1. In OBS, click the **+** under Sources and select **Browser Source**.
-2. Enter a name (like "Death Counter").
-3. Paste the plugin's overlay URL from the table above.
+2. Enter a name (for example "TikTok2Mc Overlay").
+3. Paste the overlay URL. For the core overlay use the URL shown below; for plugin overlays copy the URL shown on the plugin's page in the Dashboard (Plugins / Overlays).
 4. Set the width and height to match your stream resolution (1920x1080 for 1080p, 1280x720 for 720p).
 5. Click **OK**.
 
@@ -723,9 +667,6 @@ A: There is no fixed schedule. Updates come out when new features or fixes are r
 **Q: Can I use a different Minecraft version?**
 
 A: Yes. Use the Server Manager in the Dashboard to switch the version, or replace the `.jar` file in `server/default/`. The new server must support RCON and datapacks (most do). The default version is 26.4 (PaperMC).
-
-> [!NOTE]
-> Minecraft **26.4** uses `white-list=true` by default in freshly created `server.properties` files. If viewers without a whitelist entry cannot join your server, set `white-list=false` in `server/default/server.properties` (or the instance's `server.properties`) and restart the server. This comes from Mojang/Minecraft, not from the tool.
 
 > [!NOTE]
 > If an instance has no `server.jar` when you start it, the tool **downloads the configured version automatically** and places it in the instance's folder — you never have to copy jars around manually. After downloading a version in the Server Manager, it is also copied into every instance that uses it and is missing the file.
