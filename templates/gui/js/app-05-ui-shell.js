@@ -76,7 +76,7 @@ async function _closeWindowForShutdown() {
   }
 
   try { window.close(); } catch (_) {}
-  if (bridge && isLocalHost && typeof bridge.close_app === 'function') {
+  if (bridge && typeof bridge.close_app === 'function') {
     try { await bridge.close_app(); } catch (_) {}
   }
 }

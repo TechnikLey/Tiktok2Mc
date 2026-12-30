@@ -1011,6 +1011,11 @@ class ProcessSupervisor:
 
         if IS_WINDOWS:
             await self._spawn_windows(proc, cmd, cwd, env)
+        elif proc.shell:
+            # Shell processes (GUI) are desktop apps: keep a real PID so shutdown
+            # can terminate/kill them reliably (tmux/screen sessions may outlive a
+            # session kill on some Qt/WebKit setups).
+            await self._spawn_with_log(proc, cmd, cwd, env)
         elif self._session_tool == "tmux":
             await self._spawn_tmux(proc, cmd, cwd, env)
         elif self._session_tool == "screen":

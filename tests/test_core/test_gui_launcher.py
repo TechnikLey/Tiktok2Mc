@@ -33,6 +33,7 @@ try:
         LauncherAPI,
         _api_ready,
         _clear_shutdown_marker,
+        _shutdown_in_progress,
         _shutdown_pending,
         _write_shutdown_marker,
     )
@@ -565,6 +566,46 @@ class TestShutdownMarker:
         marker.write_text("9999999")
         monkeypatch.setattr("python.gui.SHUTDOWN_PENDING", marker)
         assert _shutdown_pending() is False
+
+    def test_shutdown_in_progress_false_without_state_file(self, monkeypatch, tmp_path):
+        monkeypatch.setattr("python.gui.SHUTDOWN_STATE_FILE", tmp_path / "missing.json")
+        assert _shutdown_in_progress() is False
+
+    def test_shutdown_in_progress_true_for_recent_shutdown(self, monkeypatch, tmp_path):
+        import json
+        import time
+
+        state = tmp_path / "shutdown_state.json"
+        state.write_text(
+            json.dumps({"phase": "CLEANUP", "timestamp": time.time()}),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr("python.gui.SHUTDOWN_STATE_FILE", state)
+        assert _shutdown_in_progress() is True
+
+    def test_shutdown_in_progress_false_for_stale_state(self, monkeypatch, tmp_path):
+        import json
+        import time
+
+        state = tmp_path / "shutdown_state.json"
+        state.write_text(
+            json.dumps({"phase": "EXITED", "timestamp": time.time() - 9999}),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr("python.gui.SHUTDOWN_STATE_FILE", state)
+        assert _shutdown_in_progress() is False
+
+    def test_shutdown_in_progress_false_for_running_state(self, monkeypatch, tmp_path):
+        import json
+        import time
+
+        state = tmp_path / "shutdown_state.json"
+        state.write_text(
+            json.dumps({"phase": "RUNNING", "timestamp": time.time()}),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr("python.gui.SHUTDOWN_STATE_FILE", state)
+        assert _shutdown_in_progress() is False
 
     def test_main_opens_launcher_when_marker_exists(self, monkeypatch, tmp_path):
         opened_urls = []

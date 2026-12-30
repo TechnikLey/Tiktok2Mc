@@ -131,6 +131,10 @@ _remote_connected = threading.Event()
 
 GUI_LOCKFILE = (ROOT_DIR / "tmp" / "gui.lock").resolve()
 SHUTDOWN_PENDING = (ROOT_DIR / "tmp" / "shutdown_pending").resolve()
+SHUTDOWN_STATE_FILE = (
+    ROOT_DIR / "data" / "diagnostics" / "shutdown_state.json"
+).resolve()
+_shutdown_watchdog_timer = None
 
 # ── TikTok webview login (docs/CHATBOT.md §5, Variante B) ──
 TIKTOK_LOGIN_URL = "https://www.tiktok.com/login"
@@ -649,12 +653,7 @@ class LauncherAPI:
 
     def close_app(self) -> str:
         """Destroy the GUI window immediately so the process exits."""
-        log.warning("close_app() called — destroying window")
-        if _window is not None:
-            try:
-                _window.destroy()
-            except Exception as e:  # webview teardown errors are best-effort
-                log.warning("Failed to destroy window: %s", e)
+        _destroy_window()
         return "closing"
 
     def _signal_supervisor_shutdown(self) -> bool:
@@ -1444,6 +1443,82 @@ def _shutdown_pending() -> bool:
         return False
 
 
+_SHUTDOWN_PHASES = frozenset(
+    {"SHUTDOWN_RUNNING", "CLEANUP", "EXITING", "EXITED", "ERROR"}
+)
+
+
+def _shutdown_in_progress(*, max_age: float = 120.0) -> bool:
+    """Return True when the supervisor has started shutting down.
+
+    ``ShutdownController`` writes ``data/diagnostics/shutdown_state.json`` as
+    soon as a shutdown request is accepted.  Watching it lets the GUI exit
+    even if the supervisor fails to terminate the pywebview process (for
+    example a Linux Qt GUI that outlives its tmux/screen session kill).
+
+    Args:
+        max_age: Ignore state files older than this many seconds so a stale
+            diagnostic from a previous run cannot close a freshly opened GUI.
+
+    Returns:
+        True when a recent shutdown phase is recorded in the diagnostics file.
+    """
+    try:
+        if not SHUTDOWN_STATE_FILE.is_file():
+            return False
+        data = json.loads(SHUTDOWN_STATE_FILE.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return False
+        phase = str(data.get("phase", ""))
+        timestamp = float(data.get("timestamp", 0.0))
+    except (OSError, ValueError, TypeError):
+        return False
+    return phase in _SHUTDOWN_PHASES and (time.time() - timestamp) <= max_age
+
+
+def _destroy_window() -> None:
+    """Destroy the pywebview window so the GUI process can exit cleanly."""
+    log.warning("close_app() called — destroying window")
+    if _window is not None:
+        try:
+            _window.destroy()
+        except Exception as e:  # webview teardown errors are best-effort
+            log.warning("Failed to destroy window: %s", e)
+
+
+def _check_shutdown_state_and_close() -> None:
+    """Close the GUI window when a supervisor shutdown is in progress."""
+    if _shutdown_in_progress():
+        log.warning("Supervisor shutdown detected — closing GUI window")
+        _destroy_window()
+
+
+def _start_linux_shutdown_watchdog() -> None:
+    """Poll the supervisor shutdown state from the Qt main thread on Linux.
+
+    Hooked to ``before_show`` so it runs synchronously on the Qt GUI thread
+    with an active QApplication and event loop. Using a Qt timer avoids
+    calling ``window.destroy()`` from a background thread, which is unsafe
+    with Qt's GUI thread affinity.
+    """
+    global _shutdown_watchdog_timer
+    try:
+        from PyQt6.QtCore import QTimer
+        from PyQt6.QtWidgets import QApplication
+
+        app = QApplication.instance()
+        if app is None:
+            return
+        timer = QTimer(app)
+        timer.setInterval(500)
+        timer.timeout.connect(_check_shutdown_state_and_close)
+        timer.start()
+        _shutdown_watchdog_timer = timer
+        log.debug("Linux Qt shutdown watchdog installed")
+    except Exception as exc:  # watchdog is best-effort; supervisor still stops GUI
+        log.debug("Linux Qt shutdown watchdog not installed: %s", exc)
+
+
 def main() -> None:
     """Start the pywebview launcher window.
 
@@ -1654,6 +1729,10 @@ def _open_window(url: str, is_launcher: bool = False) -> None:
         return True
 
     window.events.closing += _on_closing
+    if sys.platform == "linux":
+        # before_show fires synchronously on the Qt GUI thread (should_lock=True),
+        # so creating the QTimer here keeps Qt thread affinity intact.
+        window.events.before_show += _start_linux_shutdown_watchdog
     try:
         if sys.platform == "linux":
             _patch_pywebview_qt_permission_policy()

@@ -90,7 +90,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Opening the dashboard with an API key in the address bar now removes only the key and keeps other link parameters intact.
 - Remote Connect now loads the dashboard's styling, scripts and gift pictures properly, so the remote dashboard looks and works exactly like the local one.
 - The Overlays page now shows previews correctly when you are connected to another instance.
-- The Shutdown button now shuts down the connected instance when you are using Remote Connect.
+- The Shutdown button now shuts down the connected instance when you are using Remote Connect, and the window closes properly instead of getting stuck on "Shutting down...".
 - The Live Log now includes recent messages from before you connected, so you do not miss earlier activity.
 - The dashboard now opens correctly on Linux systems where it could fail to load before.
 
