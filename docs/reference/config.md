@@ -48,7 +48,7 @@ Controls which network interfaces the servers listen on. "127.0.0.1" — Local a
 
 ## `api_key`
 
-Optional API key for authentication when the server is exposed beyond localhost. When set, all non-localhost requests must include the header: X-API-Key: <your_api_key> Leave empty to disable authentication (safe when server_host is 127.0.0.1).
+Optional API key for authentication when the server is exposed beyond localhost. When set, all non-localhost requests must include the header: X-API-Key: <your_api_key> Leave empty to disable authentication (safe when server_host is 127.0.0.1). Changing this requires a full tool restart.
 
 **Default:** `""`
 

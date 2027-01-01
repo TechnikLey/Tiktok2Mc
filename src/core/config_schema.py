@@ -276,15 +276,15 @@ SECTIONS: tuple[ConfigSection, ...] = (
         desc_en="Optional API key for authentication when the server is exposed beyond localhost.",
         title_de="API-Schlüssel",
         desc_de="Optionaler API-Schlüssel für die Authentifizierung, wenn der Server über localhost hinaus erreichbar ist.",
-        yaml_header='# ---------------------------------------------------------------------------\n#  API KEY\n# ---------------------------------------------------------------------------\n# Optional API key for authentication when the server is exposed beyond\n# localhost.  When set, all non-localhost requests must include the header:\n#\n#   X-API-Key: <your_api_key>\n#\n# Leave empty to disable authentication (safe when server_host is 127.0.0.1).\napi_key: ""\n',
+        yaml_header='# ---------------------------------------------------------------------------\n#  API KEY\n# ---------------------------------------------------------------------------\n# Optional API key for authentication when the server is exposed beyond\n# localhost.  When set, all non-localhost requests must include the header:\n#\n#   X-API-Key: <your_api_key>\n#\n# Leave empty to disable authentication (safe when server_host is 127.0.0.1).\n# Changing this requires a full tool restart.\napi_key: ""\n',
         fields=(
             F(
                 path="api_key",
                 type="password",
                 default="",
                 advanced=True,
-                help_en="Optional API key for authentication. When set, all non-localhost requests must include the X-API-Key header. Leave empty to disable authentication.",
-                help_de="Optionaler API-Schlüssel für die Authentifizierung. Wenn gesetzt, müssen alle Nicht-Localhost-Anfragen den X-API-Key-Header enthalten. Lasse leer, um die Authentifizierung zu deaktivieren.",
+                help_en="Optional API key for authentication. When set, all non-localhost requests must include the X-API-Key header. Leave empty to disable authentication. Changing this requires a full tool restart.",
+                help_de="Optionaler API-Schlüssel für die Authentifizierung. Wenn gesetzt, müssen alle Nicht-Localhost-Anfragen den X-API-Key-Header enthalten. Lasse leer, um die Authentifizierung zu deaktivieren. Eine Änderung erfordert einen vollständigen Neustart des Tools.",
                 secret=True,
             ),
         ),

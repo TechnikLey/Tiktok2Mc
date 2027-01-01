@@ -102,6 +102,7 @@ server_host: "127.0.0.1"
 #   X-API-Key: <your_api_key>
 #
 # Leave empty to disable authentication (safe when server_host is 127.0.0.1).
+# Changing this requires a full tool restart.
 api_key: ""
 
 # ---------------------------------------------------------------------------

@@ -140,11 +140,16 @@ async def shutdown_now(request: Request):
         if client_host not in _LOCALHOSTS and get_api_key():
             identity = identity or "remote-api-key"
         else:
+            if client_host not in _LOCALHOSTS and not get_api_key():
+                detail = (
+                    "Remote shutdown requires a configured api_key. "
+                    "Set 'api_key' in config and fully restart the tool. "
+                    f"(Auth detail: {reason})"
+                )
+            else:
+                detail = f"Shutdown request rejected: {reason}"
             _log_and_audit(request, reason=f"rejected:{reason}")
-            raise HTTPException(
-                status_code=403,
-                detail=f"Shutdown request rejected: {reason}",
-            )
+            raise HTTPException(status_code=403, detail=detail)
     ctrl = get_shutdown_controller()
     req = ctrl.request_shutdown(
         reason=ShutdownReason.USER_REQUEST,

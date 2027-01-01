@@ -1178,6 +1178,7 @@ class ConfigEditor {
       const newRcon = (this.data || {}).rcon || {};
       const rconPasswordSet = !oldRcon.password && newRcon.password;
       const serverHostChanged = (this.original || {}).server_host !== (this.data || {}).server_host;
+      const apiKeyChanged = String((this.original || {}).api_key ?? '') !== String((this.data || {}).api_key ?? '');
 
       // Persist config_advanced into the saved file
       this.data.config_advanced = this._advancedMode;
@@ -1190,10 +1191,14 @@ class ConfigEditor {
       if (rconPasswordSet) {
         await postJSON('/server/restart', {});
       }
-      if (serverHostChanged) {
+      if (serverHostChanged || apiKeyChanged) {
         showRestartDialog(
-          I18N.t('editor.serverHostRestartTitle'),
-          I18N.t('editor.serverHostRestartMessage')
+          serverHostChanged
+            ? I18N.t('editor.serverHostRestartTitle')
+            : I18N.t('editor.apiKeyRestartTitle'),
+          serverHostChanged
+            ? I18N.t('editor.serverHostRestartMessage')
+            : I18N.t('editor.apiKeyRestartMessage')
         );
         return;
       }
