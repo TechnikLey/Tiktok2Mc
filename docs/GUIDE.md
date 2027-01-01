@@ -431,8 +431,6 @@ The Chatbot is an **optional** bot that posts automatic messages in your TikTok 
 > [!WARNING]
 > **The chatbot is a beta feature.** Automated messages are a grey area in TikTok's terms of service — your account can be banned. Use a dedicated bot account, never your main account.
 
-Implementation details, security notes and open beta items live in `docs/plans/CHATBOT.md`.
-
 ### Setup
 
 1. Open the **Chatbot** tab and confirm the beta warning (shown once).
