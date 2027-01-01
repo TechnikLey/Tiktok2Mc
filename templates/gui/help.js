@@ -766,8 +766,10 @@
     if (msg) {
       if (status === 401) return msg[lang] + ' ' + _err.auth[lang];
       if (status >= 500) return msg[lang] + ' ' + _err.seeLog[lang];
+      if (detail) return detail;
       return msg[lang] + ' ' + _err.retry[lang];
     }
+    if (detail) return detail;
     return _err.operationFailed[lang] + ' ' + _err.seeLog[lang];
   }
 
