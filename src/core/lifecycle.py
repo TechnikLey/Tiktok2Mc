@@ -1454,9 +1454,10 @@ class ProcessSupervisor:
             "close_fds": False if os.name == "nt" else True,
         }
         if os.name == "nt":
-            CREATE_NEW_PROCESS_GROUP = 0x00000200
-            DETACHED_PROCESS = 0x00000008
-            kwargs["creationflags"] = CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS
+            # Match GUI launcher behavior: suppress console window without creating
+            # a detached/empty terminal for console-subsystem builds.
+            CREATE_NO_WINDOW = 0x08000000
+            kwargs["creationflags"] = CREATE_NO_WINDOW
         else:
             kwargs["start_new_session"] = True
         subprocess.Popen(cmd, **kwargs)
