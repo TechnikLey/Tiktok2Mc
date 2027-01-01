@@ -77,7 +77,10 @@ async def get_chatbot_session():
 
 @router.put("/chatbot/session", response_model=ChatbotSessionResponse)
 async def update_chatbot_session(body: ChatbotSessionUpdateRequest):
-    """Encrypt and store new session credentials (manual login, CHATBOT.md §4)."""
+    """Encrypt and store new session credentials (manual login).
+
+    See docs/plans/CHATBOT.md §4 for the manual login flow.
+    """
     try:
         info = save_chatbot_session(body.session_id, body.tt_target_idc)
     except SessionValidationError as e:

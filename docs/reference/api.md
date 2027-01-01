@@ -80,7 +80,7 @@ All 169 registered endpoints on the `/api/v1` router. Interactive OpenAPI docs a
 | PUT | `/api/v1/chatbot/config` | Persist the chatbot config and ask the bridge to hot-reload it |
 | DELETE | `/api/v1/chatbot/session` | Remove stored session credentials |
 | GET | `/api/v1/chatbot/session` | Secret-free info about the stored TikTok session credentials |
-| PUT | `/api/v1/chatbot/session` | Encrypt and store new session credentials (manual login, CHATBOT |
+| PUT | `/api/v1/chatbot/session` | Encrypt and store new session credentials (manual login) |
 | GET | `/api/v1/chatbot/status` | Last known chatbot status reported by the bridge (None if stale) |
 
 ## Comment Commands

@@ -292,7 +292,7 @@ class ChatbotEditor {
     document.getElementById('cb-session-steps')?.classList.toggle('hidden');
   }
 
-  /* ─── Webview login (desktop app only, CHATBOT.md §5) ─── */
+  /* ─── Webview login (desktop app only, docs/plans/CHATBOT.md §4) ─── */
 
   /** Return whether the pywebview login bridge is available. */
   _hasWebviewLogin() {

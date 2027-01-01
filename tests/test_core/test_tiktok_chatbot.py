@@ -366,7 +366,7 @@ class TestStatus:
 
 
 # ---------------------------------------------------------------------------
-# Session application (Phase 4, docs/CHATBOT.md §4)
+# Session application (docs/plans/CHATBOT.md §4)
 # ---------------------------------------------------------------------------
 
 

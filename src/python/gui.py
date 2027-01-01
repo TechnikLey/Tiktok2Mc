@@ -136,7 +136,7 @@ SHUTDOWN_STATE_FILE = (
 ).resolve()
 _shutdown_watchdog_timer = None
 
-# ── TikTok webview login (docs/CHATBOT.md §5, Variante B) ──
+# ── TikTok webview login (docs/plans/CHATBOT.md §4, Variante B) ──
 TIKTOK_LOGIN_URL = "https://www.tiktok.com/login"
 TIKTOK_LOGIN_TIMEOUT_S = 300.0
 _login_lock = threading.Lock()

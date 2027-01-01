@@ -1,6 +1,6 @@
 """TikTok chatbot — sends messages to the connected TikTok live room.
 
-The bot is a first-party core module (see docs/CHATBOT.md §6).  It
+The bot is a first-party core module (see docs/plans/CHATBOT.md §5).  It
 
 * reads its own config file (``config/chatbot.yaml``),
 * subscribes to ``tiktok.gift`` / ``tiktok.follow`` / ``tiktok.join`` /
@@ -265,7 +265,7 @@ class TikTokChatbot:
         self.publish_status()
 
     # ------------------------------------------------------------------
-    # Session (Phase 4, docs/CHATBOT.md §4)
+    # Session (docs/plans/CHATBOT.md §4)
     # ------------------------------------------------------------------
 
     def apply_session_to_client(self, client: Any) -> bool:

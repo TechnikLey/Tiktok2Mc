@@ -277,7 +277,7 @@ Chatbot configuration, session and status endpoints.
 - `async get_chatbot_config()` — Return the chatbot config; defaults when no file exists yet.
 - `async update_chatbot_config(body: ChatbotConfigUpdateRequest)` — Persist the chatbot config and ask the bridge to hot-reload it.
 - `async get_chatbot_session()` — Secret-free info about the stored TikTok session credentials.
-- `async update_chatbot_session(body: ChatbotSessionUpdateRequest)` — Encrypt and store new session credentials (manual login, CHATBOT.md §4).
+- `async update_chatbot_session(body: ChatbotSessionUpdateRequest)` — Encrypt and store new session credentials (manual login).
 - `async delete_chatbot_session()` — Remove stored session credentials.
 - `async get_chatbot_status()` — Last known chatbot status reported by the bridge (None if stale).
 
