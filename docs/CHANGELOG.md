@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When you change the API key in Settings, the tool now asks for a restart so the new key is used.
+- Trying to shut down the tool from Remote Connect without an API key now shows a clear message explaining what to do, instead of a confusing error.
 - The Minecraft Console no longer stays shown as connected after the Minecraft server has been shut down. If the connection is lost, the console now switches back to disconnected instead of only failing when you send a command. After a server restart from the dashboard, the console reconnects automatically once the server is back up.
 - Slower PCs no longer trigger a server restart before the initial startup has fully completed, which previously resulted in a false error being reported even though the server was functioning correctly.
 - The Minecraft server no longer remains running and becomes unresponsive after the tool is shut down.
