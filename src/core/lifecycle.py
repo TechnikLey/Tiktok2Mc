@@ -1428,13 +1428,31 @@ class ProcessSupervisor:
             RuntimeError: When no restart command was configured.
         """
         import subprocess
+        import sys
 
         cmd = self._restart_command
         if not cmd:
             raise RuntimeError("No restart command configured")
         env = os.environ.copy()
+        if getattr(sys, "frozen", False):
+            # PyInstaller 6+ bootloader: reset inherited extraction/runtime state so
+            # the restarted executable boots like a fresh launch (avoids missing bundled
+            # modules such as _multiprocessing in the child process on Windows).
+            env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+            for key in ("_MEIPASS2", "PYTHONHOME", "PYTHONPATH"):
+                env.pop(key, None)
+            for key in list(env):
+                if key.startswith("_PYI_"):
+                    env.pop(key, None)
         cwd = self._restart_cwd or os.getcwd()
-        kwargs: dict[str, Any] = {"cwd": cwd, "env": env}
+        kwargs: dict[str, Any] = {
+            "cwd": cwd,
+            "env": env,
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "close_fds": False if os.name == "nt" else True,
+        }
         if os.name == "nt":
             CREATE_NEW_PROCESS_GROUP = 0x00000200
             DETACHED_PROCESS = 0x00000008
