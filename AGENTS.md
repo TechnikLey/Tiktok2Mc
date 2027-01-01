@@ -165,8 +165,9 @@ Working rules:
 - **Run tests after changes** (see §7 priority); resolve failures before moving on.
 - **Developer docs live in the source:** document public modules, classes and functions with docstrings (no separate developer manual). This AGENTS.md is the workflow guide; `docs/reference/*.md` is generated (`python build.py docs`) and never hand-edited. Keep the `.mca` spec in sync.
 - **Never edit generated files:** `mca-language-server/mca-spec.json` (regenerate: `python build.py spec`), `docs/reference/*.md` (regenerate: `python build.py docs`), `docs/api-html/` (regenerate: `python build.py docs-html`; gitignored), `build/`, `data/backups/`.
-- **No new dependencies without reason** — check `requirements.txt`/`package.json` first.
+- **No new dependencies without reason** - check `requirements.txt`/`package.json` first.
 - **Ask before** touching live-stream behavior, config migration, or release packaging.
+- **`docs/CHANGELOG.md` is user-controlled:** never stage, commit, or push changes that include `docs/CHANGELOG.md` unless the user explicitly asks for that commit.
 
 Change checklists:
 - **API change:** Pydantic model (`api/models.py`) → route (`routes/`) → register in `routes/__init__.py` → tests in `tests/test_api/`.
