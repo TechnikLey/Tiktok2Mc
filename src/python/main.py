@@ -4417,9 +4417,8 @@ async def run_bot():
         client = create_client(ctx.tiktok_user)
         ctx.tiktok_client = client
 
-        # Connect exactly the way the proven-working reference does
-        # (AI_HANDOVER §2 / §8A option 3): TikTokLive's thread-blocking
-        # `client.run()` builds its own event loop inside this worker thread
+        # Connect using TikTokLive's thread-blocking `client.run()`, which
+        # builds its own event loop inside this worker thread
         # and serves it (`run_until_complete(client.connect())`) until the
         # WebSocket closes — no set_event_loop, no loop.close(), no watchdog,
         # no wrapper around the run call. The loop is captured in on_connect
