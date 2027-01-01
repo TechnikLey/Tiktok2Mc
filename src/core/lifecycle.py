@@ -428,6 +428,8 @@ class ProcessSupervisor:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._session_tool: str | None = None
         self._linux_sessions: list[str] = []
+        self._restart_command: list[str] | None = None
+        self._restart_cwd: str | None = None
         self._runtime_dir = (get_root_dir() / "core" / "runtime").resolve()
         self._runtime_dir.mkdir(parents=True, exist_ok=True)
         self.shutdown_delay = 30.0
@@ -528,15 +530,24 @@ class ProcessSupervisor:
         *,
         session_tool: str | None = None,
         api_base_url: str = "",
+        restart_command: list[str] | None = None,
+        restart_cwd: str | None = None,
     ) -> None:
         """Set the session tool and API base URL used for child processes.
 
         Args:
             session_tool: ``tmux``, ``screen`` or ``None`` to spawn direct children.
-            api_base_url: URL children use to reach the control plane."""
+            api_base_url: URL children use to reach the control plane.
+            restart_command: Full command argv used to spawn a fresh process for a
+                full restart. When set, ``restart()`` performs a full process restart.
+            restart_cwd: Working directory for the restarted process."""
 
         self._session_tool = session_tool
         self._api_base_url = api_base_url
+        if restart_command is not None:
+            self._restart_command = list(restart_command)
+        if restart_cwd is not None:
+            self._restart_cwd = restart_cwd
 
     # ------------------------------------------------------------------
     # Process registration
@@ -1410,12 +1421,81 @@ class ProcessSupervisor:
         self.state = SupervisorState.RUNNING
         log.info("[SUPERVISOR] Restart complete")
 
+    def _spawn_replacement_process(self) -> None:
+        """Spawn a replacement supervisor process for a full restart.
+
+        Raises:
+            RuntimeError: When no restart command was configured.
+        """
+        import subprocess
+
+        cmd = self._restart_command
+        if not cmd:
+            raise RuntimeError("No restart command configured")
+        env = os.environ.copy()
+        cwd = self._restart_cwd or os.getcwd()
+        kwargs: dict[str, Any] = {"cwd": cwd, "env": env}
+        if os.name == "nt":
+            CREATE_NEW_PROCESS_GROUP = 0x00000200
+            DETACHED_PROCESS = 0x00000008
+            kwargs["creationflags"] = CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS
+        else:
+            kwargs["start_new_session"] = True
+        subprocess.Popen(cmd, **kwargs)
+        log.info("[SUPERVISOR] Spawned replacement process: %s", cmd)
+
+    async def _full_process_restart(self) -> None:
+        """Restart the whole tool process.
+
+        Keeps the GUI shell alive so the window can show the restart overlay and
+        reconnect to the new process. Stops backend children and the API server,
+        spawns a fresh supervisor process, then exits this process.
+        """
+        log.info("[SUPERVISOR] Full process restart requested")
+        self.state = SupervisorState.RESTARTING
+
+        # Notify GUI before API goes down.
+        try:
+            from core.api.eventbus import event_bus
+
+            await event_bus.publish("server.restarting", {"version": None})
+        except Exception as exc:
+            log.debug("[SUPERVISOR] Could not publish restarting event: %s", exc)
+
+        # Give SSE/event delivery a moment to flush.
+        await asyncio.sleep(0.3)
+
+        # Stop backend children, keep GUI alive for reconnect overlay.
+        await self.stop_all(keep_shell=True, graceful_timeout=5.0, force_timeout=5.0)
+
+        # Release API port for the replacement process.
+        await self.stop_api_server(timeout=5.0)
+
+        # Spawn replacement before exiting.
+        self._spawn_replacement_process()
+
+        self.state = SupervisorState.COMPLETE
+        if self._shutdown_complete_event is not None:
+            self._shutdown_complete_event.set()
+
+        log.info("[SUPERVISOR] Exiting current process for full restart")
+        await asyncio.sleep(0.2)
+        os._exit(0)
+
     async def restart(self) -> None:
-        """Public restart command: shutdown and restart backend, keep GUI alive."""
+        """Public restart command.
+
+        Performs a full process restart when a restart command is configured
+        (re-reads config, rebinds API/ports, restarts all services). Falls back
+        to a soft backend-only restart when no restart command is available.
+        """
         self._assert_state(
             {SupervisorState.IDLE, SupervisorState.STARTING, SupervisorState.RUNNING},
             "restart",
         )
+        if self._restart_command:
+            await self._full_process_restart()
+            return
         await self.shutdown(restart=True)
 
     async def full_exit(self) -> None:

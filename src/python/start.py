@@ -613,8 +613,20 @@ else:
 # -----------------------------
 # Supervisor setup
 # -----------------------------
+def _build_restart_command() -> list[str]:
+    """Build the command used to spawn a fresh supervisor process for full restarts."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, *sys.argv[1:]]
+    return [sys.executable, *sys.argv]
+
+
 supervisor = get_supervisor()
-supervisor.configure(session_tool=SESSION_TOOL, api_base_url=_API_BASE_URL)
+supervisor.configure(
+    session_tool=SESSION_TOOL,
+    api_base_url=_API_BASE_URL,
+    restart_command=_build_restart_command(),
+    restart_cwd=str(ROOT_DIR),
+)
 
 # Forensic diagnostics directory (persists across restarts, unlike core/runtime/)
 DIAGNOSTICS_DIR = (ROOT_DIR / "data" / "diagnostics").resolve()
