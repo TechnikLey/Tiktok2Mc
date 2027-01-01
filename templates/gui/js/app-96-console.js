@@ -65,10 +65,15 @@ function connectLogStream() {
         // to re-enable or keep the TikTok connection disabled.
         showTiktokFailedDialog(payload.max_fails || 1);
         liveLog.add(
-          (payload.reason || '') + ' — ' + I18N.t('dialog.tiktokFailed.title'),
+          (payload.reason || '') + ' - ' + I18N.t('dialog.tiktokFailed.title'),
           'warning',
           'tiktok'
         );
+      } else if (type === 'system.tiktok_toggle') {
+        if (typeof payload.connected === 'boolean') {
+          _tiktokConnectDisabled = !payload.connected;
+        }
+        _updateTiktokStatusDisplay();
       } else if (type.startsWith('tiktok.')) {
         // Test triggers (trigger tester / external simulations) must never
         // count as proof of an active live connection.
