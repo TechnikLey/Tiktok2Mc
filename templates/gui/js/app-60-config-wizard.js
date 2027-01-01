@@ -246,7 +246,12 @@ async function wizardSave() {
 /** Show the full-screen restart overlay. */
 function _showRestartOverlay() {
   _stopDashboardPolling();
-  if (_sseSource) { _sseSource.close(); _sseSource = null; }
+  // Keep the SSE/log stream connected so we can receive the supervisor's
+  // server.started event and reload automatically. Closing it here would
+  // deadlock the restart wait (see _waitForRestartCompletion fallback).
+  if (!_sseSource) {
+    connectLogStream();
+  }
   const card = document.querySelector('#restart-dialog .wizard-card');
   if (card) {
     card.innerHTML = '<h2 style="border:none;padding:0;">' + I18N.t('wizard.restarting') + '</h2><p class="muted">' + I18N.t('wizard.restartWait') + '</p>';
@@ -283,10 +288,33 @@ async function triggerRestart() {
 /** Wait for a restart to complete, resolving early on a matching SSE event and otherwise timing out. */
 function _waitForRestartCompletion(timeoutMs = 90000) {
   const start = Date.now();
+  let fallbackReloadRequested = false;
   const timer = setInterval(() => {
     if (!_restartPending) {
       clearInterval(timer);
       return;
+    }
+    // Keep the log/SSE stream alive so server.started can be received.
+    if (!_sseSource) {
+      connectLogStream();
+    }
+    // Fallback: backend restart keeps the API alive, but the SSE
+    // server.started event can be missed during reconnect races.
+    // After the restart had time to finish, reload once the API is healthy.
+    if (!fallbackReloadRequested && Date.now() - start > 20000) {
+      fallbackReloadRequested = true;
+      fetch(API + '/status', { headers: _withApiKey({}), cache: 'no-store' })
+        .then(r => {
+          if (r.ok && _restartPending) {
+            clearInterval(timer);
+            _restartPending = false;
+            updateRestartBanner();
+            window.location.reload();
+          } else {
+            fallbackReloadRequested = false;
+          }
+        })
+        .catch(() => { fallbackReloadRequested = false; });
     }
     if (Date.now() - start > timeoutMs) {
       clearInterval(timer);

@@ -107,8 +107,9 @@ function connectLogStream() {
     }
     if (_sseReconnectTimer) clearTimeout(_sseReconnectTimer);
     _sseReconnectTimer = setTimeout(() => {
-      // Don't reconnect if we're shutting down or restarting.
-      if (_shutdownCountdownInterval || _restartPending) return;
+      // Don't reconnect during shutdown. During a restart we must reconnect
+      // so the server.started event can clear the restart overlay.
+      if (_shutdownCountdownInterval) return;
       connectLogStream();
     }, _sseReconnectDelay);
     // Exponential backoff up to 10s.
