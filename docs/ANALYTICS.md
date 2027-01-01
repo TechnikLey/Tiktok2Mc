@@ -1,15 +1,20 @@
-# Analytics-Tracking
+# Analytics & Sessions — Datenmodell
 
-> **Status:** Implementiert (Kern umgesetzt am 2026-12-05; Burst-Test/GUI-Erweiterungen nachgezogen). Ursprüngliche Planung festgehalten am 2026-11-12.
->
-> **Entscheidung:** Kein Minuten-Zeitverlauf und keine abgeleiteten Kennzahlen
-> (Durchschnittswerte, Quoten, Umsatz pro Zuschauer usw.).
+Referenz für das umgesetzte Analytics-System. Die Nutzer-Doku steht in
+[`GUIDE.md`](./GUIDE.md), die Konfigurationsschlüssel in
+[`docs/reference/config.md`](./reference/config.md) und
+`defaults/config.yaml`. Implementierung: `src/core/analytics/` (`aggregator.py`,
+`store.py`, `config.py`), `src/core/api/services/analytics.py`,
+`src/core/api/routes/analytics.py` und `src/core/api/routes/sessions.py`.
+
+**Entscheidung:** Kein Minuten-Zeitverlauf und keine abgeleiteten Kennzahlen
+(Durchschnittswerte, Quoten, Umsatz pro Zuschauer usw.).
 
 ---
 
 ## 1. Ziel
 
-Mehr Daten aus dem TikTok-Livestream erfassen, ohne bei langen Streams, vielen
+Daten aus dem TikTok-Livestream erfassen, ohne bei langen Streams, vielen
 Zuschauern oder hohen Event-Raten den Bridge-Prozess zu blockieren oder
 unnötig Speicherplatz zu verbrauchen.
 
@@ -22,9 +27,7 @@ Grundprinzip:
 
 ---
 
-## 2. Aktueller Stand
-
-Umgesetzt:
+## 2. Speicherorte
 
 - `data/analytics.sqlite3`: SQLite-Datenbank für Session-Summen, Per-Zuschauer-,
   Per-Gift- und Roh-Event-Details, Top-Listen, Aggregate und Retention.
@@ -147,7 +150,7 @@ Zuschauer-/Gift-Details deaktiviert sind.
 
 ---
 
-## 4. Nicht Teil des Plans
+## 4. Bewusst nicht umgesetzt
 
 - **Kein Minuten-Zeitverlauf** und keine Aktivitäts-Charts.
 - **Keine abgeleiteten Kennzahlen**, z. B.:
@@ -157,19 +160,14 @@ Zuschauer-/Gift-Details deaktiviert sind.
   - Umsatz pro Zuschauer
   - Gifts pro Zuschauer
 
-Diese Werte können später ergänzt werden, sind aber ausdrücklich nicht
-Bestandteil dieser Umsetzung.
-
 ---
 
 ## 5. Speicherung
 
 ### 5.1 SQLite
 
-Neue Datei: `data/analytics.sqlite3`
-
-`sqlite3` ist in der Standardbibliothek enthalten; es wird keine neue
-Abhängigkeit benötigt.
+Datei: `data/analytics.sqlite3` (`sqlite3` aus der Standardbibliothek, keine
+zusätzliche Abhängigkeit).
 
 Tabellen:
 
@@ -183,6 +181,7 @@ Tabellen:
 | `gift_lifetime` | All-Time-Werte pro Gift |
 | `daily_rollup` | Tageswerte |
 | `raw_events` | optionales Roh-Event-Log |
+| `analytics_meta` | interne Metadaten (z. B. Schema-Version) |
 
 Einstellungen:
 
@@ -291,6 +290,7 @@ Verhalten:
 
 - `GET /sessions` → Session-Summaries und Pagination
 - `GET /sessions/{session_id}` → Details, Top-Listen und Zuschauer/Gifts
+- `GET /sessions/{session_id}/viewers` → paginierte Zuschauerliste der Session
 - `GET /sessions/report` → Markdown-Bericht mit Top-Listen
 - `GET /analytics/leaderboard` → All-Time-Leaderboards
 
@@ -306,29 +306,3 @@ Keine Timeline- und keine Kennzahlen-Endpunkte.
 - All-Time-Leaderboards
 - Einstellungen für Store-Umfang und Retention
 - Revenue-Ansicht: zusätzlich Gift-Anzahl, Diamanten und Unique-Gifter
-
----
-
-## 10. Umsetzungsreihenfolge
-
-1. SQLite-Schema, Migration und Config-Defaults.
-2. `SessionAggregator` + Flush-/Retention-Worker in der Bridge.
-3. Service/API: Summary, Detail-Endpoint, Top-Listen, Pagination.
-4. GUI: Session-Detail, Top-Listen, All-Time, Einstellungen.
-5. Tests: Burst-Simulation, Retention-Cleanup, Config-Toggles, Migration,
-   API-Pagination.
-6. Benchmark: viele Events in kurzer Zeit und viele Unique-Viewer.
-
----
-
-## 11. Test- und Abnahmekriterien
-
-- Combo-Gifts zählen korrekt als Einheiten.
-- Likes roh und gezählt weichen bei aktivem Rate-Limit korrekt voneinander ab.
-- Unbekannte User werden nicht verworfen.
-- Top-Listen funktionieren auch ohne vollständige Detail-Speicherung.
-- Retention löscht nur die konfigurierten Stufen.
-- `enabled: false` erzeugt keine Analytics-Schreibvorgänge.
-- Ein voller Writer-Puffer blockiert den Event-Loop nicht.
-- Sessions-Tab, Session-Details und Markdown-Export lesen dieselben SQLite-Daten.
-- Ein Burst-Test mit vielen Events bleibt ohne Speicher- oder CPU-Ausreißer.

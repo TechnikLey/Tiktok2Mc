@@ -148,7 +148,7 @@ def _assemble_versioned_release(
 ) -> dict[str, object]:
     """Convert the freshly built flat release tree into the P3a layout.
 
-    Steps (see ``docs/plans/p3a-update-architecture.md`` §9):
+    Steps (see ``src/core/update_engine/`` and ``tools/update_test/README.md``):
 
     1. Move the program content (``core/``) into
        ``app-<tool_version>/``; the root keeps the *deliverable* shells
