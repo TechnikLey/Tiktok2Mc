@@ -148,7 +148,7 @@ All options are documented inline in `config/config.yaml`; the most commonly adj
 | `rcon.http_command_api` | `false` by default. Required for the dashboard **Console** tab to send commands; direct commands bypass the bridge's RCON queue and throttling. |
 | `shell_actions` | `timeout_seconds` and `max_concurrent` limits for `&` shell actions. |
 | `port_policy` | Auto-resolve port conflicts (`auto_resolve`, `session_only`, `max_offset`). |
-| `server_host` | Bind address of the API **and** target host for the bridge's RCON connection (default `127.0.0.1`). |
+| `server_host` | Bind address of the API **and** target host for the bridge's RCON connection (default `127.0.0.1`). Changing it requires a full tool restart. |
 | `outbound` | Forward live events to external HTTP endpoints such as Discord webhooks. |
 
 Changes to `config.yaml` and `data/actions.mca` made in a text editor are picked up automatically while the tool is running (hot reload); broken files keep the last working version active and show a warning in the dashboard.

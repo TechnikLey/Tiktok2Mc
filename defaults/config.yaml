@@ -88,6 +88,8 @@ api:
 #   "0.0.0.0"    — Allow access from other devices on your network
 #   "<IP>"       — Bind to a specific network interface
 #
+# Changing this requires a full tool restart.
+#
 # Interactive API documentation: http://localhost:<api.port>/docs
 server_host: "127.0.0.1"
 

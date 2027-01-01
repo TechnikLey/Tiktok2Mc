@@ -42,7 +42,7 @@ The central API server address and port. Interactive API documentation: http://l
 
 ## `server_host`
 
-Controls which network interfaces the servers listen on. "127.0.0.1" — Local access only (default, safe) "0.0.0.0" — Allow access from other devices on your network "<IP>" — Bind to a specific network interface Interactive API documentation: http://localhost:<api.port>/docs
+Controls which network interfaces the servers listen on. "127.0.0.1" — Local access only (default, safe) "0.0.0.0" — Allow access from other devices on your network "<IP>" — Bind to a specific network interface Changing this requires a full tool restart. Interactive API documentation: http://localhost:<api.port>/docs
 
 **Default:** `"127.0.0.1"`
 
