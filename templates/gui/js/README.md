@@ -1,6 +1,6 @@
 # Dashboard controller parts
 
-`templates/gui/app.js` is only the bootstrap. It loads last and calls `init()`.
+`templates/gui/js/app.js` is only the bootstrap. It loads last and calls `init()`.
 The controller itself is split into ordered classic scripts under this directory.
 `index.html` defines the load order; do not use `defer`, `async`, or
 `type="module"`.
@@ -10,6 +10,7 @@ The controller itself is split into ordered classic scripts under this directory
 | File | Responsibility |
 |---|---|
 | `app-00-core.js` | API base URL, shared state, API-key handling, `fetchJSON`/`postJSON`/`putJSON`, error helpers |
+| `app-04-gui-prefs.js` | GUI preferences (`guiPrefs`), theme/language/density, tab visibility & order, export/import |
 | `app-05-ui-shell.js` | Shutdown countdown, TikTok failure dialog, confirm/prompt dialogs |
 | `app-10-live-log.js` | `LiveLog`, `log`, `CrashReports`, `showToast` |
 | `app-15-dashboard.js` | Health/status polling, live stats, plugin status, hook widgets |
@@ -29,6 +30,7 @@ The controller itself is split into ordered classic scripts under this directory
 | `app-85-reaction-editor.js` | `ReactionEditor` |
 | `app-90-comment-commands-editor.js` | `CommentCommandsEditor` |
 | `app-92-editor-lifecycle.js` | Editor instances, dirty state, close guard, save/discard all |
+| `app-93-diagnostics.js` | Diagnostics view: health, metrics, event trace, manifest checks, crash history |
 | `app-94-updates.js` | Update checks, apply/notification, tool update. The update-button wiring is at the end of this file. |
 | `app-96-console.js` | SSE log stream, console/terminal, diagnostics |
 | `app-97-navigation.js` | Sidebar, view switching, theme, language buttons |
