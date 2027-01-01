@@ -766,10 +766,16 @@
     if (msg) {
       if (status === 401) return msg[lang] + ' ' + _err.auth[lang];
       if (status >= 500) return msg[lang] + ' ' + _err.seeLog[lang];
-      if (detail) return detail;
+      if (detail) {
+        const rawish = /^\s*[[{]/.test(detail) || detail.includes('"loc"') || detail.includes('value_error');
+        if (!rawish) return detail;
+      }
       return msg[lang] + ' ' + _err.retry[lang];
     }
-    if (detail) return detail;
+    if (detail) {
+      const rawish = /^\s*[[{]/.test(detail) || detail.includes('"loc"') || detail.includes('value_error');
+      if (!rawish) return detail;
+    }
     return _err.operationFailed[lang] + ' ' + _err.seeLog[lang];
   }
 
