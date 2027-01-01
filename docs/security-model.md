@@ -12,14 +12,17 @@ decisions instead of implying protections that do not exist.
 | `start` (supervisor) | Owns the control plane, spawns children | Trusted |
 | `gui` (pywebview shell) | Desktop UI, signs shutdown requests | Trusted |
 | `main` (bridge) | Reads TikTok events, runs actions/RCON | Trusted |
-| Plugins (`src/plugins/*`) | Separate processes, talk HTTP to the API | Semi-trusted |
-| Hooks (`src/hooks/*`) | In-process Python modules | Trusted (arbitrary code) |
+| Plugins | Separate processes, talk HTTP to the API | Semi-trusted |
+| Hooks (`src/hooks/*`) | In-process Python modules loaded by the Bridge | Trusted (arbitrary code) |
 | Browser dashboard | Served by the API, talks REST/SSE/WS | Untrusted |
 
 "Trusted" means the component can execute arbitrary code or commands as the
 user who runs TikTok2MC. Plugins and hooks are installed by the user and are
-therefore part of the trusted computing base once enabled; their manifest and
-`config_schema` are not a sandbox.
+therefore part of the trusted computing base once enabled: their manifest,
+`config_schema` and AST import allowlist are convenience guards, **not** a
+security sandbox (the optional Plugin Sandbox feature was removed). The
+`permissions` field in a plugin/hook manifest is an opt-in API whitelist, not
+an isolation boundary.
 
 ## The loopback boundary
 
@@ -47,7 +50,9 @@ Consequences:
   the actions in `data/actions.mca`, including `&` shell commands.
 
 If the API must be reachable from the LAN, set `api_key` and put the service
-behind a firewall or reverse proxy that terminates TLS.
+behind a firewall or reverse proxy that terminates TLS. Remote Connect supports
+both `http://` and `https://`, sends the key in `X-API-Key`, and blocks
+unexpected redirects so the key cannot leak to another host.
 
 ## Reserved events and the bridge token
 
@@ -65,10 +70,10 @@ an application that already permits shell actions.
 ## Shutdown and restart
 
 - `POST /shutdown/now` requires an HMAC-SHA256 signature (`X-Shutdown-*`
-  headers) over method, path, timestamp, nonce and identity. The GUI signs it
-  with a per-install secret from the runtime directory, and every attempt is
-  audited. The browser dashboard cannot read the secret, so it cannot shut the
-  backend down directly.
+  headers) over method, path, timestamp, nonce and identity from the local GUI,
+  or a valid `X-API-Key` from an authenticated Remote Connect client. Every
+  attempt is audited. The browser dashboard has neither the runtime secret nor
+  an API key on loopback, so it cannot shut the backend down directly.
 - `POST /restart` is recoverable and intentionally does not require the HMAC
   signature. It is restricted to loopback clients unless `api_key` is
   configured; a remote caller without a key gets HTTP 403.
@@ -87,9 +92,11 @@ an application that already permits shell actions.
 
 ## Hooks and shell actions
 
-Hooks run in the API process and may import arbitrary modules. The loader
-isolates exceptions and reloads, but it cannot safely interrupt a hook that
-blocks forever. Treat third-party hooks like any other code you install.
+Hooks run **in the Bridge process** (`src/python/main.py`) and may import
+arbitrary modules; the API process only discovers hook directories and manages
+the registry. The loader isolates exceptions and reloads, but it cannot safely
+interrupt a hook that blocks forever. Treat third-party hooks like any other
+code you install.
 
 `&` actions in `data/actions.mca` execute programs without a shell, using
 POSIX quoting rules. This blocks shell metacharacter injection but not the

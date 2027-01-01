@@ -1,5 +1,7 @@
 # Analyse: Hook-System & Plugin-System in TikTok2Mc
 
+> **Nachtrag (Dezember 2026):** Dieses Papier ist ein **historisches Analyse-Dokument** (Stand: August 2026). Seitdem wurden die mitgelieferten Referenz-Plugins (Timer, Death Counter, Win Counter, Spotify Control) und das optionale Plugin-Sandbox-Profil entfernt; `$random` ist jetzt eine eingebaute Aktion (`builtins.random`). Die als „*(aktuell)*" markierten Zeilen und die Beschreibungen der Referenz-Plugins/Sandbox geben daher nicht mehr den heutigen Stand wieder. Aktuell: [`ARCHITECTURE.md`](./ARCHITECTURE.md), [`security-model.md`](./security-model.md), [`CHANGELOG.md`](./CHANGELOG.md) und [`AGENTS.md`](../AGENTS.md).
+>
 > **Status:** Analysepapier mit **Umsetzungsstand** (Stand: August 2026).
 > Die Original-Analyse ist vollständig erhalten; gelöste Befunde sind mit **[✅ ERLEDIGT]** bzw. **[TEILWEISE]** markiert, veränderte Urteile wurden aktualisiert.
 > **Methodik:** Alle Aussagen am Quellcode verifiziert (`src/core/*`, `src/python/main.py`, `src/core/api/routes/*`); Abweichungen zur Dev-Doku sind explizit markiert.

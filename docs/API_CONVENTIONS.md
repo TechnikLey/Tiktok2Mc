@@ -9,8 +9,10 @@ break. New endpoints should follow these rules.
 
 - All HTTP endpoints live under `/api/v1` (mounted by `src/core/api/routes/__init__.py`).
 - Payloads are JSON (`application/json`). File uploads use `multipart/form-data`.
-- Real-time data uses SSE (`GET /api/v1/ws`) and WebSocket (`/api/v1/ws/...`);
-  they are not part of the JSON request/response conventions below.
+- Real-time data uses SSE (`GET /api/v1/events/stream`, `/logs/stream`,
+  `/overlay/stream`, `/plugins/{name}/stream`; authenticated with `?key=`)
+  and WebSocket (`GET /api/v1/ws`); they are not part of the JSON
+  request/response conventions below.
 
 ## Authentication
 

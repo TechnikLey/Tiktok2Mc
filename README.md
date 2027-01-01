@@ -7,11 +7,17 @@ Connect your TikTok Live stream to a Minecraft server. When viewers send gifts, 
 - **Gift reactions** — every gift triggers Minecraft commands: spawn mobs, give items, run effects, show overlays
 - **Follow, share & join actions** — react to viewers following, sharing, or joining your stream
 - **Like milestones** — trigger commands at like thresholds (every 100, 100k likes by default)
-- **Chat commands** — viewers type commands like `#give` or `$skip` in TikTok chat
+- **Chat commands** — viewers type commands like `#say` or `#give` in TikTok chat
 - **TikTok chatbot** — optional bot that thanks viewers and replies to keywords in your live chat (beta)
-- **Stream overlays** — OBS browser-source overlays for text alerts (plus timers and counters when the reference plugins are installed)
+- **Built-in actions** — `$random` picks a random action from your trigger list; configured on the **Built-ins** page (no plugin needed)
+- **Stream overlays** — OBS browser-source overlays for text alerts and named overlay slots
 - **Web Dashboard** — manage actions, configuration, plugins, and your server at `http://127.0.0.1:29185`
-- **Plugin & hook system** — extend TikTok2Mc with Python plugins and hooks
+- **Plugin & hook system** — extend TikTok2Mc with optional Python plugins (separate processes) and hooks (in-process)
+- **Sessions & analytics** — automatic stream summaries, leaderboards, top viewers/gifts, and gift revenue tracking
+- **Remote Connect** — control another TikTok2Mc instance over LAN/internet from the desktop launcher
+- **Diagnostics** — live health checks, event trace, metrics, and crash history
+- **Outbound channels** — forward live events to external HTTP endpoints (e.g. Discord webhooks)
+- **Server Manager & Minecraft Console** — manage PaperMC instances and send console commands from the dashboard
 - **Auto-updates** — checks for, verifies, and installs new versions automatically; active after a restart
 
 ## Requirements
@@ -21,12 +27,12 @@ Connect your TikTok Live stream to a Minecraft server. When viewers send gifts, 
 | **OS** | Windows 10+ or Linux |
 | **RAM** | 4 GB minimum, 8 GB recommended (Minecraft server: up to 4 GB, adjustable) |
 | **Free space** | ~1 GB for the tool, ~500 MB per additional Minecraft version |
-| **Internet** | needed on first start to auto-download the Minecraft server (`server.jar`, default PaperMC 26.4) and Java when missing |
+| **Internet** | needed on first start to auto-download the Minecraft server (`server.jar`, default PaperMC 26.4) and to install Java if no runtime is found |
 | **TikTok** | An active TikTok account - the live connection requires you to be streaming |
-| **Minecraft** | Java Edition (the tool bundles a PaperMC server, or use your own) |
+| **Minecraft** | Java Edition (the tool downloads a PaperMC server automatically, or use your own) |
 
 > [!NOTE]
-> The installer does **not** bundle `server.jar` or Java. On first start the tool downloads the Minecraft server version (default `26.4`) and, if no Java runtime is found, offers an automatic Java installation. Both only need an internet connection and happen once.
+> The installer does **not** bundle `server.jar` or Java. On first start the tool downloads the configured Minecraft server version (default `26.4`) automatically. If no suitable Java runtime is found, use the **Install Java** button in the Server Manager. Both only need an internet connection and happen once.
 
 ## Installation
 

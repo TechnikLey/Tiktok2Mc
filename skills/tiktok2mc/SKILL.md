@@ -63,7 +63,7 @@ Command prefixes:
 | `/` | Minecraft command (datapack/vanilla path) | `/give @a minecraft:diamond 1` |
 | `/... !rc` | Minecraft command sent through RCON, useful for placeholders | `/say {user} sent a gift! !rc` |
 | `!` | Direct RCON/plugin-style command | `!say Hello` |
-| `$` | Hook/script action | `$random` |
+| `$` | Built-in action (`$random`) or hook action | `$random` |
 | `>>` | Overlay message | `>>New Follower!|{user}|5` |
 | `@slot>>` | Overlay message in a named slot | `@top>>Hello|World|5` |
 | `&` | Local shell command on the PC running TikTok2Mc | `&echo hello` |

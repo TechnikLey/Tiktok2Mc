@@ -1,5 +1,7 @@
 # AI Handover — TikTok2Mc: "Bridge stoppt nach Initial-Burst" (Live-Event-Problem)
 
+> **Hinweis (Dezember 2026):** Dies ist ein **historisches Debug-Protokoll** zu einem bereits behobenen Problem (Stand: August 2026, TikTokLive 6.6.5, `v1.0.0-dev`). Die Aussagen zu Versionen, Dateipfaden und „UNCOMMITTED"-Status beschreiben nicht den heutigen Stand; aktuelle Informationen stehen in [`AGENTS.md`](./AGENTS.md), [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) und [`docs/CHANGELOG.md`](./docs/CHANGELOG.md).
+>
 > Erstellt: 2026-08-28 — Zweck: Eine andere KI soll die Arbeit nahtlos fortsetzen können.
 > Aktualisiert: 2026-08-29 (**ROOT CAUSE GEFUNDEN + FIXED, §6e**): Deterministic nested non-reentrant `ctx.like_lock` deadlock in `_enqueue_like_triggers`; Fix = Option 2 (Einzel-Lock), live verifiziert (andykister: 36 Like- statt 2 Like-Events, 18 Trigger-Fires, kein Stopp).
 > Alle Aussagen sind strikt nach dem Prinzip **"Nicht raten"** klassifiziert: `[BEWIESEN]` = per Code + Test belegt, `[HYPOTHESE]` = plausibel, aber nicht hart reproduziert, `[OFFEN]` = noch zu klären.

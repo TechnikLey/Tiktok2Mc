@@ -112,44 +112,48 @@ FastAPI app factory in `server.py`. Routes under `/api/v1` (see `routes/__init__
 | `/events` | `events.py` | `POST` TikTok events from Bridge |
 | `/ws` | `ws.py` | WebSocket for GUI real-time updates (SSE: see overlay/logs/plugins routes) |
 | `/logs` | `logs.py` | Unified log stream, crash reports |
-| `/plugins`, `/plugins/{name}/*` | `plugins.py`, `plugin_overlay.py`, `plugin_config.py` | Plugin lifecycle, commands, state, overlays, config |
-| `/hooks` | `hooks.py` | Hook enable/disable, registry |
+| `/plugins`, `/plugins/{name}/*` | `plugins.py`, `plugin_overlay.py`, `plugin_config.py`, `plugin_data.py` | Plugin lifecycle, commands, state, overlays, config, namespaced data store |
+| `/hooks` | `hooks.py` | Hook enable/disable, registry, dashboard widgets |
+| `/builtins` | `builtins.py` | Built-in feature config/schema (`builtins.random`) |
 | `/overlay` | `overlay.py` | Core overlay HTML, SSE, preview, display |
-| `/backups` | `backups.py` | List/create/restore config backups |
+| `/backups` | `backups.py` | List/create/verify/compare/restore config backups |
 | `/reactions` | `reactions.py` | Event Reactions editor |
-| `/event_commands` | `event_commands.py` | Event-Command Mapper |
-| `/comment_commands` | `comment_commands.py` | Chat Commands editor (`data/comment_commands.yaml`) |
+| `/event-commands` | `event_commands.py` | Event-Command Mapper (`data/event_commands.yaml`) |
+| `/comment-commands` | `comment_commands.py` | Chat Commands editor (`data/comment_commands.yaml`) |
 | `/servers`, `/server_lifecycle` | `servers.py`, `server_lifecycle.py` | Server Manager (PaperMC instances) |
 | `/mc_plugins` | `mc_plugins.py` | Minecraft server plugin (jar) management |
 | `/updates` | `updater.py` | Version check, update status |
-| `/rcon` | `rcon.py` | RCON test/send |
+| `/rcon` | `rcon.py` | RCON test/send (direct command gated by `rcon.http_command_api`) |
 | `/triggers` | `triggers.py` | Trigger definitions, test execution |
 | `/versions` | `versions.py` | PaperMC version list |
-| `/reload` | `reload.py` | Runtime reload signals (actions/config) |
+| `/reload` | `reload.py` | Runtime reload signals (actions/config/comment_commands/overlay/rcon/hooks) |
 | `/revenue` | `revenue.py` | Gift revenue tracking |
-| `/sessions` | `sessions.py` | Stream session summaries |
+| `/sessions`, `/analytics/leaderboard` | `sessions.py`, `analytics.py` | Stream session summaries, viewer lists, leaderboards |
 | `/system` | `system.py` | App restart/shutdown |
 | `/chatbot` | `chatbot.py` | TikTok chatbot status, login, replies |
 | `/notifications` | `notifications.py` | Notification dispatch to channels |
 | `/outbound` | `outbound.py` | Outbound channels status/test |
-| `/plugins/{name}/data` | `plugin_data.py` | Plugin data store API |
 
 ### Services (`src/core/api/services/`)
 
 | Service | Purpose |
 |---------|---------|
-| `ApiService` | Config read/write, uptime |
-| `ActionsService` | `.mca` parse/serialize via `core.mca_parser` |
-| `TriggerService` | TriggerEngine wrapper for API |
-| `BridgeMetricsService` | Fetch metrics from Bridge `/metrics` |
-| `BackupService` | Config/action/plugin backup & restore (facade over `core.backup.BackupManager`) |
-| `ReactionCatalogService` | Event-Reaction catalog (`build_reaction_catalog()`) |
-| `RconService` | RCON connection pool |
-| `AnalyticsService` | Stream session analytics (SQLite) |
-| `ConfigBundleService` | Full config bundle export/import |
-| `ConsoleCapture` | Minecraft server console capture (`server.console` events) |
-| `PluginDiscovery` | Manifest scanning (`discover_plugins_from_manifests()`) |
-| `RevenueService` | Gift revenue tracking |
+| `ApiService` (`__init__.py`) | Config read/write, uptime |
+| `ActionsService` (`actions.py`) | `.mca` parse/serialize via `core.mca_parser` |
+| `TriggerService` (`trigger_service.py`) | TriggerEngine wrapper for API |
+| `BridgeMetricsService` (`bridge_metrics.py`) | Fetch metrics from Bridge `/metrics` |
+| `BridgePortService` (`bridge_port.py`) | Bridge port discovery |
+| `BackupService` (`backups.py`) | Config/action/plugin backup & restore (facade over `core.backup.BackupManager`) |
+| `ReactionCatalogService` (`reaction_catalog.py`) | Event-Reaction catalog (`build_reaction_catalog()`) |
+| `RconService` (`rcon.py`) | RCON connection pool |
+| `AnalyticsService` (`analytics.py`) | Stream session analytics (SQLite) |
+| `ConfigBundleService` (`config_bundle.py`) | Full config bundle export/import |
+| `ConsoleCapture` (`console_capture.py`) | Minecraft server console capture (`server.console` events) |
+| `PluginDiscovery` (`plugin_discovery.py`) | Manifest scanning (`discover_plugins_from_manifests()`) |
+| `RevenueService` (`revenue.py`) | Gift revenue tracking |
+| `DatapackService` (`datapack.py`) | Datapack generation/management |
+| `EventTraceService` (`event_trace.py`) | Recent event/dispatch trace for Diagnostics |
+| `PersistenceService` (`persistence_service.py`) | Persistent application state |
 
 ---
 
@@ -174,14 +178,19 @@ Fields: `name`, `version`, `entry_point`, `display_name`, `min_api_version`, `pl
 
 Provides: `register_handler()`, `push_state()`, `get_overlay_html()`, `run()`, `api_post()`, `send_command()`, config loading with schema validation and healing.
 
-### Built-in Plugins
+### Bundled Plugin Templates & Built-in Actions
+
+No feature plugins are shipped with the application; plugins are optional and
+community-developed. The repository contains only developer templates:
 
 | Name | Dir | Purpose |
 |------|-----|---------|
-| timer | `timer/` | Countdown/count-up timer with milestones |
-| death-counter | `deathcounter/` | Player death tracking |
-| win-counter | `wincounter/` | Win/loss tracking |
-| spotify-control | `spotify/` | Spotify playback via chat (OAuth) |
+| example_plugin | `src/plugins/example_plugin/` | Scaffold/template for plugin development |
+| test | `src/plugins/test/` | Test fixture plugin |
+
+Built-in functionality such as `$random` lives in the core under
+`builtins.random` (`GET/PUT /api/v1/builtins/{name}/config`), managed on the
+Dashboard's **Built-ins** page — no plugin required.
 
 ---
 
@@ -192,12 +201,20 @@ Provides: `register_handler()`, `push_state()`, `get_overlay_html()`, `run()`, `
 - Hooks run **in the Bridge process** (loaded by `main.py` at startup, not subprocesses)
 - `hook.json` manifest (similar to plugin.json but simpler)
 - `main.py` exports `register(api: HookAPI)`
-- HookAPI (`src/core/hook_api.py`): `register_action()`, `rcon_enqueue()`, `send_overlay_text()`, `get_config()`, `get_hook_config()`, `enqueue_trigger()`, `api_post()`, `log`
+- HookAPI (`src/core/hook_api.py`): `register_action()`, `register_lifecycle()`,
+  `on_live_start()`, `on_live_end()`, `on_unload()`, `register_timer()`,
+  `register_event()`, `register_query()`, `query_hook()`, `rcon_enqueue()`,
+  `enqueue_trigger()`, `send_overlay_text()`, `get_valid_functions()`,
+  `register_dashboard_widget()`, `store_get()`/`store_set()`/`store_delete()`/`store_all()`,
+  `publish_event()`, `update_runtime_state()`, `request()`, `log()`, `config()`,
+  `get_hook_config()`, `for_hook()`, `clear_hook_registrations()`.
+  There is no `api_post()`; use `request()` for HTTP calls to the control plane.
 
 ### Import restrictions
 
 - AST-based import allowlist (`src/core/hook_loader.py`): hooks may only import
-  `time`, `random`, `logging`, `json`, `urllib`, `requests`, plus the first-party
+  `time`, `random`, `logging`, `json`, `datetime`, `re`, `math`, `collections`,
+  `itertools`, `functools`, `urllib`, `requests`, plus the first-party
   modules `core.hook_api` and `core.plugin_config`. This is a convenience/lint
   guard against accidental dangerous imports — **not** a security sandbox.
   Hooks are trusted code: they run with full Python capabilities and read
@@ -215,13 +232,15 @@ Provides: `register_handler()`, `push_state()`, `get_overlay_html()`, `run()`, `
 
 ### Key Sections
 
-- `api.port` (29185), `server_host` (127.0.0.1), `api_key`
-- `rcon` (enabled, port 25575, password)
-- `minecraft_server_api` (api_port 29187, web_server_port 29188)
-- `tiktok` (user, reconnect_delay_seconds, follow_tracking, like_rate_limit, failed_connection_popup_enabled, max_connect_fails)
+- `api.port` (29185), `server_host` (127.0.0.1 — API bind address **and** bridge RCON target host), `api_key`, `port_policy`
+- `config_version`, `config_advanced`, `auto_update_config`, `show_sudo_warning`
+- `rcon` (enabled, port 25575, password, `http_command_api` for the Console tab), `shell_actions` (timeout/concurrency limits)
+- `minecraft_server_api` (api_port 29187, web_server_port 29188, `queue_pause_on_death`; always active, no `enabled` switch)
+- `tiktok` (user, reconnect_delay_seconds, failed_connection_popup_enabled, max_connect_fails, autosave_interval_seconds, diamond_value_usd, follow_tracking, like_rate_limit)
 - `like_triggers` (top-level like milestone config)
+- `analytics` (SQLite `data/analytics.sqlite3`, privacy flags under `analytics.store`), `gifts` (`auto_sync`, `source`), `builtins.random`, `outbound`
 - `overlay` (overlays[], display_mode)
-- `gui`, `update`, `shutdown`
+- `console`, `java`, `gui`, `update` (incl. `auto_install`), `shutdown`
 
 Chat Commands live in a separate file: `data/comment_commands.yaml`
 (template: `defaults/comment_commands.yaml`).
@@ -239,7 +258,7 @@ Format: `trigger: action1 ; action2 ; action3`
 | `/` | Datapack function | `/give @a diamond` |
 | `!` | RCON direct | `!say Hello` |
 | `/command !rc` | Vanilla via RCON | `/command !rc say {user}` |
-| `$` | Hook script | `$random` |
+| `$` | Built-in action (`$random`) or hook action | `$random` |
 | `>>` | Core overlay | `>>Title|Subtitle|5` |
 | `@name>>` | Named overlay | `@alerts>>Hi|{user}|3` |
 | `&` | Shell command | `&notepad.exe` |
@@ -255,28 +274,29 @@ Format: `trigger: action1 ; action2 ; action3`
 
 ## 10. Event-Command Mapper (`data/event_commands.yaml`)
 
-Maps events → plugin commands:
+Maps events → commands of installed plugins:
 
 ```yaml
 event_commands:
   minecraft.player_death:
-    - target: timer
-      command: pause
-  timer.zero:
-    - target: win-counter
-      command: add_win
-      args: {amount: 1}
+    - target: my-plugin
+      command: on_death
+  server.started:
+    - target: my-plugin
+      command: reset
+      args: {reason: startup}
 ```
 
-Built-in event types: `minecraft.player_death`, `minecraft.player_respawn`, `timer.*`, `server.started`, `server.stopping`.
-
-Targets: `timer`, `spotify-control`, `death-counter`, `win-counter`.
+Built-in event types include `minecraft.player_death`, `minecraft.player_respawn`,
+`server.started`, `server.stopping`, `server.restarting`; plugins can publish
+their own event types. Available targets and commands depend on the plugins you
+install.
 
 ---
 
 ## 11. Overlay System
 
-### Core Overlay (Bridge)
+### Core Overlay (Central API)
 
 - Served at `GET /api/v1/overlay?overlay={name}&chroma={bool}`
 - SSE stream at `GET /api/v1/overlay/stream`
@@ -306,11 +326,12 @@ Targets: `timer`, `spotify-control`, `death-counter`, `win-counter`.
 | `update` | `src/python/update.py` | root | Self-updater |
 | `test_trigger` | `src/python/send_trigger.py` | test | CLI trigger tester |
 
+- Task names (`app`, `gui`, `server`, `update`, `overlay`, `start`, `test_trigger`) are PyInstaller build targets, not necessarily the emitted binary names (e.g. `app` builds the bridge from `src/python/main.py`; `test_trigger` builds the CLI tester from `src/python/send_trigger.py`).
 - Qt binaries (gui, overlay, plugins) share a single **PyQt6 runtime** under `core/runtime/`
 - Windows: NSIS installer (`installer/install.nsi`) → `%LOCALAPPDATA%\Programs\TikTok2MC` (per-user, no admin)
 - Linux: Shell installer (`installer/install_linux.sh`) → `~/.local/share/TikTok2Mc`
 - Distribution is installer-only: no portable ZIP/TAR assets are produced or published.
-- CI builds versioned assets: `TikTok2MC-v<tool-version>-Windows-Setup.exe`, `TikTok2Mc-v<tool-version>-Linux-Setup.sh`
+- CI builds versioned assets: `TikTok2MC-v<tool-version>-Windows-Setup.exe`, `TikTok2Mc-v<tool-version>-Linux-Setup.sh`; local `python build.py installer` builds unversioned setup files.
 
 ---
 
@@ -322,7 +343,7 @@ TikTok Live
     ▼
 TikTokLive Client (Bridge thread)
     │
-    ├──▶ EventBus.publish("tiktok.*") ──▶ API Server ──▶ GUI (SSE)
+    ├──▶ EventBus.publish("tiktok.*") ──▶ API Server ──▶ GUI (SSE / WebSocket)
     │
     ▼
 Trigger Queue (asyncio)
@@ -374,7 +395,7 @@ Plugin Commands (HTTP POST /api/v1/plugins/{name}/command)
 ## 16. Error Codes (`src/core/error_codes.py`)
 
 Structured codes: `SUBSYSTEM-NNNN` (e.g., `TIKTOK-0001`, `HOOK-0005`, `API-0001`).
-24 subsystems, 7 severity levels (DEBUG..FATAL).
+23 subsystems, 7 severity levels (DEBUG..FATAL).
 Available via `GET /api/v1/diagnostics/error-codes`.
 
 ---
@@ -384,7 +405,7 @@ Available via `GET /api/v1/diagnostics/error-codes`.
 | Tool | Purpose |
 |------|---------|
 | `create_plugin.py` / `create_hook.py` | Scaffold new plugin/hook |
-| `send_trigger.py` | Manual trigger testing (`python send_trigger.py follow --user X`) |
+| `src/python/send_trigger.py` | Manual trigger testing (`python src/python/send_trigger.py follow --user X`) |
 | `check_deps.py` | Verify/install Python + system dependencies |
 | `build.py` | Build binaries, installer, VSIX, run tests |
 | `build.py clean` | Delete `build/`, `upload.py` and all `__pycache__/` directories |

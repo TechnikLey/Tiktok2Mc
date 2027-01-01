@@ -39,16 +39,16 @@
 # -------------------------------------------------------------------
 # ALL comment commands — including plugin commands — are configured here.
 # To route chat commands to a plugin, add a group with handler: plugin
-# and set plugin_name to the plugin's registered name (e.g. "spotify-control").
+# and set plugin_name to the plugin's registered name (e.g. "my-plugin").
 #
 # Example plugin group:
 #   - enabled: true
 #     prefix: "$"
-#     plugin_name: spotify-control
+#     plugin_name: my-plugin
 #     handler: plugin
 #     allowed_roles: [all]
 #     mode: allow-all
-#     commands: [play, pause, next, volume]
+#     commands: [say, give]
 #     cooldown: 0
 #     user_cooldown: 0
 #     trigger_comment_event: true
